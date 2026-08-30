@@ -1,0 +1,906 @@
+// Package session is the driver's lifecycle engine.
+//
+// Vocabulary — the whole experiment lives in these four words:
+//
+//	LINEAGE    one continuous piece of work, spanning any number of windows
+//	SESSION    one context window: a system prompt and a message list that
+//	           grow until the window is nearly full, then STOP for good
+//	ITERATION  one user turn inside a session, possibly several tool steps
+//	STEP       one HTTP round trip to a provider
+//
+// The engine's job is to make the lineage outlive the session. It does that by
+// HANDOFF, never by compaction: at the handoff threshold the dying window is
+// asked to author a document for its successor, and that document — not a
+// mechanical summary of the transcript — becomes part of the next window's
+// system prompt. The raw transcript is never rewritten; it stays whole in the
+// DAG, and the successor's first node points at the predecessor's last.
+package session
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"driver/internal/config"
+	"driver/internal/dag"
+	"driver/internal/llm"
+	"driver/internal/metrics"
+	"driver/internal/tools"
+)
+
+type Session struct {
+	ID         string            `json:"id"`
+	Lineage    string            `json:"lineage"`
+	Ordinal    int               `json:"ordinal"` // which window of the lineage, 1-based
+	ModelKey   string            `json:"model"`
+	Info       llm.ModelInfo     `json:"-"`
+	Window     int               `json:"window"`
+	MaxOutput  int               `json:"max_output"`
+	Thresholds config.Thresholds `json:"thresholds"`
+
+	System   string        `json:"-"`
+	Messages []llm.Message `json:"-"`
+
+	Iter      int       `json:"iter"`
+	Seq       int       `json:"seq"`
+	Head      string    `json:"head"`
+	Parent    string    `json:"parent"` // predecessor's handoff node
+	StartedAt time.Time `json:"started_at"`
+	EndedAt   time.Time `json:"ended_at,omitempty"`
+	Closed    bool      `json:"closed"`
+
+	LastPrompt int     `json:"-"`
+	LastOutput int     `json:"-"`
+	PendingEst int     `json:"-"`
+	Peak       float64 `json:"-"`
+
+	noticeFired       bool
+	warnFired         bool
+	lastTemporal      time.Time
+	pendingInjections []string
+}
+
+type Engine struct {
+	cfg   *config.Config
+	store *dag.Store
+	rec   *metrics.Recorder
+	reg   *tools.Registry
+	Bus   *Bus
+
+	mu        sync.Mutex
+	cur       *Session
+	lineage   string
+	base      string // system prompt without the handoff section
+	providers map[string]llm.Provider
+	handoffs  int
+	spend     float64
+	// spendByProvider keeps the ledger split per provider. The balance check
+	// needs it: comparing a whole-lineage total against ONE provider's balance
+	// delta would be a ratio whose two arms measured different things.
+	spendByProvider map[string]float64
+	baseline        *llm.Balance // provider balance when the lineage opened, if any
+	busy            atomic.Bool
+	snap            atomic.Pointer[Status]
+	subN            int
+}
+
+type Status struct {
+	Lineage   string  `json:"lineage"`
+	Session   string  `json:"session"`
+	Ordinal   int     `json:"ordinal"`
+	Model     string  `json:"model"`
+	Iter      int     `json:"iter"`
+	Messages  int     `json:"messages"`
+	Budget    Budget  `json:"budget"`
+	Head      string  `json:"head"`
+	Parent    string  `json:"parent"`
+	Handoffs  int     `json:"handoffs"`
+	SpendUSD  float64 `json:"spend_usd"`
+	StartedAt string  `json:"started_at"`
+	UptimeSec int     `json:"uptime_sec"`
+	Busy      bool    `json:"busy"`
+	Closed    bool    `json:"closed"`
+	Workspace string  `json:"workspace"`
+	StoreDir  string  `json:"store_dir"`
+	PricedAt  string  `json:"priced_at"`
+	Priced    string  `json:"price_confidence"`
+}
+
+func New(cfg *config.Config, store *dag.Store, rec *metrics.Recorder) (*Engine, error) {
+	base, err := cfg.SystemPrompt()
+	if err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(base) == "" {
+		base = defaultSystemPrompt
+	}
+	e := &Engine{
+		cfg:             cfg,
+		store:           store,
+		rec:             rec,
+		reg:             tools.Default(),
+		Bus:             NewBus(),
+		base:            base,
+		providers:       map[string]llm.Provider{},
+		spendByProvider: map[string]float64{}, // Send can open a window without Start
+	}
+	e.reg.Add(blobTool(store))
+	if err := os.MkdirAll(cfg.Workspace, 0o755); err != nil {
+		return nil, err
+	}
+	return e, nil
+}
+
+func (e *Engine) Registry() *tools.Registry { return e.reg }
+
+// blobTool is registered here rather than in tools.Default because it needs the
+// store. It closes the loop opened by tool-result truncation: an oversized
+// result is stored whole and addressed, and this is how the agent goes and
+// reads the rest if it actually needs it.
+func blobTool(store *dag.Store) tools.Tool {
+	return tools.Tool{
+		Def: llm.ToolDef{
+			Name: "read_blob",
+			Description: "Read the full content of a truncated tool result by its blob id " +
+				"(the id printed in the truncation notice).",
+			Schema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"id":     map[string]any{"type": "string", "description": "Blob id (sha256 hex)."},
+					"offset": map[string]any{"type": "integer", "description": "Byte offset. Default 0."},
+					"limit":  map[string]any{"type": "integer", "description": "Max bytes. Default 4000."},
+				},
+				"required": []string{"id"},
+			},
+		},
+		Fn: func(_ context.Context, _ *tools.Ctx, in json.RawMessage) (string, error) {
+			var a struct {
+				ID     string `json:"id"`
+				Offset int    `json:"offset"`
+				Limit  int    `json:"limit"`
+			}
+			if err := json.Unmarshal(in, &a); err != nil {
+				return "", err
+			}
+			b, err := store.GetBlob(a.ID)
+			if err != nil {
+				return "", err
+			}
+			if a.Limit <= 0 {
+				a.Limit = 4000
+			}
+			if a.Offset > len(b) {
+				a.Offset = len(b)
+			}
+			end := a.Offset + a.Limit
+			if end > len(b) {
+				end = len(b)
+			}
+			out := string(b[a.Offset:end])
+			if end < len(b) {
+				out += fmt.Sprintf("\n…[%d more bytes; call read_blob with offset=%d]", len(b)-end, end)
+			}
+			return out, nil
+		},
+	}
+}
+
+func (e *Engine) provider(modelKey string) (llm.Provider, llm.ModelInfo, error) {
+	info, ok := llm.Lookup(modelKey)
+	if !ok {
+		return nil, info, fmt.Errorf("model %q is not in the catalog (see internal/llm/models.json)", modelKey)
+	}
+	if p, ok := e.providers[info.Provider]; ok {
+		return p, info, nil
+	}
+	key := e.cfg.Secrets[info.Provider]
+	p, err := llm.NewProvider(info.Provider, key)
+	if err != nil {
+		return nil, info, err
+	}
+	e.providers[info.Provider] = p
+	return p, info, nil
+}
+
+func newID(prefix string) string {
+	return fmt.Sprintf("%s-%s", prefix, time.Now().Format("20060102T150405.000"))
+}
+
+// Start opens the first window of a new lineage.
+func (e *Engine) Start(ctx context.Context, modelKey string) (*Session, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if modelKey == "" {
+		modelKey = e.cfg.Model
+	}
+	e.lineage = newID("lin")
+	e.handoffs = 0
+	e.spend = 0
+	e.spendByProvider = map[string]float64{}
+	e.baseline = e.readBalance(ctx, modelKey) // ground truth for the cost table
+	return e.openWindow(ctx, modelKey, "", "", "genesis")
+}
+
+func (e *Engine) readBalance(ctx context.Context, modelKey string) *llm.Balance {
+	p, _, err := e.provider(modelKey)
+	if err != nil {
+		return nil
+	}
+	bctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	b, err := llm.BalanceOf(bctx, p)
+	if err != nil {
+		return nil
+	}
+	b.Raw = ""
+	return &b
+}
+
+// BalanceCheck compares what the price table says we spent against what the
+// provider says left the account. The catalog is a claim; the balance is a
+// measurement. A ratio far from 1.0 means the catalog is wrong, and the catalog
+// is the thing to fix.
+type BalanceCheck struct {
+	Supported bool   `json:"supported"`
+	Provider  string `json:"provider"`
+
+	Start         *float64 `json:"start_balance,omitempty"`
+	Now           *float64 `json:"now_balance,omitempty"`
+	MeasuredSpend *float64 `json:"measured_spend,omitempty"`
+
+	// ComputedSpend is THIS PROVIDER's computed spend, which is what the balance
+	// delta can be compared with. LineageSpend is the whole lineage across every
+	// provider, reported separately so the two are never confused.
+	ComputedSpend float64  `json:"computed_spend"`
+	LineageSpend  float64  `json:"lineage_spend"`
+	Ratio         *float64 `json:"measured_over_computed,omitempty"`
+
+	// Resolution is the granularity of the provider's balance figure. A run that
+	// spends less than a few times this cannot be calibrated at all: the ratio
+	// would be quantization noise wearing the costume of a measurement.
+	Resolution   float64 `json:"resolution_usd"`
+	BelowResolut bool    `json:"below_resolution"`
+	Note         string  `json:"note"`
+}
+
+func (e *Engine) BalanceCheck(ctx context.Context) BalanceCheck {
+	e.mu.Lock()
+	model, baseline := e.cfg.Model, e.baseline
+	if e.cur != nil {
+		model = e.cur.ModelKey
+	}
+	info, _ := llm.Lookup(model)
+	// Only this provider's own spend may be compared with this provider's own
+	// balance; the rest of the lineage may have gone to a different vendor.
+	computed := e.spendByProvider[info.Provider]
+	lineage := e.spend
+	e.mu.Unlock()
+
+	out := BalanceCheck{
+		ComputedSpend: computed,
+		LineageSpend:  lineage,
+		Provider:      info.Provider,
+		Resolution:    balanceResolutionUSD,
+	}
+
+	now := e.readBalance(ctx, model)
+	if now == nil {
+		out.Note = "this provider exposes no balance endpoint — the cost report can be computed, never calibrated"
+		return out
+	}
+	out.Supported = true
+	out.Now = &now.Total
+	if baseline == nil {
+		out.Note = "no balance was captured when the lineage opened, so only the current figure is known"
+		return out
+	}
+	out.Start = &baseline.Total
+	measured := baseline.Total - now.Total
+	out.MeasuredSpend = &measured
+
+	switch {
+	case computed <= 0:
+		out.Note = "nothing computed for this provider yet"
+	case computed < balanceResolutionUSD*10:
+		out.BelowResolut = true
+		out.Note = fmt.Sprintf(
+			"NOT CALIBRATABLE YET: the balance is reported to $%.2f and only $%.4f has been spent on %s. "+
+				"A ratio here would be quantization, not measurement — spend at least $%.2f before reading one.",
+			balanceResolutionUSD, computed, info.Provider, balanceResolutionUSD*10)
+	default:
+		r := measured / computed
+		out.Ratio = &r
+		out.Note = "ratio near 1.0 means the price table matches the invoice; far from it means the TABLE is wrong"
+	}
+	return out
+}
+
+// balanceResolutionUSD is the granularity of DeepSeek's reported balance: two
+// decimal places. It is the reason a small run cannot calibrate anything.
+const balanceResolutionUSD = 0.01
+
+// openWindow creates a session. handoffDoc and parent are empty for a genesis
+// window and set when the window is a successor.
+func (e *Engine) openWindow(ctx context.Context, modelKey, handoffDoc, parent, reason string) (*Session, error) {
+	_, info, err := e.provider(modelKey)
+	if err != nil {
+		return nil, err
+	}
+	ordinal := 1
+	if e.cur != nil {
+		ordinal = e.cur.Ordinal + 1
+	}
+	// The base system prompt is re-read from disk at every window boundary.
+	//
+	// It used to be read once, in New. That is invisible in ordinary use — the
+	// system prompt is recomposed per window anyway, because it carries the window
+	// number and the predecessor's handoff — but it makes one thing IMPOSSIBLE that
+	// looks possible: an operator cannot vary the standing instructions from window
+	// to window inside a single lineage. Found S181 by an independent check, which
+	// read a capture-level rotation test GREEN while the lineage trace said the
+	// rotation could not have happened. Re-reading here costs one file read per
+	// window and makes the frame an operator-controlled variable across a lineage.
+	e.refreshBase()
+	window := info.ContextWindow
+	if o := e.cfg.WindowOverride; o > 0 && o < window {
+		window = o
+	}
+	maxOut := e.cfg.MaxOutput
+	if info.MaxOutput > 0 && maxOut > info.MaxOutput {
+		maxOut = info.MaxOutput
+	}
+
+	th := e.cfg.Thresholds
+	// The handoff must itself fit in the window it is closing: the request that
+	// asks for it carries the whole history plus room for the document. Pull the
+	// threshold down if the configured one would not leave that room.
+	if ceiling := 1.0 - float64(e.cfg.HandoffMaxTokens+768)/float64(window); th.Handoff > ceiling {
+		th.Handoff = ceiling
+	}
+
+	s := &Session{
+		ID:         newID("s"),
+		Lineage:    e.lineage,
+		Ordinal:    ordinal,
+		ModelKey:   modelKey,
+		Info:       info,
+		Window:     window,
+		MaxOutput:  maxOut,
+		Thresholds: th,
+		System:     e.composeSystem(handoffDoc, ordinal),
+		Parent:     parent,
+		StartedAt:  time.Now(),
+	}
+
+	var parents []string
+	if parent != "" {
+		parents = []string{parent}
+	}
+	payload, _ := json.Marshal(map[string]any{
+		"model": modelKey, "window": window, "ordinal": ordinal,
+		"reason": reason, "thresholds": th, "system_tokens": EstimateTokens(s.System),
+		// The DAG stored the system prompt's SIZE and never a witness to its CONTENT,
+		// so after a daemon exits the only offline evidence of what a window was
+		// actually told was whatever the caller wrote down about itself. A hash the
+		// daemon computes is caused by the prompt; the same 64 characters supplied by
+		// the caller are a claim about it. Only the first can contradict the caller.
+		"system_sha256": systemHash(s.System),
+	})
+	n, err := e.store.Append(dag.Node{
+		Type: dag.TypeSessionStart, Parents: parents, Lineage: s.Lineage,
+		Session: s.ID, Seq: 0, Payload: payload,
+	})
+	if err != nil {
+		return nil, err
+	}
+	s.Head = n.Hash
+	s.Seq = 1
+	e.cur = s
+	e.publish(EvSessionStart, fmt.Sprintf("window #%d opened on %s (%d tok)", ordinal, modelKey, window), map[string]any{
+		"session": s.ID, "ordinal": ordinal, "model": modelKey, "window": window, "reason": reason,
+		"system_sha256": systemHash(s.System),
+	})
+	e.refreshSnap()
+	return s, nil
+}
+
+// systemHash is the daemon's own witness to what a window was told. It is computed
+// here, from the composed prompt, and never accepted from a caller.
+func systemHash(system string) string {
+	sum := sha256.Sum256([]byte(system))
+	return hex.EncodeToString(sum[:])
+}
+
+// refreshBase re-reads the configured system prompt file. A read error or an empty
+// file leaves the current base STANDING — blanking an agent's standing instructions
+// because a file was briefly unreadable is a worse failure than serving a stale one,
+// and it would be silent. A real change is published, so the frame moving under a
+// lineage is an event in the record rather than something inferred later.
+func (e *Engine) refreshBase() {
+	next, err := e.cfg.SystemPrompt()
+	if err != nil || strings.TrimSpace(next) == "" {
+		return
+	}
+	if next == e.base {
+		return
+	}
+	prev := systemHash(e.base)
+	e.base = next
+	e.publish(EvSessionStart, "base system prompt changed on disk", map[string]any{
+		"base_sha256_before": prev, "base_sha256_after": systemHash(e.base),
+	})
+}
+
+func (e *Engine) composeSystem(handoffDoc string, ordinal int) string {
+	var b strings.Builder
+	b.WriteString(e.base)
+	b.WriteString("\n\n## This window\n")
+	fmt.Fprintf(&b, "You are window #%d of this lineage. Your context window is finite and the driver "+
+		"measures it after every turn. When it fills, you will be asked — once — to write a handoff "+
+		"for the next window, and this conversation ends there. Nothing in it is carried over except "+
+		"what you write in that handoff and what you put on disk with the note and write_file tools.\n", ordinal)
+	if strings.TrimSpace(handoffDoc) != "" {
+		b.WriteString("\n## Handoff from the previous window\n")
+		b.WriteString("Written by your predecessor at its own close. It is the only thing it could carry.\n\n")
+		b.WriteString(strings.TrimSpace(handoffDoc))
+		b.WriteString("\n")
+	}
+	return b.String()
+}
+
+func (e *Engine) publish(kind, text string, data any) {
+	ev := Event{Type: kind, Text: text, Data: data}
+	if e.cur != nil {
+		ev.Session = e.cur.ID
+		ev.Lineage = e.cur.Lineage
+	}
+	e.Bus.Publish(ev)
+}
+
+func (e *Engine) refreshSnap() {
+	st := &Status{
+		Handoffs: e.handoffs, SpendUSD: e.spend, Busy: e.busy.Load(),
+		Workspace: e.cfg.Workspace, StoreDir: e.cfg.StoreDir, Lineage: e.lineage,
+	}
+	if s := e.cur; s != nil {
+		st.Session = s.ID
+		st.Ordinal = s.Ordinal
+		st.Model = s.ModelKey
+		st.Iter = s.Iter
+		st.Messages = len(s.Messages)
+		st.Budget = s.budget()
+		st.Head = s.Head
+		st.Parent = s.Parent
+		st.StartedAt = s.StartedAt.Format(time.RFC3339)
+		st.UptimeSec = int(time.Since(s.StartedAt).Seconds())
+		st.Closed = s.Closed
+		st.PricedAt = s.Info.PricedAt
+		st.Priced = s.Info.Confidence
+	}
+	e.snap.Store(st)
+}
+
+// Status is lock-free on purpose: the UI polls it while an iteration holds the
+// engine lock for as long as the provider takes to answer.
+func (e *Engine) Status() Status {
+	if st := e.snap.Load(); st != nil {
+		s := *st
+		s.Busy = e.busy.Load()
+		return s
+	}
+	return Status{}
+}
+
+func (e *Engine) toolCtx() *tools.Ctx {
+	return &tools.Ctx{
+		Workspace: e.cfg.Workspace,
+		NotesPath: filepath.Join(e.cfg.Workspace, "notes.md"),
+		Status: func() any {
+			st := e.Status()
+			return map[string]any{
+				"window_number": st.Ordinal,
+				"iteration":     st.Iter,
+				"window_tokens": st.Budget.Window,
+				"used_tokens":   st.Budget.Used,
+				"remaining":     st.Budget.Remaining,
+				"percent_used":  int(st.Budget.Pressure * 100),
+				"handoff_at":    int(st.Budget.HandoffAt * 100),
+				"notebook":      "notes.md (in your workspace, survives the handoff)",
+			}
+		},
+		Spawn: e.spawnSubagent,
+	}
+}
+
+type IterationResult struct {
+	Session   string `json:"session"`
+	Iter      int    `json:"iter"`
+	Text      string `json:"text"`
+	Steps     int    `json:"steps"`
+	ToolCalls int    `json:"tool_calls"`
+
+	// StopReason and Truncated ride in the response because a client must not
+	// have to subscribe to an event stream to learn that the answer it is
+	// holding is unfinished. The browser saw this and the terminal did not,
+	// which meant the terminal presented a cut-off answer as a complete one —
+	// worse than an error, because nothing looks wrong.
+	StopReason string       `json:"stop_reason,omitempty"`
+	Truncated  bool         `json:"truncated,omitempty"`
+	MaxOutput  int          `json:"max_output,omitempty"`
+	Usage      llm.Usage    `json:"usage"`
+	CostUSD    float64      `json:"cost_usd"`
+	Budget     Budget       `json:"budget"`
+	HandedOff  bool         `json:"handed_off"`
+	Handoff    *HandoffInfo `json:"handoff,omitempty"`
+	Injected   string       `json:"injected,omitempty"`
+
+	// QueuedMS is time spent waiting for the engine lock, i.e. behind other
+	// callers. One window advances at a time by design, so under concurrency
+	// this is most of the latency — and without it in the response a caller
+	// cannot tell a slow model from a queue.
+	QueuedMS int64 `json:"queued_ms"`
+}
+
+// Send runs one iteration and then applies the lifecycle rules. If the window
+// overflows mid-flight, the message is replayed once into a fresh window: a
+// context boundary is a driver concern, not something the caller should see.
+func (e *Engine) Send(ctx context.Context, text string) (*IterationResult, error) {
+	queueStart := time.Now()
+	e.mu.Lock()
+	queued := time.Since(queueStart)
+	defer e.mu.Unlock()
+	e.busy.Store(true)
+	defer func() { e.busy.Store(false); e.refreshSnap() }()
+
+	if e.cur == nil || e.cur.Closed {
+		if _, err := e.openWindow(ctx, e.cfg.Model, "", "", "auto-open"); err != nil {
+			return nil, err
+		}
+	}
+
+	res, err := e.runIteration(ctx, text)
+	if errors.Is(err, llm.ErrContextOverflow) {
+		e.publish(EvThreshold, "provider rejected the request as too long — forcing a handoff", nil)
+		e.rollbackPending()
+		if hErr := e.handoff(ctx, "overflow"); hErr != nil {
+			return nil, fmt.Errorf("overflow handoff failed: %w (original: %v)", hErr, err)
+		}
+		res, err = e.runIteration(ctx, text)
+		if res != nil {
+			res.HandedOff = true
+		}
+	}
+	if err != nil {
+		e.publish(EvError, err.Error(), nil)
+		return nil, err
+	}
+
+	// Post-iteration lifecycle: thresholds, then possibly the handoff itself.
+	if info := e.postIteration(ctx); info != nil {
+		res.HandedOff = true
+		res.Handoff = info
+	}
+	res.Budget = e.cur.budget()
+	res.QueuedMS = queued.Milliseconds()
+	return res, nil
+}
+
+// rollbackPending drops messages appended since the last measured response.
+// Used when a request never reached the model: the window must not keep a turn
+// the provider never saw.
+func (e *Engine) rollbackPending() {
+	s := e.cur
+	for len(s.Messages) > 0 {
+		last := s.Messages[len(s.Messages)-1]
+		if last.Role != llm.RoleUser {
+			break
+		}
+		s.Messages = s.Messages[:len(s.Messages)-1]
+		break
+	}
+	s.PendingEst = 0
+}
+
+func (e *Engine) runIteration(ctx context.Context, text string) (*IterationResult, error) {
+	s := e.cur
+	s.Iter++
+	res := &IterationResult{Session: s.ID, Iter: s.Iter}
+
+	injected := e.preIteration()
+	res.Injected = injected
+	body := text
+	if injected != "" {
+		body = injected + "\n\n" + text
+	}
+	userMsg := llm.Message{Role: llm.RoleUser, Blocks: []llm.Block{llm.Text(body)}}
+	s.Messages = append(s.Messages, userMsg)
+	s.PendingEst += estimateMessage(userMsg)
+
+	payload, _ := json.Marshal(map[string]any{"text": text, "injected": injected, "iter": s.Iter})
+	if err := e.appendNode(dag.TypeUser, payload); err != nil {
+		return nil, err
+	}
+	e.publish(EvIterStart, text, map[string]any{"iter": s.Iter, "injected": injected})
+
+	provider, info, err := e.provider(s.ModelKey)
+	if err != nil {
+		return nil, err
+	}
+
+	for step := 1; step <= e.cfg.MaxToolSteps; step++ {
+		res.Steps = step
+
+		// Catch a malformed transcript with our own instrument rather than
+		// learning about it from a provider 400 several turns later.
+		if orphans := UnansweredToolCalls(s.Messages); len(orphans) > 0 {
+			e.publish(EvError, fmt.Sprintf(
+				"transcript invariant broken: %d tool call(s) with no result (%s) — "+
+					"the next request would be rejected", len(orphans), strings.Join(orphans, ", ")), nil)
+		}
+		maxOut := e.effectiveMaxOutput(s)
+		res.MaxOutput = maxOut
+		resp, err := provider.Complete(ctx, llm.Request{
+			Model:     info.WireID,
+			System:    s.System,
+			Messages:  s.Messages,
+			Tools:     e.reg.Defs(),
+			MaxTokens: maxOut,
+		})
+		if err != nil {
+			return nil, err
+		}
+		res.StopReason = resp.StopReason
+		e.account(s, resp, info, metrics.KindIteration, step)
+		res.Usage.InputTokens += resp.Usage.InputTokens
+		res.Usage.CacheReadTokens += resp.Usage.CacheReadTokens
+		res.Usage.CacheWriteTokens += resp.Usage.CacheWriteTokens
+		res.Usage.OutputTokens += resp.Usage.OutputTokens
+		stepCost, _ := info.CostUSD(resp.Usage, time.Now())
+		res.CostUSD += stepCost
+
+		s.Messages = append(s.Messages, llm.Message{Role: llm.RoleAssistant, Blocks: resp.Blocks})
+		apayload, _ := json.Marshal(map[string]any{
+			"blocks": resp.Blocks, "stop_reason": resp.StopReason, "usage": resp.Usage,
+			"model": s.ModelKey, "latency_ms": resp.LatencyMS, "step": step,
+		})
+		if err := e.appendNode(dag.TypeAssistant, apayload); err != nil {
+			return nil, err
+		}
+		// Accumulate rather than overwrite: an iteration that spoke, called a
+		// tool, then spoke again produced BOTH texts, and keeping only the last
+		// silently drops the reasoning that led to the tool call.
+		if t := resp.Text(); t != "" {
+			if res.Text != "" {
+				res.Text += "\n\n"
+			}
+			res.Text += t
+			e.publish(EvAssistant, t, map[string]any{"step": step})
+		}
+
+		// EVERY tool call gets a result, whatever the stop reason.
+		//
+		// A model that hits max_tokens mid-turn can still have emitted a complete
+		// tool call, and stop_reason then says "max_tokens", not "tool_use". The
+		// obvious loop breaks there — leaving an assistant message carrying
+		// tool_calls with nothing answering them, which is a MALFORMED transcript.
+		// Every later request in that window is then rejected:
+		//
+		//   400 An assistant message with 'tool_calls' must be followed by tool
+		//       messages responding to each 'tool_call_id'
+		//
+		// including the handoff request, so the window cannot even author its own
+		// exit and falls back to the machine-written document. One truncated turn
+		// poisons the whole window. Answer first, decide whether to continue after.
+		calls := resp.ToolCalls()
+		if len(calls) > 0 {
+			res.ToolCalls += len(calls)
+			results, record := e.execTools(ctx, calls)
+			s.Messages = append(s.Messages, results)
+			s.PendingEst += estimateMessage(results)
+			rpayload, _ := json.Marshal(map[string]any{"results": record, "step": step})
+			if err := e.appendNode(dag.TypeToolResult, rpayload); err != nil {
+				return nil, err
+			}
+		}
+
+		if resp.StopReason != llm.StopToolUse || len(calls) == 0 {
+			if resp.StopReason == llm.StopMaxToks {
+				res.Truncated = true
+				e.publish(EvTruncated, fmt.Sprintf(
+					"answer cut at max_tokens=%d — ask for less, or raise max_output", maxOut),
+					map[string]any{"max_output": maxOut, "output_tokens": resp.Usage.OutputTokens,
+						"tool_calls_answered": len(calls)})
+			}
+			break
+		}
+
+		if step == e.cfg.MaxToolSteps {
+			e.publish(EvError, fmt.Sprintf("tool step ceiling (%d) reached — iteration cut", e.cfg.MaxToolSteps), nil)
+		}
+	}
+	return res, nil
+}
+
+// effectiveMaxOutput is the per-call output cap. The configured value is a
+// CEILING, not a constant: asking for more tokens than the window has left
+// guarantees blowing the budget this driver exists to manage, and asking for a
+// flat 1200 when 8000 are free truncates answers for no reason.
+//
+// Floored at minUsefulOutput so a nearly-full window never sends max_tokens=0;
+// the handoff threshold is what stops us getting that close in the first place.
+func (e *Engine) effectiveMaxOutput(s *Session) int {
+	const reserve = 256 // room for the wire overhead our estimate does not model
+
+	out := s.MaxOutput
+	if headroom := s.Window - s.budget().Used - reserve; headroom < out {
+		out = headroom
+	}
+	if out < minUsefulOutput {
+		out = minUsefulOutput
+	}
+	return out
+}
+
+const minUsefulOutput = 256
+
+type toolRecord struct {
+	Name    string `json:"name"`
+	Input   string `json:"input"`
+	Result  string `json:"result"`
+	Blob    string `json:"blob,omitempty"`
+	IsError bool   `json:"is_error,omitempty"`
+	Bytes   int    `json:"bytes"`
+}
+
+// execTools runs every call of one assistant turn and returns ONE user message
+// carrying all the results. Splitting results across messages teaches the model
+// to stop calling tools in parallel, so they stay together by construction.
+func (e *Engine) execTools(ctx context.Context, calls []llm.Block) (llm.Message, []toolRecord) {
+	tc := e.toolCtx()
+	msg := llm.Message{Role: llm.RoleUser}
+	var records []toolRecord
+	for _, call := range calls {
+		e.publish(EvToolCall, call.Name, map[string]any{"input": string(call.Input)})
+		out, isErr := e.reg.Exec(ctx, tc, call.Name, call.Input)
+		rec := toolRecord{Name: call.Name, Input: string(call.Input), IsError: isErr, Bytes: len(out)}
+
+		// Oversized results are stored whole and addressed, never dropped: the
+		// window sees a head and an id, the DAG keeps every byte.
+		if cap := e.cfg.ToolResultCapBytes; cap > 0 && len(out) > cap {
+			id, err := e.store.PutBlob([]byte(out))
+			if err == nil {
+				rec.Blob = id
+				out = out[:cap] + fmt.Sprintf("\n…[truncated: %d bytes total. Full content: read_blob id=%s]", rec.Bytes, id)
+			}
+		}
+		rec.Result = out
+		records = append(records, rec)
+		msg.Blocks = append(msg.Blocks, llm.Block{
+			Type: llm.BlockToolResult, CallID: call.CallID, Name: call.Name, Text: out, IsError: isErr,
+		})
+		e.publish(EvToolResult, call.Name, map[string]any{"bytes": rec.Bytes, "is_error": isErr, "blob": rec.Blob})
+	}
+	return msg, records
+}
+
+// account folds one provider response into the session budget and the metrics
+// stream. The provider's own prompt count replaces our estimate — this is the
+// measurement the whole budget is anchored to.
+func (e *Engine) account(s *Session, resp *llm.Response, info llm.ModelInfo, kind string, step int) {
+	s.LastPrompt = resp.Usage.PromptTokens()
+	s.LastOutput = resp.Usage.OutputTokens
+	s.PendingEst = 0
+	cost, tier := info.CostUSD(resp.Usage, time.Now())
+	e.spend += cost
+	e.spendByProvider[info.Provider] += cost
+	b := s.budget()
+	_ = e.rec.Record(metrics.Sample{
+		Lineage: s.Lineage, Session: s.ID, Iter: s.Iter, Step: step, Kind: kind,
+		Provider: info.Provider, Model: s.ModelKey,
+		InputTokens: resp.Usage.InputTokens, CacheReadTokens: resp.Usage.CacheReadTokens,
+		CacheWriteTokens: resp.Usage.CacheWriteTokens, OutputTokens: resp.Usage.OutputTokens,
+		PromptTokens: resp.Usage.PromptTokens(), CostUSD: cost, PriceTier: tier,
+		LatencyMS: resp.LatencyMS, Window: s.Window, Pressure: b.Pressure,
+	})
+	e.publish(EvUsage, "", map[string]any{
+		"budget": b, "cost_usd": cost, "spend_usd": e.spend, "price_tier": tier,
+		"latency_ms": resp.LatencyMS, "stop_reason": resp.StopReason, "kind": kind,
+	})
+	e.refreshSnap()
+}
+
+func (e *Engine) appendNode(kind string, payload json.RawMessage) error {
+	s := e.cur
+	n, err := e.store.Append(dag.Node{
+		Type: kind, Parents: []string{s.Head}, Lineage: s.Lineage,
+		Session: s.ID, Seq: s.Seq, Payload: payload,
+	})
+	if err != nil {
+		return err
+	}
+	s.Head = n.Hash
+	s.Seq++
+	return nil
+}
+
+// SwitchModel changes the model for the CURRENT window, without ending it. The
+// transcript is provider-neutral, so it is simply re-rendered into the new
+// provider's dialect on the next call. The switch is a node in the DAG: a lineage
+// that changed models mid-flight says so in its own record.
+func (e *Engine) SwitchModel(ctx context.Context, modelKey string) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.cur == nil {
+		return fmt.Errorf("no active session")
+	}
+	_, info, err := e.provider(modelKey)
+	if err != nil {
+		return err
+	}
+	old := e.cur.ModelKey
+	window := info.ContextWindow
+	if o := e.cfg.WindowOverride; o > 0 && o < window {
+		window = o
+	}
+	payload, _ := json.Marshal(map[string]any{"from": old, "to": modelKey, "window": window})
+	if err := e.appendNode(dag.TypeModelSwitch, payload); err != nil {
+		return err
+	}
+	e.cur.ModelKey = modelKey
+	e.cur.Info = info
+	e.cur.Window = window
+	if info.MaxOutput > 0 && e.cfg.MaxOutput > info.MaxOutput {
+		e.cur.MaxOutput = info.MaxOutput
+	} else {
+		e.cur.MaxOutput = e.cfg.MaxOutput
+	}
+	e.publish(EvThreshold, fmt.Sprintf("model switched %s → %s", old, modelKey), map[string]any{"window": window})
+	e.refreshSnap()
+	return nil
+}
+
+// Transcript returns the current window's messages, for the UI.
+func (e *Engine) Transcript() []llm.Message {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.cur == nil {
+		return nil
+	}
+	return append([]llm.Message(nil), e.cur.Messages...)
+}
+
+func (e *Engine) SystemPrompt() string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.cur == nil {
+		return e.base
+	}
+	return e.cur.System
+}
+
+const defaultSystemPrompt = `You are the cognizant agent driven by a Go session driver over raw REST.
+
+You work inside a FINITE context window that the driver measures after every turn.
+Two facts follow from that, and they are the point of this system:
+
+1. Nothing in this conversation survives the window. When it fills, you get one
+   turn to write a handoff for your successor, and then this window is closed
+   for good. There is no compaction and no summary — only what you author.
+2. Therefore durable state goes to DISK as you go, not into the conversation.
+   Use note for decisions and facts worth keeping, and write_file for artifacts.
+   Both survive; the transcript does not.
+
+Call context_status whenever you are about to start something long. If little of
+the window is left, say so and prefer to record state rather than begin work you
+cannot finish.
+
+Be concise. Prefer doing over describing.`

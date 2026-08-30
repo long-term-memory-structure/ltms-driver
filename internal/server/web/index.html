@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>go-driver 0.2 — context lifecycle</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>go-driver <span class="v">0.2</span></h1>
+  <div class="ident">
+    <span id="lineage" class="mono dim">—</span>
+    <span id="session" class="mono">—</span>
+    <span id="ordinal" class="badge">window ?</span>
+  </div>
+  <div class="controls">
+    <select id="model" title="switch the model for the CURRENT window"></select>
+    <button id="handoff" title="close this window and hand off now">handoff</button>
+    <button id="newlin" title="start a fresh lineage">new lineage</button>
+  </div>
+</header>
+
+<section id="gauge-wrap">
+  <div id="gauge">
+    <div id="fill"></div>
+    <div class="tick" id="tick-notice"><span>notice</span></div>
+    <div class="tick" id="tick-warn"><span>warn</span></div>
+    <div class="tick" id="tick-handoff"><span>handoff</span></div>
+    <div id="gauge-label" class="mono">—</div>
+  </div>
+  <div id="stats">
+    <div><b id="s-pressure">0%</b><span>window</span></div>
+    <div><b id="s-used">0</b><span>used</span></div>
+    <div><b id="s-left">0</b><span>left</span></div>
+    <div><b id="s-iter">0</b><span>iteration</span></div>
+    <div><b id="s-handoffs">0</b><span>handoffs</span></div>
+    <div><b id="s-spend">$0</b><span>spend</span></div>
+  </div>
+  <canvas id="spark" width="900" height="46" title="context pressure per API call, oldest left"></canvas>
+</section>
+
+<main>
+  <section id="convo-pane">
+    <h2>conversation <span class="dim" id="msgcount"></span></h2>
+    <div id="convo"></div>
+    <form id="composer">
+      <textarea id="input" rows="3" placeholder="message the agent…  (ctrl+enter to send)"></textarea>
+      <button id="send" type="submit">send</button>
+    </form>
+  </section>
+
+  <section id="events-pane">
+    <h2>lifecycle <span class="dim">events</span></h2>
+    <div id="events"></div>
+  </section>
+</main>
+
+<footer>
+  <span id="conn" class="dot">●</span>
+  <span id="footnote" class="dim mono">connecting…</span>
+  <span class="spacer"></span>
+  <a href="/api/cost" target="_blank">cost</a>
+  <a href="/api/verify" target="_blank">verify dag</a>
+  <a href="/api/system" target="_blank">system prompt</a>
+  <a href="/api/log" target="_blank">raw dag</a>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>

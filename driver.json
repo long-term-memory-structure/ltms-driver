@@ -1,0 +1,32 @@
+{
+  "listen": "127.0.0.1:8178",
+  "store_dir": "store",
+  "workspace": "workspace",
+
+  "model": "deepseek:deepseek-v4-flash",
+
+  "window_override": 12000,
+  "max_output": 4000,
+
+  "thresholds": {
+    "notice": 0.5,
+    "warn": 0.7,
+    "handoff": 0.85
+  },
+
+  "max_tool_steps": 8,
+  "tool_result_cap_bytes": 6000,
+  "handoff_max_tokens": 1200,
+
+  "subagent_model": "",
+  "subagent_window": 8000,
+  "subagent_max_steps": 6,
+
+  "system_prompt_file": "prompts/main.md",
+
+  "subscription_usd_per_month": 200,
+  "subscription_hours_per_month": 40,
+
+  "git_auto_commit": true,
+  "secrets_file": "secrets.txt"
+}

@@ -1,0 +1,371 @@
+{
+  "_provenance": [
+    "Model catalog — windows, output caps and prices per MILLION tokens (USD).",
+    "",
+    "VERIFIED 2026-08-25 against each vendor's own documentation and listing endpoint.",
+    "Every row carries source + priced_at + confidence. The confidence value that matters:",
+    "  vendor-doc-verified   read off the vendor's published price table on priced_at",
+    "  provider-live-derived computed from the provider's live pricing endpoint",
+    "  from-weights          recalled, never checked — treat as an order of magnitude",
+    "",
+    "WHAT THE 2026-08-25 CHECK OVERTURNED (the previous catalog was written from weights):",
+    "  deepseek  window 128k -> 1M, max output 8k -> 384k, and the CACHE-HIT price was",
+    "            10x too high (0.07 vs 0.007). Cache hits were two thirds of the first",
+    "            live run's tokens, so the cheapest line item carried the largest error.",
+    "  deepseek  price is TIME-DEPENDENT: peak 01:00-04:00 and 06:00-10:00 UTC Mon-Fri,",
+    "            everything else at half. A scalar price table is wrong most of the day.",
+    "  xai       the undocumented integer unit at /v1/language-models is 1e-10 USD/token",
+    "            (12500 -> $1.25/MTok). Confirmed by cross-checking all seven live rows",
+    "            against docs.x.ai. The whole xai column is now derivable from the API.",
+    "  xai       windows were guessed at 200k; they are 256k-1M. The 200k figure is the",
+    "            LONG-CONTEXT THRESHOLD, above which every rate doubles.",
+    "  anthropic claude-sonnet-5 is $2/$10, not $3/$15 - the introductory price became",
+    "            standard and the scheduled increase was cancelled. Haiku 4.5 max output",
+    "            is 64k, not 8k. Anthropic explicitly does NOT surcharge long context.",
+    "  gemini    cache-read prices were 2.5x too high; gemini-3.7-flash is 0.75/3.75,",
+    "            and that is promotional through 2026-12-31 (then 1.50/7.50).",
+    "",
+    "Override without rebuilding: put a models.json in the driver root; it merges over this.",
+    "MIN CACHE PREFIX: an Anthropic prompt under ~4096 tokens does not cache at all — no error, no cache_creation, just full input price on every turn. Measured by bisection on claude-haiku-4-5: 2109/2809/3509 did not cache, 4909 did. This matters here because a driver run at a 6k window is BELOW the floor for most of a window's life, and because every handoff rewrites the system prompt and invalidates whatever was cached."
+  ],
+  "models": [
+    {
+      "key": "deepseek:deepseek-v4-flash",
+      "provider": "deepseek",
+      "wire_id": "deepseek-v4-flash",
+      "context_window": 1000000,
+      "max_output": 384000,
+      "rates": {
+        "in": 0.44,
+        "out": 1.32,
+        "cache_read": 0.014,
+        "cache_write": 0.44
+      },
+      "off_peak": {
+        "factor": 0.5,
+        "peak_days": "Mon-Fri",
+        "peak_windows_utc": [
+          "01:00-04:00",
+          "06:00-10:00"
+        ]
+      },
+      "priced_at": "2026-08-25",
+      "source": "api-docs.deepseek.com/quick_start/pricing",
+      "confidence": "vendor-doc-verified"
+    },
+    {
+      "key": "deepseek:deepseek-v4-pro",
+      "provider": "deepseek",
+      "wire_id": "deepseek-v4-pro",
+      "context_window": 1000000,
+      "max_output": 384000,
+      "rates": {
+        "in": 1.32,
+        "out": 3.96,
+        "cache_read": 0.044,
+        "cache_write": 1.32
+      },
+      "off_peak": {
+        "factor": 0.5,
+        "peak_days": "Mon-Fri",
+        "peak_windows_utc": [
+          "01:00-04:00",
+          "06:00-10:00"
+        ]
+      },
+      "priced_at": "2026-08-25",
+      "source": "api-docs.deepseek.com/quick_start/pricing",
+      "confidence": "vendor-doc-verified"
+    },
+    {
+      "key": "deepseek:deepseek-chat",
+      "provider": "deepseek",
+      "wire_id": "deepseek-chat",
+      "context_window": 1000000,
+      "max_output": 384000,
+      "rates": {
+        "in": 0.44,
+        "out": 1.32,
+        "cache_read": 0.014,
+        "cache_write": 0.44
+      },
+      "off_peak": {
+        "factor": 0.5,
+        "peak_days": "Mon-Fri",
+        "peak_windows_utc": [
+          "01:00-04:00",
+          "06:00-10:00"
+        ]
+      },
+      "priced_at": "2026-08-25",
+      "source": "undocumented alias: still answers, and reports model=deepseek-v4-flash",
+      "confidence": "alias-of-deepseek-v4-flash"
+    },
+    {
+      "key": "anthropic:claude-haiku-4-5",
+      "provider": "anthropic",
+      "wire_id": "claude-haiku-4-5",
+      "context_window": 200000,
+      "max_output": 64000,
+      "rates": {
+        "in": 1.0,
+        "out": 5.0,
+        "cache_read": 0.1,
+        "cache_write": 1.25
+      },
+      "priced_at": "2026-08-25",
+      "source": "platform.claude.com/docs/en/about-claude/pricing · min cacheable prefix 4096 measured by bisection 2026-08-25",
+      "confidence": "vendor-doc-verified",
+      "min_cache_prefix": 4096
+    },
+    {
+      "key": "anthropic:claude-sonnet-5",
+      "provider": "anthropic",
+      "wire_id": "claude-sonnet-5",
+      "context_window": 1000000,
+      "max_output": 128000,
+      "rates": {
+        "in": 2.0,
+        "out": 10.0,
+        "cache_read": 0.2,
+        "cache_write": 2.5
+      },
+      "priced_at": "2026-08-25",
+      "source": "platform.claude.com/docs/en/about-claude/pricing (intro price made standard) · min cacheable prefix 4096 measured by bisection 2026-08-25",
+      "confidence": "vendor-doc-verified",
+      "min_cache_prefix": 4096
+    },
+    {
+      "key": "anthropic:claude-opus-5",
+      "provider": "anthropic",
+      "wire_id": "claude-opus-5",
+      "context_window": 1000000,
+      "max_output": 128000,
+      "rates": {
+        "in": 5.0,
+        "out": 25.0,
+        "cache_read": 0.5,
+        "cache_write": 6.25
+      },
+      "priced_at": "2026-08-25",
+      "source": "platform.claude.com/docs/en/about-claude/pricing · min cacheable prefix 4096 measured by bisection 2026-08-25",
+      "confidence": "vendor-doc-verified",
+      "min_cache_prefix": 4096
+    },
+    {
+      "key": "anthropic:claude-fable-5",
+      "provider": "anthropic",
+      "wire_id": "claude-fable-5",
+      "context_window": 1000000,
+      "max_output": 128000,
+      "rates": {
+        "in": 10.0,
+        "out": 50.0,
+        "cache_read": 1.0,
+        "cache_write": 12.5
+      },
+      "priced_at": "2026-08-25",
+      "source": "platform.claude.com/docs/en/about-claude/pricing · min cacheable prefix 4096 measured by bisection 2026-08-25",
+      "confidence": "vendor-doc-verified",
+      "min_cache_prefix": 4096
+    },
+    {
+      "key": "xai:grok-4.3",
+      "provider": "xai",
+      "wire_id": "grok-4.3",
+      "context_window": 1000000,
+      "max_output": 32768,
+      "rates": {
+        "in": 1.25,
+        "out": 2.5,
+        "cache_read": 0.2,
+        "cache_write": 1.25
+      },
+      "long_context": {
+        "threshold": 200000,
+        "rates": {
+          "in": 2.5,
+          "out": 5.0,
+          "cache_read": 0.4,
+          "cache_write": 2.5
+        }
+      },
+      "priced_at": "2026-08-25",
+      "source": "docs.x.ai/docs/models + /v1/language-models (unit 1e-10 USD/token, cross-checked)",
+      "confidence": "provider-live-derived"
+    },
+    {
+      "key": "xai:grok-4.5",
+      "provider": "xai",
+      "wire_id": "grok-4.5",
+      "context_window": 500000,
+      "max_output": 32768,
+      "rates": {
+        "in": 2.0,
+        "out": 6.0,
+        "cache_read": 0.3,
+        "cache_write": 2.0
+      },
+      "long_context": {
+        "threshold": 200000,
+        "rates": {
+          "in": 4.0,
+          "out": 12.0,
+          "cache_read": 0.6,
+          "cache_write": 4.0
+        }
+      },
+      "priced_at": "2026-08-25",
+      "source": "docs.x.ai/docs/models + /v1/language-models",
+      "confidence": "provider-live-derived"
+    },
+    {
+      "key": "xai:grok-4.6",
+      "provider": "xai",
+      "wire_id": "grok-4.6",
+      "context_window": 500000,
+      "max_output": 32768,
+      "rates": {
+        "in": 2.0,
+        "out": 6.0,
+        "cache_read": 0.5,
+        "cache_write": 2.0
+      },
+      "long_context": {
+        "threshold": 200000,
+        "rates": {
+          "in": 4.0,
+          "out": 12.0,
+          "cache_read": 1.0,
+          "cache_write": 4.0
+        }
+      },
+      "priced_at": "2026-08-25",
+      "source": "docs.x.ai/docs/models + /v1/language-models",
+      "confidence": "provider-live-derived"
+    },
+    {
+      "key": "xai:grok-build-0.1",
+      "provider": "xai",
+      "wire_id": "grok-build-0.1",
+      "context_window": 256000,
+      "max_output": 32768,
+      "rates": {
+        "in": 1.0,
+        "out": 2.0,
+        "cache_read": 0.2,
+        "cache_write": 1.0
+      },
+      "long_context": {
+        "threshold": 200000,
+        "rates": {
+          "in": 2.0,
+          "out": 4.0,
+          "cache_read": 0.4,
+          "cache_write": 2.0
+        }
+      },
+      "priced_at": "2026-08-25",
+      "source": "docs.x.ai/docs/models + /v1/language-models",
+      "confidence": "provider-live-derived"
+    },
+    {
+      "key": "gemini:gemini-2.5-flash",
+      "provider": "gemini",
+      "wire_id": "gemini-2.5-flash",
+      "context_window": 1048576,
+      "max_output": 65536,
+      "rates": {
+        "in": 0.3,
+        "out": 2.5,
+        "cache_read": 0.03,
+        "cache_write": 0.3
+      },
+      "priced_at": "2026-08-25",
+      "source": "ai.google.dev/gemini-api/docs/pricing",
+      "confidence": "vendor-doc-verified"
+    },
+    {
+      "key": "gemini:gemini-2.5-flash-lite",
+      "provider": "gemini",
+      "wire_id": "gemini-2.5-flash-lite",
+      "context_window": 1048576,
+      "max_output": 65536,
+      "rates": {
+        "in": 0.1,
+        "out": 0.4,
+        "cache_read": 0.01,
+        "cache_write": 0.1
+      },
+      "priced_at": "2026-08-25",
+      "source": "ai.google.dev/gemini-api/docs/pricing",
+      "confidence": "vendor-doc-verified"
+    },
+    {
+      "key": "gemini:gemini-2.5-pro",
+      "provider": "gemini",
+      "wire_id": "gemini-2.5-pro",
+      "context_window": 1048576,
+      "max_output": 65536,
+      "rates": {
+        "in": 1.25,
+        "out": 10.0,
+        "cache_read": 0.125,
+        "cache_write": 1.25
+      },
+      "long_context": {
+        "threshold": 200000,
+        "rates": {
+          "in": 2.5,
+          "out": 15.0,
+          "cache_read": 0.25,
+          "cache_write": 2.5
+        }
+      },
+      "priced_at": "2026-08-25",
+      "source": "ai.google.dev/gemini-api/docs/pricing",
+      "confidence": "vendor-doc-verified"
+    },
+    {
+      "key": "gemini:gemini-3.7-flash",
+      "provider": "gemini",
+      "wire_id": "gemini-3.7-flash",
+      "context_window": 1048576,
+      "max_output": 65536,
+      "rates": {
+        "in": 0.75,
+        "out": 3.75,
+        "cache_read": 0.075,
+        "cache_write": 0.75
+      },
+      "priced_at": "2026-08-25",
+      "source": "ai.google.dev/gemini-api/docs/pricing — PROMOTIONAL through 2026-12-31, then 1.50/7.50",
+      "confidence": "vendor-doc-verified"
+    },
+    {
+      "key": "gemini:gemini-3.1-pro-preview",
+      "provider": "gemini",
+      "wire_id": "gemini-3.1-pro-preview",
+      "context_window": 1048576,
+      "max_output": 65536,
+      "rates": {
+        "in": 2.0,
+        "out": 12.0,
+        "cache_read": 0.2,
+        "cache_write": 2.0
+      },
+      "long_context": {
+        "threshold": 200000,
+        "rates": {
+          "in": 4.0,
+          "out": 18.0,
+          "cache_read": 0.4,
+          "cache_write": 4.0
+        }
+      },
+      "priced_at": "2026-08-25",
+      "source": "ai.google.dev/gemini-api/docs/pricing",
+      "confidence": "vendor-doc-verified"
+    }
+  ]
+}

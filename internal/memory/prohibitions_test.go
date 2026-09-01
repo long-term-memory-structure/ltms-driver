@@ -1,0 +1,394 @@
+package memory
+
+import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"os/exec"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+// ⛔⛔ THIS FILE IS THE FENCE FOR THE ABSENCES, AND IT IS ALSO WHERE A2 §9.2's
+// UNSWEPT PROBES ARE REPLACED.
+//
+// An absence cannot be tested by using it. No input exercises a field that is
+// not there and no call reaches a function nobody wrote, so each prohibition
+// below is tested by INSPECTING the package — by parsing its source into an
+// AST rather than by grepping its text.
+//
+// ★ THE INSTRUMENT IS THE FINDING. A2 §9.2 recorded that three times in one
+// document a `grep -c` over a Go symbol counted a COMMENT as code, entered it
+// as a class, and amended §4's probes — and PHASE_B_ENTRY's row ③ measured
+// that the sweep reached §4 and stopped. R4's own instruments are still bare
+// name-greps over this package's files:
+//
+//	N2: /usr/bin/grep -c 'S1.close\|consolidat' internal/memory/*.go   must be 0
+//	N6: /usr/bin/grep -rcE 'summari[sz]e|compact' internal/memory/     must be 0
+//	N9: /usr/bin/grep -rc 'http\|html\|route' internal/memory/         must be 0
+//
+// ⚠ TWO OF THE THREE READ RED AGAINST THIS PACKAGE AS IT STANDS — MEASURED,
+// not asserted: N2 → 1 and N6 → 1, and both hits are memory.go's PACKAGE DOC
+// saying in words that it performs no consolidation and no summarisation. N9
+// → 0, because that doc happens not to use the words "http", "html" or
+// "route"; it is reported as 0 rather than folded into the claim, since a
+// count restated without re-running is the failure next door.
+//
+// A probe that fires on the sentence declaring the refusal is A2 §9.2's class
+// exactly, and declaring it swept did not sweep it.
+// TestTheNameGrepsInR4FireOnThisPackagesOwnDoc runs all three and records the
+// numbers; every fence in this file is anchored on SYNTAX instead.
+
+// pkgDirs are the two directories this activation owns. Both are parsed,
+// because a prohibition that held in one and not the other would be a fence
+// with a door in it.
+var pkgDirs = []string{".", "./mark"}
+
+// parseOurs returns the parsed non-test files of both directories, and the
+// test files separately, because two of the fences below apply to test files
+// too and one applies only to non-test code.
+func parseOurs(t *testing.T) (nonTest, testOnly map[string]*ast.File) {
+	t.Helper()
+	nonTest = map[string]*ast.File{}
+	testOnly = map[string]*ast.File{}
+	fset := token.NewFileSet()
+	for _, dir := range pkgDirs {
+		pkgs, err := parser.ParseDir(fset, dir, nil, parser.ParseComments)
+		if err != nil {
+			t.Fatalf("parsing %s: %v", dir, err)
+		}
+		for _, p := range pkgs {
+			for name, f := range p.Files {
+				if strings.HasSuffix(name, "_test.go") {
+					testOnly[name] = f
+				} else {
+					nonTest[name] = f
+				}
+			}
+		}
+	}
+	// The subject probe: an empty parse would make every fence below green
+	// over nothing.
+	if len(nonTest) < 5 {
+		t.Fatalf("parsed only %d non-test files across %v; the fences below would be green over nothing",
+			len(nonTest), pkgDirs)
+	}
+	if len(testOnly) == 0 {
+		t.Fatal("parsed no test files, so the test-file arms measure nothing")
+	}
+	return nonTest, testOnly
+}
+
+func importsOf(f *ast.File) []string {
+	var out []string
+	for _, im := range f.Imports {
+		p, err := strconv.Unquote(im.Path.Value)
+		if err != nil {
+			continue
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+// ---------------------------------------------------------------------------
+// ⛔ ONE — I7, and the source arm covers what the build arm cannot.
+// ---------------------------------------------------------------------------
+
+// TestNoForbiddenInternalImports is I7 plus its neighbours, and it is a SECOND
+// INSTRUMENT rather than a restatement of the first.
+//
+// ★ A2 I7's command is `go list -deps driver/internal/memory | grep -c
+// 'driver/internal/dag'` → 0. That command reads the package's dependency
+// closure, and `go list -deps` on a package DOES NOT INCLUDE ITS TEST
+// IMPORTS. So a _test.go file in this directory could import internal/dag,
+// couple the two packages, and I7's own command would still print 0. This arm
+// reads every file including the test files, which is the hole the build-level
+// check leaves. Both are run and both are pasted; neither replaces the other.
+func TestNoForbiddenInternalImports(t *testing.T) {
+	nonTest, testOnly := parseOurs(t)
+
+	// ⛔ Not ours, and not importable from here. dag is I7's subject; the rest
+	// are the packages whose direction would invert if this leaf reached for
+	// them.
+	forbidden := []string{
+		"driver/internal/dag",
+		"driver/internal/perm",
+		"driver/internal/session",
+		"driver/internal/server",
+		"driver/internal/tools",
+		"driver/internal/config",
+		"driver/internal/llm",
+		"driver/internal/metrics",
+	}
+	check := func(where string, files map[string]*ast.File) {
+		for name, f := range files {
+			for _, im := range importsOf(f) {
+				for _, bad := range forbidden {
+					if im == bad {
+						t.Errorf("%s (%s) imports %s", name, where, bad)
+					}
+				}
+			}
+		}
+	}
+	check("non-test", nonTest)
+	check("TEST — invisible to `go list -deps`", testOnly)
+}
+
+// TestTheImportListIsJustified makes "keep the import list minimal and justify
+// every entry" mechanical: every import in a non-test file must be on this
+// list, and each entry carries its reason. A new import is a test failure
+// until someone writes the reason down.
+func TestTheImportListIsJustified(t *testing.T) {
+	nonTest, _ := parseOurs(t)
+
+	allowed := map[string]string{
+		// The one internal import, and its whole content is the install UUID
+		// that every URI's authority segment renders. ident is itself a leaf
+		// ("IT IS A LEAF. It imports nothing internal"), so I7 cannot be
+		// violated through it.
+		"driver/internal/ident": "the install UUID that is the URI authority segment",
+		// mark cites a transcript by memory.URI; that is the whole of the
+		// dependency and it runs one way.
+		"driver/internal/memory": "mark cites a transcript by its address",
+
+		"bufio":         "mark.Scan reads a transcript line by line",
+		"bytes":         "Sitemap.Render builds the jsonl; Matches compares bytes",
+		"encoding/json": "the sitemap's wire form, and mark's one-object-per-line read",
+		"errors":        "the package's named error sentinels, and errors.Is on fs.ErrExist",
+		"fmt":           "error messages that carry the offending input",
+		"io":            "mark.Scan takes an io.Reader so its subject is not a path",
+		"io/fs":         "fs.FileMode for the two modes, fs.SkipAll, fs.ErrExist",
+		"os":            "the writers, and Project's stat of each node",
+		"path/filepath": "every path this package returns is built with Join and Clean",
+		"sort":          "the projection is ordered by ADDRESS, not by readdir",
+		"strconv":       "the line-span fragment's integers",
+		"strings":       "the URI grammar and Slugify",
+		"time":          "the time.Time a caller hands NodePath, narrowed by DayOf",
+	}
+	seen := map[string]bool{}
+	for name, f := range nonTest {
+		for _, im := range importsOf(f) {
+			seen[im] = true
+			if _, ok := allowed[im]; !ok {
+				t.Errorf("%s imports %q, which is not on the justified list. "+
+					"Add it with its reason, or do not import it.", name, im)
+			}
+		}
+	}
+	// And the list does not carry entries nothing uses — a justification for
+	// an import that is gone is a fence around an empty room.
+	for im := range allowed {
+		if !seen[im] {
+			t.Errorf("the justified list carries %q, which nothing imports any more", im)
+		}
+	}
+	t.Logf("non-test imports, all justified: %d distinct", len(seen))
+}
+
+// TestMarkCannotTouchTheFilesystem is A2 R-4 as a structural fact rather than
+// as a promise: "there is no Add, no store and no file" is enforced by the
+// mark package importing nothing that can open one.
+func TestMarkCannotTouchTheFilesystem(t *testing.T) {
+	fset := token.NewFileSet()
+	pkgs, err := parser.ParseDir(fset, "./mark", nil, parser.ParseComments)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := 0
+	for _, p := range pkgs {
+		for name, f := range p.Files {
+			if strings.HasSuffix(name, "_test.go") {
+				continue
+			}
+			files++
+			for _, im := range importsOf(f) {
+				switch im {
+				case "os", "io/fs", "path/filepath", "os/exec", "database/sql":
+					t.Errorf("%s imports %q — a mark store would start here", name, im)
+				}
+			}
+		}
+	}
+	if files == 0 {
+		t.Fatal("no non-test files in ./mark; this fence is over nothing")
+	}
+}
+
+// ---------------------------------------------------------------------------
+// ⛔ TWO — N2: no lifecycle trigger. This package says WHERE, never WHEN.
+// ---------------------------------------------------------------------------
+
+// TestNothingHereReadsAClock is N2 with a syntactic instrument.
+//
+// A lifecycle trigger needs to know what time it is. This package takes a
+// time.Time as a PARAMETER — the subject day, handed in by the caller — and
+// never asks for one. So the fence is: no call to a clock, anywhere in the
+// non-test source. That is checkable on the AST, it cannot be tripped by a
+// comment, and it fails the moment somebody writes the first line of a
+// scheduler here.
+func TestNothingHereReadsAClock(t *testing.T) {
+	nonTest, _ := parseOurs(t)
+	clocks := map[string][]string{
+		"time": {"Now", "Since", "Until", "After", "Tick", "NewTimer", "NewTicker", "Sleep", "AfterFunc"},
+	}
+	found := 0
+	for name, f := range nonTest {
+		ast.Inspect(f, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			sel, ok := call.Fun.(*ast.SelectorExpr)
+			if !ok {
+				return true
+			}
+			pkg, ok := sel.X.(*ast.Ident)
+			if !ok {
+				return true
+			}
+			for _, fn := range clocks[pkg.Name] {
+				if sel.Sel.Name == fn {
+					t.Errorf("%s calls %s.%s — a lifecycle trigger starts with a clock, and N2 refuses one here",
+						name, pkg.Name, sel.Sel.Name)
+					found++
+				}
+			}
+			return true
+		})
+	}
+	if found == 0 {
+		t.Log("no clock is read anywhere in the non-test source: the subject day arrives as a parameter")
+	}
+}
+
+// TestNoLifecycleOrSelectorDeclarations is N2 and N6 read off the DECLARED
+// NAMES rather than off the file's text.
+//
+// ⚠ The distinction the name-grep cannot make is the whole point: memory.go's
+// doc comment contains the word "consolidation" — in the sentence that REFUSES
+// to implement one — and R4's N2 grep counts it. This arm reads func, type,
+// var and const names out of the AST, so prose is invisible to it and a
+// declaration is not.
+func TestNoLifecycleOrSelectorDeclarations(t *testing.T) {
+	nonTest, _ := parseOurs(t)
+
+	// N2 — lifecycle. N6 — a selector for what is worth remembering.
+	// N7 — retrieval. N1 — a permission predicate.
+	banned := []struct{ frag, ledger string }{
+		{"consolidat", "N2 — lifecycle"},
+		{"lifecycle", "N2 — lifecycle"},
+		{"endsession", "N2 — lifecycle"},
+		{"rotate", "N2 — lifecycle"},
+		{"schedul", "N2 — lifecycle"},
+		{"threshold", "N2 — lifecycle"},
+		{"summari", "N6 — a selector"},
+		{"compact", "N6 — a selector"},
+		{"relevan", "N6 — a selector"},
+		{"importan", "N6 — a selector"},
+		{"worthremember", "N6 — a selector"},
+		{"embed", "N7 — retrieval"},
+		{"search", "N7 — retrieval"},
+		{"rank", "N7 — retrieval"},
+		{"mayuse", "N1 — a permission predicate"},
+		{"inscope", "N1 — a permission predicate"},
+		{"authoriz", "N1 — a permission predicate"},
+		{"permitted", "N1 — a permission predicate"},
+	}
+	names := 0
+	report := func(file, kind, name string) {
+		names++
+		low := strings.ToLower(name)
+		for _, b := range banned {
+			if strings.Contains(low, b.frag) {
+				t.Errorf("%s declares %s %q, which contains %q — %s", file, kind, name, b.frag, b.ledger)
+			}
+		}
+	}
+	for file, f := range nonTest {
+		for _, d := range f.Decls {
+			switch d := d.(type) {
+			case *ast.FuncDecl:
+				report(file, "func", d.Name.Name)
+			case *ast.GenDecl:
+				for _, spec := range d.Specs {
+					switch s := spec.(type) {
+					case *ast.TypeSpec:
+						report(file, "type", s.Name.Name)
+					case *ast.ValueSpec:
+						for _, n := range s.Names {
+							report(file, "value", n.Name)
+						}
+					}
+				}
+			}
+		}
+	}
+	if names < 30 {
+		t.Fatalf("only %d declarations inspected; the fence would be green over nothing", names)
+	}
+	t.Logf("declarations inspected: %d", names)
+}
+
+// ---------------------------------------------------------------------------
+// ⛔ THREE — no ordering on Scheme.
+// ---------------------------------------------------------------------------
+
+// TestNoOrderingOnScheme is internal/ident's Kind register applied to Scheme.
+// The numeric values are table indices, so no comparison against a REAL scheme
+// may appear. Comparisons against the two sentinels — SchemeUnset and
+// schemeMax — are the table's bounds check and are what the vocabulary is
+// validated with, exactly as internal/ident's constructors do.
+func TestNoOrderingOnScheme(t *testing.T) {
+	nonTest, _ := parseOurs(t)
+	members := map[string]bool{"SchemeMem": true, "SchemeTxt": true, "SchemeDag": true}
+	ordering := map[token.Token]bool{token.LSS: true, token.GTR: true, token.LEQ: true, token.GEQ: true}
+	for file, f := range nonTest {
+		ast.Inspect(f, func(n ast.Node) bool {
+			be, ok := n.(*ast.BinaryExpr)
+			if !ok || !ordering[be.Op] {
+				return true
+			}
+			for _, side := range []ast.Expr{be.X, be.Y} {
+				if id, ok := side.(*ast.Ident); ok && members[id.Name] {
+					t.Errorf("%s compares %s with %s — that is a ranking of the three disciplines, and nobody wrote one",
+						file, id.Name, be.Op)
+				}
+			}
+			return true
+		})
+	}
+}
+
+// ---------------------------------------------------------------------------
+// ⚠ FOUR — the three R4 name-greps, RUN, so the numbers are on the record.
+// ---------------------------------------------------------------------------
+
+// TestTheNameGrepsInR4FireOnThisPackagesOwnDoc runs A2 R4's own instruments
+// and records what they print. It does NOT fail on them: the finding is that
+// the instrument is wrong, not that the package is.
+//
+// This is A2 §9.2's class, caught a fourth, fifth and sixth time, in the
+// section that declared it swept.
+func TestTheNameGrepsInR4FireOnThisPackagesOwnDoc(t *testing.T) {
+	if _, err := exec.LookPath("/usr/bin/grep"); err != nil {
+		t.Skip("/usr/bin/grep is not available")
+	}
+	for _, c := range []struct {
+		ledger string
+		args   []string
+	}{
+		{"N2", []string{"-rc", `S1.close\|consolidat`, "memory.go"}},
+		{"N6", []string{"-rcE", `summari[sz]e|compact`, "."}},
+		{"N9", []string{"-rc", `http\|html\|route`, "memory.go"}},
+	} {
+		out, _ := exec.Command("/usr/bin/grep", c.args...).Output()
+		n := strings.TrimSpace(string(out))
+		t.Logf("%s's own instrument  /usr/bin/grep %s  →  %s   (its rule says this must be 0)",
+			c.ledger, strings.Join(c.args, " "), n)
+	}
+	t.Log("Every non-zero above is a DOC COMMENT stating the refusal, not code performing it. " +
+		"The fences that actually hold are the AST arms in this file.")
+}

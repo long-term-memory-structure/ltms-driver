@@ -43,7 +43,20 @@ var (
 	// "only" is a predicate, and a predicate needs an actor to quantify over —
 	// which is why InScope takes one and why a two-argument InScope(path,
 	// mode) has nowhere for this rule to live.
-	ErrMemoryRootWrite = errors.New("perm: only the substrate may write under a memory root")
+	//
+	// ⚠ IT IS RAISED UNDER RootExclusive ROOTS ONLY, since Ohav's ruling of
+	// 2026-09-02. Under a RootDelegable root the refusal an actor meets is
+	// ErrNotInScope, from its own Scope, or none at all — see InScope's doc
+	// comment. The message says "exclusive memory root" so that a reader of the
+	// error can tell which of the two it hit without reading this package.
+	//
+	// ⚠ MEASURED NON-LOAD-BEARING, and recorded rather than implied, exactly as
+	// C9 recorded filepath.Clean: mutant M17 removed the word "exclusive" from
+	// this sentence and from the format string below, COMPILED, and no test
+	// changed. Nothing here asserts on message text on purpose — "a test that
+	// asserts on an error's text is a test of the message" — so this wording is
+	// a courtesy to a human reader and is NOT counted as a fence.
+	ErrMemoryRootWrite = errors.New("perm: only the substrate may write under an exclusive memory root")
 
 	// ErrNotInScope is the actor's own Scope refusing the path.
 	ErrNotInScope = errors.New("perm: path is not in this actor's scope")
@@ -93,7 +106,7 @@ var (
 //
 // The two rules are CONJUNCTIVE and both must pass:
 //
-//	① clause 14(e) — a WRITE under a registered memory root requires
+//	① clause 14(e) — a WRITE under a registered EXCLUSIVE memory root requires
 //	   KindSubstrate. Checked first, so that its refusal is the one reported:
 //	   it names the root, which is the fact an integrator needs.
 //	② the actor's own Scope — unbounded admits (the substrate; the OS ACL is
@@ -101,18 +114,54 @@ var (
 //	   reach), and a bounded scope must NAME a containing path, in the list for
 //	   this Mode.
 //
-// ⚠⚠ ①'s KNOWN OVER-REACH, and it is the finding of this activation rather
-// than an oversight: A2 registers THREE roots — Root.Memory(),
+// ⚠⚠ ①'s FORMER OVER-REACH, AND THE RULING THAT CLOSED IT. This paragraph is
+// REWRITTEN AND NOT REMOVED, because a comment that silently loses a defect it
+// used to name is how the defect returns.
+//
+// ★ WHAT IT WAS. C9 shipped ① as a BLANKET rule over every registered root and
+// documented it as a known over-reach. A2 registers THREE roots — Root.Memory(),
 // Root.Transcripts() and Root.Tasks() — and Root.Tasks() is
-// <install-root>/workspace/tasks, which is the parent of the ONE directory
-// clause 12(b) permits a subagent to write. So ① refuses a write that A2's own
-// writer-class table permits. It cannot be repaired here: RegisterMemoryRoot
-// takes one string and no kind, so once the three paths are through that door
-// this package cannot tell the substrate-only roots from the task root — the
-// distinction is erased by a frozen signature. The over-firing direction was
-// taken deliberately: the refusal is loud, at the boundary, and names the root,
-// whereas under-firing is a subagent writing under memory/ with nothing
-// observing it. See out/NOTES.md §4 and STATUS.md.
+// <install-root>/workspace/tasks, the parent of the ONE directory clause 12(b)
+// permits a subagent to write ("to make/delete files and subfolder only within
+// the a designated task specific folder"). So ① refused a write that A2's own
+// writer-class table permits. C9 could not repair it: RegisterMemoryRoot took
+// ONE STRING AND NO KIND, so once the three paths were through that door this
+// package could not tell the substrate-only roots from the task root. The
+// over-firing direction was chosen deliberately — a loud refusal at the
+// boundary that names the root, rather than a subagent writing under memory/
+// with nothing observing it — and pinned with a tripwire test.
+//
+// ★ WHOSE RULING CLOSED IT. Ohav's, 2026-09-02, recorded in
+// meta/PHASE_B_ENTRY.md under "⭐ OHAV'S RULING, 2026-09-02 — GROW A1's
+// SIGNATURE", superseding A1's frozen spec at that one signature:
+// RegisterMemoryRoot(p string, k RootKind). The distinction is STRUCTURAL and
+// the policy follows from it — memory/ and transcripts/ admit no subordinate
+// scope, workspace/tasks/ IS a directory of slices — so the parameter names
+// whether authority beneath the root may be delegated, not who may write.
+//
+// ★ AND THE REPAIR IS A NARROWING, NOT A NEW MECHANISM. ① now fires under
+// RootExclusive roots ONLY. Under a RootDelegable root it does not fire at all,
+// and rule ② — the actor's own Scope — already does the work correctly, because
+// a subagent bounded to its own task directory NAMES A CONTAINING PATH and
+// passes ② on its own merits. No rule was added, ② was not touched, and a
+// delegable root grants nobody anything: it removes a blanket refusal and
+// leaves the actor's own Scope as the only fence.
+//
+// ⚠⚠ THE RESIDUAL, WHICH IS NEW AND IS NOT AN OVER-REACH BUT ITS MIRROR. The
+// over-reach was a defect this package could see; what replaces it is a defect
+// this package CANNOT see. ①'s correctness now depends on the registrar passing
+// the right kind, and registering memory/ as RootDelegable would silently open
+// it to every actor whose own Scope names a containing path — a fence that
+// looks populated, a boot that starts, and nothing firing. There is NO
+// instrument for it here: perm must not learn A2's geography (see memRoot's own
+// comment), so it cannot tell which root is which except by being told. The
+// instrument belongs beside the registration in cmd/driverd, with the stat that
+// case ③ already names, and it is I5's. Named here; not built here.
+//
+// ⚠ AND ONE STATEMENT UPSTREAM IS NOW FALSE: A1 v5's I5 reads "only the
+// substrate writes under the memory roots". After this ruling that is false for
+// a delegable root, and an I5 written as a blanket sweep over MemoryRoots()
+// would go RED against correct code. I5 must ask MemoryRootKind per root.
 func InScope(a Actor, path string, m Mode) error {
 	if m == ModeUnset || m >= modeMax {
 		return fmt.Errorf("%w: %v", ErrInvalidMode, m)
@@ -135,11 +184,28 @@ func InScope(a Actor, path string, m Mode) error {
 	// ① clause 14(e). seal() is what makes "registered at boot" enforceable:
 	// the first answer this package gives closes the set.
 	for _, root := range seal() {
-		if !contains(root, target) {
+		// ★ THE NARROWING, AND IT IS THE WHOLE OF OHAV'S 2026-09-02 RULING IN
+		// THIS FUNCTION: one condition, no new branch of policy, rule ②
+		// untouched. Under a delegable root ① is silent and the actor's own
+		// Scope decides.
+		//
+		// ⚠ FAIL DIRECTION, NAMED. This is written as the ruling states it —
+		// "① fires for EXCLUSIVE roots only" — which means a RootKind this
+		// line does not recognise is treated as delegable, the WIDER answer.
+		// It is safe today because there are exactly two live kinds and
+		// RegisterMemoryRoot refuses the third value (RootUnset), so no
+		// unrecognised kind can reach here. A THIRD MEMBER ADDED TO RootKind
+		// IS A DECISION AT THIS LINE, not a new constant: rootkind.go says so,
+		// and TestRootKindPopulationIsCoveredByName goes red until whoever
+		// adds it has read this.
+		if root.kind != RootExclusive {
+			continue
+		}
+		if !contains(root.path, target) {
 			continue
 		}
 		if m == ModeWrite && a.Kind() != ident.KindSubstrate {
-			return fmt.Errorf("%w: %v may not write %q, which is under the memory root %q", ErrMemoryRootWrite, a.Kind(), target, root)
+			return fmt.Errorf("%w: %v may not write %q, which is under the exclusive memory root %q", ErrMemoryRootWrite, a.Kind(), target, root.path)
 		}
 	}
 

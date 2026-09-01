@@ -173,8 +173,8 @@ func TestContainmentIsNotAStringPrefix(t *testing.T) {
 
 func TestClause14eAdmitsOnlyTheSubstrateForWrites(t *testing.T) {
 	resetMemoryRoots(t)
-	RegisterMemoryRoot("/install/memory")
-	RegisterMemoryRoot("/install/transcripts")
+	RegisterMemoryRoot("/install/memory", RootExclusive)
+	RegisterMemoryRoot("/install/transcripts", RootExclusive)
 
 	const inRoot = "/install/memory/2026/09/02/s1/0001-note.md"
 
@@ -203,7 +203,7 @@ func TestClause14eAdmitsOnlyTheSubstrateForWrites(t *testing.T) {
 // Extending the root rule to reads would be a rule no document states.
 func TestClause14eDoesNotTouchReads(t *testing.T) {
 	resetMemoryRoots(t)
-	RegisterMemoryRoot("/install/knowledge")
+	RegisterMemoryRoot("/install/knowledge", RootExclusive)
 
 	// The subagent's Scope names /install/knowledge as readable, and the root
 	// rule must not override it.
@@ -221,7 +221,7 @@ func TestClause14eDoesNotTouchReads(t *testing.T) {
 // an actor with a bounded scope must still satisfy it after 14(e) is silent.
 func TestTheTwoRulesAreConjunctive(t *testing.T) {
 	resetMemoryRoots(t)
-	RegisterMemoryRoot("/install/memory")
+	RegisterMemoryRoot("/install/memory", RootExclusive)
 
 	// Not under any root, so 14(e) is silent — and the Scope still refuses.
 	if err := InScope(subagentActor(t), "/install/workspace/tasks/t2/x", ModeWrite); !errors.Is(err, ErrNotInScope) {
@@ -229,50 +229,99 @@ func TestTheTwoRulesAreConjunctive(t *testing.T) {
 	}
 }
 
-// ★★ THE OVER-REACH, TESTED AS THE DEFECT IT IS RATHER THAN LEFT TO BE FOUND.
+// ★★ THE CONVERTED TRIPWIRE. C9 wrote this test to PIN A DEFECT; today it pins
+// the repair, and its positive control survives the conversion.
 //
-// A2 registers THREE roots at boot — Root.Memory(), Root.Transcripts() and
-// Root.Tasks() — and Root.Tasks() is <install-root>/workspace/tasks, the PARENT
-// of the one directory clause 12(b) permits a subagent to write. So the blanket
-// 14(e) rule refuses a write that A2's own writer-class table permits.
+// ⚠ WHAT IT USED TO SAY, KEPT because a tripwire whose history is deleted is a
+// fact nobody re-derives. A2 registers THREE roots at boot — Root.Memory(),
+// Root.Transcripts() and Root.Tasks() — and Root.Tasks() is
+// <install-root>/workspace/tasks, the PARENT of the one directory clause 12(b)
+// permits a subagent to write. C9's blanket 14(e) rule therefore refused a
+// write that A2's own writer-class table permits, and C9 could not repair it:
+// RegisterMemoryRoot took one string and no kind. C9's own words above this
+// test were "THIS TEST ASSERTS THE CURRENT BEHAVIOUR, NOT THE DESIRED ONE …
+// the tripwire for whoever wires cmd/driverd: the day Root.Tasks() is
+// registered, this is the test that says what breaks and why."
 //
-// It cannot be repaired in this package: RegisterMemoryRoot takes one string
-// and no kind, so once the three paths are through that door perm cannot tell
-// the substrate-only roots from the task root. The over-firing direction was
-// taken deliberately — a loud refusal at the boundary that names the root,
-// rather than a subagent writing under memory/ with nothing observing it.
+// ★ THAT DAY IS TODAY. Ohav's ruling of 2026-09-02 grew the signature to
+// RegisterMemoryRoot(p string, k RootKind), rule ① narrowed to RootExclusive
+// roots, and this test now asserts the CORRECT behaviour.
 //
-// ⚠ THIS TEST ASSERTS THE CURRENT BEHAVIOUR, NOT THE DESIRED ONE. It is the
-// tripwire for whoever wires cmd/driverd: the day Root.Tasks() is registered,
-// this is the test that says what breaks and why. See out/NOTES.md §4.
-func TestRegisteringTheTASKSRootRefusesTheSubagentWriteClause12bPermits(t *testing.T) {
-	resetMemoryRoots(t)
-
-	// Boot, as A2 §3.3 specifies it: three calls, the third being Root.Tasks().
-	RegisterMemoryRoot("/install/memory")
-	RegisterMemoryRoot("/install/transcripts")
-	RegisterMemoryRoot("/install/workspace/tasks")
-
+// ⛔ C9'S OWN CLOSING SENTENCE SAID TO DELETE IT ("If Root.Tasks() is no longer
+// registered, or RegisterMemoryRoot now carries a kind, delete this test and
+// say so in the record"). BOTH of its conditions are true and the test is NOT
+// deleted, on the operator's explicit instruction and for the better reason: a
+// deleted tripwire takes the defect's description with it, and the next reader
+// re-derives the blanket rule from scratch. It is converted, and the history
+// above is the record.
+//
+// ★★ THE KIND IS SHOWN TO BE LOAD-BEARING, WHICH IS THE ONLY WAY TO KNOW IT IS.
+// Three arms, one actor, one path, one mode — only the REGISTRATION differs:
+//
+//	A. the two exclusive roots alone           → admitted  (C9's own control)
+//	B. plus workspace/tasks as RootExclusive   → REFUSED   (C9's old behaviour)
+//	C. plus workspace/tasks as RootDelegable   → admitted  (the repair)
+//
+// B is what makes C mean anything. Without it, C's green is equally explained
+// by the tasks root not containing the path at all — and a green that two
+// different worlds explain is not a measurement.
+func TestTheTASKSRootIsDelegableAndAdmitsTheWriteClause12bPermits(t *testing.T) {
 	const ownTaskDir = "/install/workspace/tasks/t1/out.md"
 
-	// POSITIVE CONTROL: with only the two substrate-only roots registered, the
-	// same write is ADMITTED. That is what isolates the defect to the third
-	// registration rather than to the subagent's scope.
+	// ARM A — POSITIVE CONTROL, carried over from C9 unchanged in purpose:
+	// with only the two substrate-only roots registered, the subagent's write
+	// to its own task directory is ADMITTED. If this fails, the arms below are
+	// not about Root.Tasks() at all.
 	resetMemoryRoots(t)
-	RegisterMemoryRoot("/install/memory")
-	RegisterMemoryRoot("/install/transcripts")
+	RegisterMemoryRoot("/install/memory", RootExclusive)
+	RegisterMemoryRoot("/install/transcripts", RootExclusive)
 	if err := InScope(subagentActor(t), ownTaskDir, ModeWrite); err != nil {
-		t.Fatalf("with two roots the subagent's own task write was refused (%v) — the defect below is then NOT about Root.Tasks()", err)
+		t.Fatalf("arm A: with two roots the subagent's own task write was refused (%v) — the arms below are then NOT about the tasks root", err)
 	}
 
+	// ARM B — the same registration A2 specifies, with the tasks root marked
+	// EXCLUSIVE. This is exactly C9's shipped behaviour, and it is the control
+	// that proves the tasks root CONTAINS this path: a rule that did not match
+	// could not refuse.
 	resetMemoryRoots(t)
-	RegisterMemoryRoot("/install/memory")
-	RegisterMemoryRoot("/install/transcripts")
-	RegisterMemoryRoot("/install/workspace/tasks")
+	RegisterMemoryRoot("/install/memory", RootExclusive)
+	RegisterMemoryRoot("/install/transcripts", RootExclusive)
+	RegisterMemoryRoot("/install/workspace/tasks", RootExclusive)
+	if err := InScope(subagentActor(t), ownTaskDir, ModeWrite); !errors.Is(err, ErrMemoryRootWrite) {
+		t.Fatalf("arm B: an EXCLUSIVE tasks root gave %v, want ErrMemoryRootWrite — rule ① is not firing under an exclusive root, so arm C proves nothing about the kind", err)
+	}
 
-	err := InScope(subagentActor(t), ownTaskDir, ModeWrite)
-	if !errors.Is(err, ErrMemoryRootWrite) {
-		t.Fatalf("got %v; this test PINS the known over-reach and it has changed. If Root.Tasks() is no longer registered, or RegisterMemoryRoot now carries a kind, delete this test and say so in the record — do not just relax it", err)
+	// ARM C — A2's boot as it must now be written: memory and transcripts
+	// exclusive, workspace/tasks DELEGABLE, because tasks/ is a directory of
+	// slices and clause 12(b) grants a subagent exactly its own. Rule ① does
+	// not fire; rule ② admits, because the subagent's Scope names a containing
+	// path.
+	resetMemoryRoots(t)
+	RegisterMemoryRoot("/install/memory", RootExclusive)
+	RegisterMemoryRoot("/install/transcripts", RootExclusive)
+	RegisterMemoryRoot("/install/workspace/tasks", RootDelegable)
+	if err := InScope(subagentActor(t), ownTaskDir, ModeWrite); err != nil {
+		t.Fatalf("arm C: a DELEGABLE tasks root refused the subagent's own task write (%v) — clause 12(b) permits it and rule ② has already passed it in arm A", err)
+	}
+
+	// ⚠ AND THE NARROWING DID NOT BECOME A GRANT. Under the same delegable
+	// root, a subagent writing OUTSIDE its own slice is still refused — by
+	// rule ②, which is where that refusal belongs. A delegable root removes a
+	// blanket rule; it does not hand anyone a path.
+	for _, p := range []string{
+		"/install/workspace/tasks/t2/out.md", // another subagent's slice
+		"/install/workspace/tasks/shared.md", // the tasks root itself
+	} {
+		if err := InScope(subagentActor(t), p, ModeWrite); !errors.Is(err, ErrNotInScope) {
+			t.Errorf("under a delegable root, InScope(subagent, %q, ModeWrite) = %v, want ErrNotInScope — ①'s silence is not a grant", p, err)
+		}
+	}
+
+	// ⚠ AND THE EXCLUSIVE ROOTS ARE UNTOUCHED BY THE NARROWING. The same
+	// registration, the same actor, a path under memory/: still refused by ①.
+	// Without this arm the repair is indistinguishable from deleting rule ①.
+	if err := InScope(subagentActor(t), "/install/memory/2026/x.md", ModeWrite); !errors.Is(err, ErrMemoryRootWrite) {
+		t.Errorf("with a delegable root registered alongside them, an EXCLUSIVE root gave %v, want ErrMemoryRootWrite — the narrowing has become a deletion", err)
 	}
 }
 

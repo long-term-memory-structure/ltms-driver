@@ -118,8 +118,58 @@ func TestModePopulationIsCoveredByName(t *testing.T) {
 	}
 }
 
-// assertCoversSentinel is the shared arm, written once so the four tests above
-// cannot drift into three different strictnesses. It carries the population
+// ★ RootKind, ADDED BY OHAV'S RULING OF 2026-09-02, and held to the same form.
+//
+// ⚠⚠ THIS TEST IS ALSO A TRIPWIRE ON A LINE IN ANOTHER FILE. inscope.go's rule
+// ① is written `if root.kind != RootExclusive { continue }` — the ruling's own
+// wording, "① fires for EXCLUSIVE roots only" — which means any kind that line
+// does not recognise is treated as DELEGABLE, the WIDER answer. That is safe
+// only while the live population is exactly {RootExclusive, RootDelegable}, and
+// this test is what fails when it stops being. A THIRD RootKind IS A DECISION
+// AT inscope.go's RULE ①, NOT A NEW CONSTANT HERE.
+func TestRootKindPopulationIsCoveredByName(t *testing.T) {
+	named := map[RootKind]string{
+		RootUnset:     "RootUnset",
+		RootExclusive: "RootExclusive",
+		RootDelegable: "RootDelegable",
+	}
+	assertCoversSentinel(t, "RootKind", len(named), int(rootKindMax))
+	if RootUnset != 0 {
+		t.Errorf("RootUnset = %d; the invalid value must be the zero value — a kind parameter's zero is what a caller supplies by forgetting", RootUnset)
+	}
+	for k, name := range named {
+		if k >= rootKindMax {
+			t.Errorf("%s = %d is outside the population (rootKindMax = %d)", name, k, rootKindMax)
+		}
+		if got := k.String(); got != name {
+			t.Errorf("RootKind(%d).String() = %q, want %q", k, got, name)
+		}
+	}
+
+	// The zero is the ONLY invalid member, and valid() says so in both
+	// directions. A one-sided check would pass over a valid() that returns
+	// false for everything.
+	if RootUnset.valid() {
+		t.Error("RootUnset.valid() is true; the zero value must be a refusal")
+	}
+	live := 0
+	for k := RootUnset + 1; k < rootKindMax; k++ {
+		if !k.valid() {
+			t.Errorf("%v.valid() is false; every member but the zero is legal to register", k)
+			continue
+		}
+		live++
+	}
+	if live == 0 {
+		t.Fatal("no live RootKind was found; valid() is false for everything and the loop above proved nothing")
+	}
+	if rootKindMax.valid() {
+		t.Error("rootKindMax.valid() is true; the sentinel is a width, not a member")
+	}
+}
+
+// assertCoversSentinel is the shared arm, written once so the five population
+// tests above cannot drift into five different strictnesses. It carries the population
 // guard: a named set of size zero would satisfy nothing and is caught here
 // rather than in each caller.
 func assertCoversSentinel(t *testing.T, typeName string, named, sentinel int) {

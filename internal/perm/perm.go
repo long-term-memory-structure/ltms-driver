@@ -20,8 +20,9 @@
 //     system rather than by anyone's restraint. TestGrantDecisionsCannotRead
 //     TheRequest is the fence.
 //
-//   - THE WIDTHS ARE DERIVED, NEVER RESTATED. kindMax, roleMax, gradeMax and
-//     capMax are the four sentinels, they are UNEXPORTED, and no test or
+//   - THE WIDTHS ARE DERIVED, NEVER RESTATED. kindMax, roleMax, gradeMax,
+//     capMax, modeMax and rootKindMax are the sentinels, they are UNEXPORTED,
+//     they are counted by NAME rather than as a digit, and no test or
 //     assertion in this package writes a width as a literal digit. This is not
 //     style: a previous revision of the specification wrote the grade width as
 //     the digit 5 in six places against a four-member enum, and the check

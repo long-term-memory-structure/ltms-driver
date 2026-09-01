@@ -250,8 +250,8 @@ func verdict(err error) string {
 // what a defect would have to look like to slip past both.
 func TestZeroingTheGrantTablesDoesNotChangeInScope(t *testing.T) {
 	resetMemoryRoots(t)
-	RegisterMemoryRoot("/install/memory")
-	RegisterMemoryRoot("/install/workspace/tasks")
+	RegisterMemoryRoot("/install/memory", RootExclusive)
+	RegisterMemoryRoot("/install/workspace/tasks", RootDelegable)
 
 	cases := []struct {
 		name  string

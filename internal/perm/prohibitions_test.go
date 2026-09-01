@@ -204,7 +204,7 @@ func hasValidatingNewActor(files []*ast.File) bool {
 }
 
 // ---------------------------------------------------------------------------
-// ⛔ THREE — the four sentinels stay unexported.
+// ⛔ THREE — the sentinels stay unexported.
 // ---------------------------------------------------------------------------
 
 // An exported bound invites arithmetic on enum values, which is the ordering
@@ -212,7 +212,7 @@ func hasValidatingNewActor(files []*ast.File) bool {
 // Grades() — collections with no arithmetic on them — and the bound stays here.
 func TestTheSentinelsAreUnexported(t *testing.T) {
 	files := parseOwnPackage(t)
-	want := map[string]bool{"kindMax": false, "roleMax": false, "gradeMax": false, "capMax": false, "modeMax": false}
+	want := map[string]bool{"kindMax": false, "roleMax": false, "gradeMax": false, "capMax": false, "modeMax": false, "rootKindMax": false}
 	consts := 0
 	for _, f := range files {
 		for _, d := range f.Decls {
@@ -337,7 +337,7 @@ func TestThePopulationsAreLoopsNotLiterals(t *testing.T) {
 // there being no exported bound to compare against; the third is why the test
 // files here contain none.
 func TestNoOrderingOnTheEnums(t *testing.T) {
-	sentinels := map[string]bool{"kindMax": true, "roleMax": true, "gradeMax": true, "capMax": true, "modeMax": true}
+	sentinels := map[string]bool{"kindMax": true, "roleMax": true, "gradeMax": true, "capMax": true, "modeMax": true, "rootKindMax": true}
 
 	compared := 0
 	for _, f := range parseOwnPackage(t) {
@@ -361,7 +361,7 @@ func TestNoOrderingOnTheEnums(t *testing.T) {
 			}
 			for _, o := range operands {
 				if !isLenOrLiteral(o) {
-					t.Errorf("%s: ordered comparison %q is neither a bound check nor length arithmetic — no ordering is defined on Kind, Role, Grade, Capability or Mode",
+					t.Errorf("%s: ordered comparison %q is neither a bound check nor length arithmetic — no ordering is defined on Kind, Role, Grade, Capability, Mode or RootKind",
 						ownFset.Position(be.Pos()), exprText(be))
 					return true
 				}

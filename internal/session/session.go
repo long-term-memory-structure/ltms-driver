@@ -75,16 +75,40 @@ type Engine struct {
 
 	// id is the ISSUED identity of this install, held for the engine's
 	// lifetime. It is threaded in so that the window lifecycle has the identity
-	// in hand where the next seam needs it.
+	// in hand where the seam needs it.
 	//
-	// ⛔ NOTHING HERE CALLS Issuer.Verify YET, and that absence is deliberate
-	// rather than pending: re-asking the authority at the WINDOW BOUNDARY — the
-	// behaviour that makes a revocation stop a RUNNING substrate rather than
-	// only a starting one — is a live lifecycle property that needs a fake
-	// clock to be tested at all, and a version of it wired in without one would
-	// be an unmeasurable check on the most important path this engine has. It
-	// is the next seam and it is built with its instrument.
+	// ⚠ THIS ENGINE NOW RE-ASKS THE AUTHORITY, AT THE WINDOW BOUNDARY AND
+	// NOWHERE ELSE. The comment that stood here said "nothing here calls
+	// Issuer.Verify yet"; I3 is the activation that made that false, and a
+	// comment left asserting the old state in the file that now calls it is
+	// the fix-time claim this project logs. The check is openWindow's first
+	// act and it lives in authority.go, with its sentinels and its clock.
+	//
+	// The refresh is LAZY: the lease is read free at every boundary and
+	// Reverify() is called ONLY where Live(now) is false. See authority.go.
 	id ident.Identity
+
+	// now is THE DECISION CLOCK, and it is the only clock in this package that
+	// is injectable. It is used for exactly one thing: the `now` handed to
+	// ident.Lease.Live at the window boundary.
+	//
+	// ⛔ THE THIRTEEN time.Now() CALLS ELSEWHERE IN THIS PACKAGE ARE NOT THIS
+	// AND MUST NOT BE CONVERTED. They are RECORDS — timestamps, ids, elapsed
+	// measurements — and a record is not falsified by being taken from the wall
+	// clock. The clock that has to be injectable is the one that governs a
+	// DECISION, and there is exactly one of those.
+	//
+	// It is a func field and not a Clock interface because the fake clock this
+	// seam needs is already Lease.Live's parameter: the expiry is a value on the
+	// lease, so every position relative to it is a computed time.Time. See
+	// ident/reverify_test.go's "THE FAKE CLOCK IS Lease.Live's `now` PARAMETER".
+	//
+	// ⚠ IT CAN BE NIL AND THAT IS NOT A BUG. New sets it, but New is not the
+	// only construction path in this package's tests — frame_test.go builds
+	// &Engine{...} by struct literal — so the read site nil-guards to time.Now
+	// rather than panicking. A clock seam that turns an existing green test red
+	// is a seam that gets removed. See Engine.clock in authority.go.
+	now func() time.Time
 
 	store *dag.Store
 	rec   *metrics.Recorder
@@ -154,6 +178,7 @@ func New(cfg *config.Config, id ident.Identity, store *dag.Store, rec *metrics.R
 	e := &Engine{
 		cfg:             cfg,
 		id:              id,
+		now:             time.Now,
 		store:           store,
 		rec:             rec,
 		reg:             tools.Default(),
@@ -366,6 +391,26 @@ const balanceResolutionUSD = 0.01
 // openWindow creates a session. handoffDoc and parent are empty for a genesis
 // window and set when the window is a successor.
 func (e *Engine) openWindow(ctx context.Context, modelKey, handoffDoc, parent, reason string) (*Session, error) {
+	// ⛔ THE AUTHORITY CHECK IS THE FIRST ACT OF THIS FUNCTION, and its position
+	// is the property, not a preference: a refused boundary must leave NO
+	// partial state — no provider lookup spent, no ordinal consumed, no
+	// session_start in the DAG, no change to e.cur. A boundary that half-opened
+	// is worse than one that refused.
+	//
+	// All three call sites funnel through here — Start ("genesis"), Send
+	// ("auto-open") and handoff ("handoff:*") — so this one seat covers them
+	// all and the reason string is what tells them apart in the record.
+	//
+	// ⚠ THE RESIDUAL, STATED WHERE THE DECISION LIVES: this makes a revocation
+	// bite at the NEXT window boundary and it does not interrupt a window that
+	// is already open, because Send calls openWindow only when the current
+	// window is nil or closed — that is the spec's chosen granularity, put on
+	// the loop that already decides when the substrate stops so that there is
+	// not a second such place, and interrupting an in-flight window belongs to
+	// lifecycle close, which has no spec yet.
+	if err := e.checkAuthority(reason); err != nil {
+		return nil, err
+	}
 	_, info, err := e.provider(modelKey)
 	if err != nil {
 		return nil, err

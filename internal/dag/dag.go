@@ -41,6 +41,14 @@ const (
 	TypeHookFired    = "hook_fired"
 	TypeSubagent     = "subagent"
 	TypeNote         = "note"
+
+	// TypeAuthorityRefusal is a window boundary that DID NOT OPEN because the
+	// authority's lease was not live. It is a lifecycle event of its own kind
+	// rather than a TypeNote: TypeNote is the generic bucket, and a refusal an
+	// operator has to find offline should not require a substring search
+	// through notes. Written by internal/session at the boundary; see
+	// internal/session/authority.go.
+	TypeAuthorityRefusal = "authority_refusal"
 )
 
 type Node struct {

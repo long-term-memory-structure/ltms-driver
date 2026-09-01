@@ -35,6 +35,7 @@ package server
 // it is deliberately the weaker of the two.
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -105,8 +106,22 @@ func (f *fakeIdentity) Record() ident.InstallRecord {
 
 func (f *fakeIdentity) InstallID() ident.UUID      { return ident.UUID{} }
 func (f *fakeIdentity) Principal() ident.Principal { return f.Record().Principal }
-func (f *fakeIdentity) PID() int                   { return os.Getpid() }
-func (f *fakeIdentity) Issuer() ident.IssuerInfo   { return ident.IssuerInfo{} }
+
+// Reverify exists because ident.Identity grew it (D17) and Go interfaces are
+// structural: without it this fake stops being an Identity and this whole test
+// file stops compiling. The CORS policy never calls it.
+//
+// ⛔ It returns the type's INVALID zero value TOGETHER WITH an error, which is
+// the house form for a path that is not implemented — C1's notImplementedIssuer
+// established it so that a caller who drops the error still cannot proceed. A
+// fake that returned a bare zero IssuerInfo would let a future test call
+// Reverify and read StatusUnset as though it were an answer.
+func (f *fakeIdentity) Reverify() (ident.IssuerInfo, error) {
+	return ident.IssuerInfo{}, errors.New("fakeIdentity: Reverify is not implemented; the origin policy never asks the authority")
+}
+
+func (f *fakeIdentity) PID() int                 { return os.Getpid() }
+func (f *fakeIdentity) Issuer() ident.IssuerInfo { return ident.IssuerInfo{} }
 
 // TestTheDoubleItselfPreservesEmptyVersusNil is a POSITIVE CONTROL ON THE
 // INSTRUMENT and not on the subject.

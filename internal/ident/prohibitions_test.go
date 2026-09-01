@@ -150,27 +150,82 @@ func TestThePIDIsReadInOnePlaceOnly(t *testing.T) {
 // ⛔ THREE — the shapes reflection can see.
 // ---------------------------------------------------------------------------
 
-// Identity is THREE objects with three different lifetimes plus the two
-// accessors that report who issued them. The method set is pinned exactly: a
-// setter, a refresher or a Mint added here would make the identity something
-// this process revises, which is the same defect as issuing it.
-func TestIdentityHasFiveReadersAndNoWriters(t *testing.T) {
+// ⚠⚠ THIS TEST WAS TestIdentityHasFiveReadersAndNoWriters, AND ITS OLD COMMENT
+// SAID IN SO MANY WORDS THAT "a setter, A REFRESHER or a Mint added here would
+// make the identity something this process revises". D17 (Ohav, 2026-09-01,
+// option (a)) adds a refresher. The test is AMENDED AND REPORTED, never quietly
+// dropped, and the reconciliation is this:
+//
+// The old fence was aimed at the identity being REVISED BY THIS PROCESS. The
+// three objects requirement 8 names — InstallID, Principal, pid — are still
+// unrevisable, and the tests below hold them to that across a refresh. What
+// Reverify replaces is the cached VERDICT, which was never this process's to
+// hold: the only value that can reach it is what an authority returned to a
+// Verify call, through the handle Open was given.
+//
+// ★ AND THE FENCE GETS STRONGER RATHER THAN WEAKER, because the property that
+// carried the old comment's weight is not "five methods" — it is that NO METHOD
+// ON THIS INTERFACE TAKES AN ARGUMENT. That is what makes a refresher not a
+// setter: a method with no parameters cannot be handed a Lease, a Status or a
+// time, so there is no shape in which the substrate manufactures its own
+// favourable answer. It now covers six methods instead of five.
+//
+// The out-arity is pinned per method, because the refresher is the one that
+// reports a failure to reach the authority BESIDE the verdict, and a single
+// return would make "the authority could not be asked" and "the authority
+// answered" the same value at every call site.
+func TestNoIdentityMethodTakesAnArgument(t *testing.T) {
 	rt := reflect.TypeOf((*Identity)(nil)).Elem()
+	// The exact out-arity of every method, so that a new one cannot arrive
+	// without an argument being made here.
+	wantOut := map[string]int{
+		"InstallID": 1, "Issuer": 1, "PID": 1, "Principal": 1, "Record": 1,
+		"Reverify": 2, // (IssuerInfo, error)
+	}
 	var got []string
 	for i := 0; i < rt.NumMethod(); i++ {
 		m := rt.Method(i)
 		got = append(got, m.Name)
+		// ⛔ THE PROPERTY. Zero parameters, for every method without exception.
 		if m.Type.NumIn() != 0 {
-			t.Errorf("Identity.%s takes %d arguments; every method here is a READER of what an authority decided", m.Name, m.Type.NumIn())
+			t.Errorf("Identity.%s takes %d arguments. Every method here reports what an authority "+
+				"decided, and a method that can be HANDED a verdict is the shape by which the "+
+				"substrate issues itself one", m.Name, m.Type.NumIn())
 		}
-		if m.Type.NumOut() != 1 {
-			t.Errorf("Identity.%s returns %d values, want 1", m.Name, m.Type.NumOut())
+		if want, ok := wantOut[m.Name]; !ok {
+			t.Errorf("Identity.%s is not in this test's out-arity table — a method arrived without "+
+				"an argument being made here", m.Name)
+		} else if m.Type.NumOut() != want {
+			t.Errorf("Identity.%s returns %d values, want %d", m.Name, m.Type.NumOut(), want)
 		}
 	}
 	sort.Strings(got)
-	want := []string{"InstallID", "Issuer", "PID", "Principal", "Record"}
+	want := []string{"InstallID", "Issuer", "PID", "Principal", "Record", "Reverify"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("Identity's method set is %v, want exactly %v", got, want)
+	}
+	// ⚠ The instrument's own zero: if the table above were empty, every arm in
+	// the loop would still read green over a method set of any size.
+	if len(wantOut) != len(want) {
+		t.Fatalf("the out-arity table has %d entries and the pinned method set has %d — the loop "+
+			"above measured a population that is not this interface", len(wantOut), len(want))
+	}
+}
+
+// ★ AND THE CONCRETE TYPE GROWS NO EXPORTED SURFACE THE INTERFACE DOES NOT
+// NAME. The test above pins the INTERFACE, and an exported setter on
+// *installIdentity would satisfy it while being reachable by anything holding
+// the concrete type — which internal/ident itself does, at the end of Open.
+func TestTheConcreteIdentityExportsExactlyTheInterface(t *testing.T) {
+	rt := reflect.TypeOf(&installIdentity{})
+	var got []string
+	for i := 0; i < rt.NumMethod(); i++ {
+		got = append(got, rt.Method(i).Name) // reflect lists EXPORTED methods only
+	}
+	sort.Strings(got)
+	want := []string{"InstallID", "Issuer", "PID", "Principal", "Record", "Reverify"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("*installIdentity's exported method set is %v, want exactly %v", got, want)
 	}
 }
 
@@ -604,4 +659,243 @@ func TestTheLocalIssuerPairCannotDrift(t *testing.T) {
 
 	t.Logf("POPULATION %d platform files inspected: %v under constraints %v — including the one this machine never compiles",
 		len(found), keysOf(localIssuerSource(t)), keysOf(tags))
+}
+
+// ---------------------------------------------------------------------------
+// ⛔ SIX — THE THREE ABSENCES D17 INTRODUCES, AND WHY NONE OF THEM IS TESTABLE
+//         BY USE.
+// ---------------------------------------------------------------------------
+//
+// ★★ EACH ONE IS HERE BECAUSE ITS OUTCOME TEST IS BLIND, AND THAT IS THE SHAPE
+// THIS PROJECT'S MUTATION ROUNDS KEEP FINDING: a test asserts an OUTCOME while
+// the property is a PATH to it, and any second path makes the assertion blind.
+// The sharpest case is the authority reference. Reverify must stamp the fresh
+// lease with the Ref ALREADY IN FORCE and must not re-derive it — but
+// issuerRef(AuthorityLocal) reads os.Hostname(), so on a machine whose name has
+// not changed a re-derivation returns THE IDENTICAL STRING. Every value-level
+// assertion about the Ref would pass over the mutation. The path is the only
+// thing that can be measured, so the path is what is measured.
+
+// filesNaming reports which of this package's shipped files NAME an identifier
+// anywhere in their syntax tree. Comments are not Idents, so a file may discuss
+// a symbol it does not reach — which is deliberate: the fences below are about
+// control flow, and the reasoning for them lives in prose beside the code.
+func filesNaming(t *testing.T, ident string) []string {
+	t.Helper()
+	var out []string
+	for name, f := range ownSource(t) {
+		found := false
+		ast.Inspect(f, func(n ast.Node) bool {
+			if id, ok := n.(*ast.Ident); ok && id.Name == ident {
+				found = true
+			}
+			return !found
+		})
+		if found {
+			out = append(out, name)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// ⛔ ONE — ONLY Open DERIVES THE AUTHORITY REFERENCE. The refresh re-asks the
+// SAME authority, and the Ref is the value that says which authority that is.
+//
+// Re-deriving it inside Reverify would read the hostname again, so a machine
+// renamed since boot would mint leases under a DIFFERENT authority reference —
+// a change of sovereign disguised as a heartbeat, with every check green,
+// because a lease stamped with a reference that is not this authority's is
+// discarded and the substrate would stop for a reason nobody could name.
+//
+// ⚠ Reach, stated: it sees the identifier. A derivation reached through a
+// function value, or a second function that calls issuerRef on Reverify's
+// behalf, would not appear here — the second is covered because THIS test
+// pins the whole file set, so such a function would have to live in lease.go
+// or open.go, where the next reader of this fence would find it.
+func TestOnlyOneFileDerivesTheAuthorityReference(t *testing.T) {
+	got := filesNaming(t, "issuerRef")
+	want := []string{"lease.go", "open.go"} // where it is DECLARED, and its ONE caller
+
+	// ⚠⚠ THE FENCE ON THE FENCE, AND IT IS HERE BECAUSE THIS ROUND'S MUTATION
+	// PROBE FOUND THE LIST TO BE UNGUARDED DATA. Adding one word to `want`
+	// reopens the exact hole this test was written to close, and the whole
+	// suite stays green — the same shape as the allow-list finding recorded in
+	// arm TWO of prohibition five, one file over.
+	//
+	// It bites harder here than anywhere else in this file, because THE
+	// BEHAVIOURAL TESTS ARE MEASURABLY BLIND TO THIS ONE: with this test
+	// skipped, a Reverify that re-derived the reference passed every arm of
+	// reverify_test.go. issuerRef(AuthorityLocal) reads os.Hostname(), so on a
+	// host that has not been renamed a re-derivation returns the identical
+	// string, and there is no value for any other test to disagree with.
+	for _, mustNot := range []string{"reverify.go"} {
+		for _, f := range want {
+			if f == mustNot {
+				t.Errorf("%s is on the list of files permitted to derive the authority reference. "+
+					"The refresh stamps the lease with the reference ALREADY IN FORCE; widening "+
+					"this list is how that becomes a re-derivation nothing can see", mustNot)
+			}
+		}
+	}
+	if len(want) != 2 {
+		t.Errorf("the permitted file list has %d entries, want 2 — the declaration site and its "+
+			"one caller. A third is an argument to be made here", len(want))
+	}
+
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("issuerRef is named in %v, want exactly %v. The refresh must stamp the lease with "+
+			"the reference ALREADY IN FORCE: re-deriving it reads the hostname again, and a host "+
+			"renamed since boot would change this install's authority under a heartbeat", got, want)
+	}
+	// ⚠ The instrument's own zero. A misspelling here searches for a symbol
+	// nothing declares, finds nothing in every file, and the arm above would
+	// read green over an empty population — in the test whose whole subject is
+	// that a value-level assertion cannot see this mutation.
+	if _, ok := declaredInPackage(t)["issuerRef"]; !ok {
+		t.Fatal("this test hunts for issuerRef and NOTHING IN THIS PACKAGE DECLARES IT")
+	}
+}
+
+// ⛔ TWO — THE MUTABLE STATE IS SEALED IN ONE FILE. D17 makes installIdentity
+// mutable, and internal/server reads Identity.Record() live on every HTTP
+// request. The cell's field is reachable from anywhere in the package — Go has
+// no visibility below the package — so "every reader goes through load()" is a
+// claim about where the identifier appears, and that is what is measured.
+//
+// ⚠ Reach, stated: it sees the identifier, so a reader that reached the field
+// through reflection or through an alias would not appear. It is the same
+// instrument as the pid and minting fences, with the same limit.
+func TestTheVerdictCellIsSealed(t *testing.T) {
+	if got, want := filesNaming(t, "inForce"), []string{"reverify.go"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("the verdict cell's field is named in %v, want exactly %v. Every other access must "+
+			"be load() or replaceLease(), or the lock is advice rather than construction", got, want)
+	}
+	// The other half of the same claim: ONE file in this package has locks in
+	// it at all. A second sync importer is a second piece of mutable state,
+	// whatever it calls itself, and the argument for it belongs here.
+	var withSync []string
+	for name, f := range ownSource(t) {
+		for _, imp := range f.Imports {
+			if path, err := strconv.Unquote(imp.Path.Value); err == nil && path == "sync" {
+				withSync = append(withSync, name)
+			}
+		}
+	}
+	sort.Strings(withSync)
+	if want := []string{"reverify.go"}; !reflect.DeepEqual(withSync, want) {
+		t.Errorf("sync is imported by %v, want exactly %v — this package has ONE mutable cell", withSync, want)
+	}
+}
+
+// ⛔ THREE — THE REFRESH CANNOT BUILD ITS OWN AUTHORITY, AND IT CANNOT ACT.
+//
+// Two absences, one instrument, because both are about what reverify.go may
+// reach:
+//
+//	① it re-asks THE HANDLE Open was given. A NewIssuer(selector) inside the
+//	  refresh would construct a fresh client from the OPERATOR-WRITABLE
+//	  selector string — an authority chosen by the file the substrate's owner
+//	  can edit, answering about the substrate. The fake-issuer tests cannot
+//	  see it: a Reverify that built its own issuer would simply never call the
+//	  fake, and a test that only asserts the returned Status would pass on
+//	  whatever the real local issuer said about this developer's account.
+//	② it REPORTS and does not ACT. Stopping a running engine is
+//	  internal/session's decision at the window boundary. A log.Fatal here
+//	  would end the process from inside the package that is supposed to be
+//	  answering a question — and no test can assert the absence of an os.Exit,
+//	  because a test that reached it would take the test binary with it.
+func TestTheRefreshCannotBuildItsOwnAuthorityOrActOnTheVerdict(t *testing.T) {
+	files := ownSource(t)
+	f, ok := files["reverify.go"]
+	if !ok {
+		t.Fatalf("reverify.go is not among this package's files (%v) — this fence measured nothing, "+
+			"and a rename is exactly how it would become empty", keysOf(files))
+	}
+
+	// ① Constructors that would produce a SECOND authority handle. Every name
+	// is checked against what the package declares first, because a list of
+	// forbidden identifiers is a population and a misspelling in it reads
+	// green over nothing.
+	forbidden := []string{"NewIssuer", "newLocalIssuer", "newADIssuer", "notImplementedIssuer"}
+	declared := declaredInPackage(t)
+	for _, name := range forbidden {
+		if _, ok := declared[name]; !ok {
+			t.Errorf("this test forbids %q and NOTHING IN THIS PACKAGE DECLARES IT", name)
+		}
+	}
+	banned := map[string]bool{}
+	for _, name := range forbidden {
+		banned[name] = true
+	}
+	ast.Inspect(f, func(n ast.Node) bool {
+		if id, ok := n.(*ast.Ident); ok && banned[id.Name] {
+			t.Errorf("reverify.go names %s at %s. The refresh re-asks THE HANDLE Open was given; a "+
+				"client it built for itself would be an authority chosen by driver.json, which the "+
+				"substrate's owner can write", id.Name, ownFset.Position(id.Pos()))
+		}
+		return true
+	})
+
+	// ② The closed import list. os, log, syscall and os/exec are the doors to
+	// stopping a process, and none of them is open here. An addition is an
+	// argument to be made in this test, which is the safe direction.
+	allowed := map[string]bool{"context": true, "fmt": true, "sync": true, "time": true}
+
+	// ⚠⚠ AND THE ALLOW-LIST IS GUARDED DATA, FOUND BY THIS ROUND'S MUTATION
+	// PROBE. Adding "os" to the map above and calling os.Exit(1) on a
+	// revocation did NOT fail this test: the run went red only because the
+	// process actually exited and took the test binary with it, which is luck
+	// rather than measurement — the same mutation on a path no test reaches
+	// would have been silent. These names may never be on the list, and
+	// widening it is now an argument someone has to make here.
+	for _, forbidden := range []string{"os", "os/exec", "os/signal", "log", "log/slog",
+		"syscall", "runtime", "runtime/debug", "net/http", "encoding/json"} {
+		if allowed[forbidden] {
+			t.Errorf("%q is on the refresh's import allow-list. This file REPORTS a verdict: "+
+				"stopping a running engine is internal/session's decision at the window boundary, "+
+				"and an exit from in here would end the process from inside the package that is "+
+				"supposed to be answering a question", forbidden)
+		}
+	}
+
+	for _, imp := range f.Imports {
+		path, err := strconv.Unquote(imp.Path.Value)
+		if err != nil {
+			t.Fatalf("unquoting an import in reverify.go: %v", err)
+		}
+		if !allowed[path] {
+			t.Errorf("reverify.go imports %q, which is not on its closed list. This file REPORTS a "+
+				"verdict; acting on one is internal/session's decision", path)
+		}
+	}
+	// And panic is not an import, so it is checked as what it is: a call.
+	ast.Inspect(f, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		if id, ok := call.Fun.(*ast.Ident); ok && id.Name == "panic" {
+			t.Errorf("reverify.go panics at %s. StatusRevoked is an ANSWER, and this package "+
+				"reports it", ownFset.Position(id.Pos()))
+		}
+		return true
+	})
+
+	// ③ And it asks the ONE question it is for. Resolve is "who am I running
+	// as" and Open asks it once, before the comparison against the root-owned
+	// record; a second Resolve here would be a second answer to a settled
+	// question, arriving after the comparison that could refuse it.
+	ast.Inspect(f, func(n ast.Node) bool {
+		sel, ok := n.(*ast.SelectorExpr)
+		if !ok {
+			return true
+		}
+		if sel.Sel.Name == "Resolve" {
+			t.Errorf("reverify.go calls Resolve at %s. Who this process runs as is settled at Open, "+
+				"against the root-owned record; the refresh asks whether the AUTHORITY still vouches",
+				ownFset.Position(sel.Sel.Pos()))
+		}
+		return true
+	})
 }

@@ -55,6 +55,12 @@ type Expectation struct {
 //	  fatal start error, not a degraded mode.
 //	③ store the lease at IssuerInfo.Lease and persist it to run/lease.json.
 //
+// ⛔ AND IT KEEPS THE Issuer (D17). The handle is what Identity.Reverify
+// re-asks, so that a revocation can reach a RUNNING substrate rather than
+// waiting for the next restart. Open still asks exactly once; the second and
+// every later question is Reverify's, and calling it is internal/session's
+// decision at the window boundary, not this function's.
+//
 // On any failure after the claim is taken, the claim is RELEASED. A root left
 // locked by a start that did not finish is a root nobody can start.
 func Open(root string, exp Expectation, iss Issuer) (Identity, Claim, error) {
@@ -115,7 +121,19 @@ func Open(root string, exp Expectation, iss Issuer) (Identity, Claim, error) {
 	}
 
 	// ② Verify, ONCE, and mint the FIRST lease.
-	status, err := iss.Verify(ctx, rec.Principal)
+	//
+	// ⚠ THE PRINCIPAL IS CLONED BEFORE IT CROSSES THE SEAM, and this was found
+	// by the refresh's own hostile-issuer test rather than reasoned out here.
+	// Principal.Groups is a slice, and the record it points into is the one
+	// this function is about to hand to the rest of the process: an Issuer —
+	// a party outside this package, on the seam whose whole point is that it
+	// may be an AD client nobody here wrote — that writes to the Principal it
+	// is handed rewrites the ROOT-OWNED record IN MEMORY, after
+	// agreeWithResolved has already compared it and found it good. Groups is
+	// the field the operator decision is made from. Record() hands out a deep
+	// copy for exactly this reason; the seam that LEAVES the package is the
+	// same seam.
+	status, err := iss.Verify(ctx, rec.Principal.clone())
 	if err != nil {
 		return release(fmt.Errorf("%w: asking the %q authority to verify %q: %w",
 			ErrAuthorityUnavailable, exp.Selector, rec.Principal.Name, err))
@@ -151,7 +169,21 @@ func Open(root string, exp Expectation, iss Issuer) (Identity, Claim, error) {
 	// Identity.PID() and Claim.Holder()'s pid are one fact, and a second call
 	// to os.Getpid would be a second content-bearing copy of it — two places
 	// that can disagree, over the number whose only job is the singleton.
-	return &installIdentity{record: rec, issuer: info, pid: claim.holder.PID}, claim, nil
+	//
+	// ⛔ AND THE Issuer IS KEPT (D17). This line used to end the handle's life:
+	// Open called Verify once and dropped the interface, so the lease was
+	// minted at boot and never refreshed and a revocation after boot was
+	// invisible until the next restart. The TTL is kept beside it because the
+	// refresh must not be handed one. Identity.Reverify is the surface; nothing
+	// in this package calls it, because acting on a verdict is not this
+	// package's decision.
+	return &installIdentity{
+		record:    rec,
+		pid:       claim.holder.PID,
+		authority: iss,
+		leaseTTL:  exp.LeaseTTL,
+		verdict:   newVerdictCell(info),
+	}, claim, nil
 }
 
 // validate refuses an Expectation that cannot decide anything.

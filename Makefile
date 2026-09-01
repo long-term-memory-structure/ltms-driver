@@ -1,4 +1,4 @@
-.PHONY: build run test fmt vet clean tiny cost verify install seam
+.PHONY: build run test race fmt vet clean tiny cost verify install seam
 
 GO ?= go
 BIN := bin
@@ -90,6 +90,27 @@ tiny: build
 
 test:
 	$(GO) test ./...
+
+# ⚠⚠ race IS NOT `test` WITH A FLAG, AND IT IS HERE BECAUSE D17 GAVE THIS TREE
+# ITS FIRST MUTABLE IDENTITY.
+#
+# ident.Identity used to be filled once at Open and never written again, so
+# every reader in the process was reading a value nothing could change and the
+# detector had nothing to find. Identity.Reverify replaces the LEASE IN FORCE
+# while the process runs, and internal/server reads Identity.Record() live on
+# every HTTP request — caching it there was rejected, on the record.
+#
+# ⛔ -count=1 IS LOAD-BEARING. A cached PASS is not a run of the detector: the
+# race detector only reports what it OBSERVES, so a test that did not execute
+# reports nothing and reports it green.
+#
+# ★ AND WHAT IT CANNOT SEE, STATED. -race finds unsynchronised ACCESSES that
+# actually happened on this run. It cannot see two correctly-locked refreshes
+# that interleave so an older verdict lands after a newer one — that is a
+# lost-update, not a data race, and TestRefreshesDoNotInterleave is what
+# measures it.
+race:
+	$(GO) test -race -count=1 ./...
 
 # seam runs the seam test alone, verbosely, against a root you already have.
 # Without DRIVERD_SEAM_ROOT the test installs its own throwaway root with sudo.

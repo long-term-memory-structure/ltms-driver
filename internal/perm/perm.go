@@ -29,11 +29,26 @@
 //     went RED against a correct implementation. A width written down twice can
 //     disagree with itself; a width derived cannot.
 //
+//   - THE GRANT HALF AND THE PATH HALF ARE TWO FUNCTIONS, NOT ONE. Can answers
+//     WHETHER an actor may do a thing at all; InScope answers WHERE it may do
+//     it. Keeping them disjoint is what makes the property above STATEABLE: a
+//     grant decision cannot read the request precisely because the function
+//     that reads a path is a different one. Nothing reachable from InScope
+//     names Can, MayUse, grants, mayUse or any Cap* constant, and that is
+//     fenced twice — structurally by TestInScopeDoesNotConsultTheGrantTable
+//     and behaviourally by TestZeroingTheGrantTablesDoesNotChangeInScope.
+//
 // ⚠ THIS PACKAGE IS THE DECISION AND NOT ITS ENFORCEMENT. Can and MayUse
-// answer; nothing here calls them. InScope, MemoryRoots and RegisterMemoryRoot
-// — the path-containment half — are named by the specification and are NOT in
-// this activation's build list; Mode is declared because Actor's neighbours
-// need the type, and its consumer is a later round's.
+// answer; nothing here calls them. InScope answers, and nothing here calls it
+// either — its caller is internal/tools' Ctx.resolve, which today does its own
+// path containment without consulting this package. Moving that decision is a
+// seam's work and not this package's.
+//
+// ⚠ MemoryRoots() IS EMPTY UNTIL cmd/driverd CALLS RegisterMemoryRoot AT BOOT,
+// and an empty root set means InScope's clause-14(e) arm refuses nothing. A
+// consumer that loops over the roots is looping over nothing and reads green
+// while checking nothing — which is why A1's own I5 requires its test to FAIL
+// when len(MemoryRoots()) == 0 rather than skip.
 package perm
 
 import "errors"

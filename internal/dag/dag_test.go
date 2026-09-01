@@ -3,6 +3,7 @@ package dag
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -29,20 +30,20 @@ func chain(t *testing.T, s *Store) []Node {
 	return nodes
 }
 
-func TestAppendVerifyAndHeads(t *testing.T) {
+// ⚠ RENAMED FROM TestAppendVerifyAndHeads, AND THE "…AndHeads" ARM IS GONE
+// RATHER THAN WEAKENED. That arm asserted `Head("s-1") == the last appended
+// hash` — i.e. it was the acceptance test of Append's refs/<session> side
+// effect, the exact behaviour the fork/tip ruling deletes. A test whose name
+// still said Heads over a body that no longer tests heads would be a stale
+// claim of the kind this project logs, so the name moved with the body. What
+// the deleted arm used to assert is now asserted in the OPPOSITE direction, by
+// TestAppendDoesNotDeclareHeadship below.
+func TestAppendVerifyAndWalkOrder(t *testing.T) {
 	s, err := Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
 	nodes := chain(t, s)
-
-	head, err := s.Head("s-1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if head != nodes[len(nodes)-1].Hash {
-		t.Fatalf("head = %s, want %s", head, nodes[len(nodes)-1].Hash)
-	}
 
 	rep, err := s.Verify()
 	if err != nil {
@@ -62,6 +63,65 @@ func TestAppendVerifyAndHeads(t *testing.T) {
 	for i := range walked {
 		if walked[i].Hash != nodes[i].Hash {
 			t.Fatalf("walk order broken at %d", i)
+		}
+	}
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// THE SEAM, FROM dag's SIDE. Node.Session is an ADDRESS COMPONENT ONLY.
+//
+// ⛔ THIS TEST EXISTS TO GO RED WHEN THE SEAM IS BROKEN, AND THE BREAK IT IS
+// AIMED AT IS ONE THAT LOOKS LIKE A REPAIR: putting the refs/<session> write
+// back into Append because Head returns "". Restore those five lines and the
+// first arm fails on the exact hash the write would have stored.
+//
+// Its two arms are aimed at the two halves of the invariant and neither can
+// stand in for the other:
+//
+//	arm ① — SAYING "I belong to S" does not MOVE anything. Append writes no
+//	        pointer, so Head sees nothing to answer with.
+//	arm ② — and the address is still CARRIED: the node keeps the session id it
+//	        was handed, in the object and in the index, so Walk(S) finds it.
+//	        Without ②, deleting the Session field entirely would pass ①.
+func TestAppendDoesNotDeclareHeadship(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nodes := chain(t, s)
+	last := nodes[len(nodes)-1]
+
+	// ① Four nodes appended, every one of them carrying Session "s-1", and no
+	// head was declared by any of them. Append is handed bytes; it cannot know
+	// whether the work continued through the node it is writing.
+	head, err := s.Head("s-1")
+	if err != nil {
+		t.Fatalf("Head returned an error over a store that simply has no head: %v", err)
+	}
+	if head != "" {
+		t.Errorf("Head(\"s-1\") = %q, want \"\". Append declared headship as a side effect of "+
+			"Node.Session being set — the address component moved a pointer. (It would be %q "+
+			"if the refs/<session> write were back in Append.)", head, last.Hash)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "refs", "s-1")); !os.IsNotExist(err) {
+		t.Errorf("refs/s-1 exists (stat err = %v); Append wrote a pointer for a node it was only "+
+			"told the address of", err)
+	}
+
+	// ② The address is CARRIED, in both places it has to be: the object and the
+	// index. Walk reads the index and then the object, so one call covers both.
+	walked, err := s.Walk("s-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(walked) != len(nodes) {
+		t.Fatalf("Walk(\"s-1\") returned %d nodes, want %d — the session id stopped being an "+
+			"address when it stopped being a pointer", len(walked), len(nodes))
+	}
+	for i := range walked {
+		if walked[i].Session != "s-1" {
+			t.Errorf("node %d carries Session %q, want \"s-1\"", i, walked[i].Session)
 		}
 	}
 }

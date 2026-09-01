@@ -101,9 +101,27 @@ func (s *Store) objectPath(hash string) string {
 	return filepath.Join(s.dir, "objects", hash[:2], hash+".json")
 }
 
-// Append hashes, persists and indexes a node, and moves the session head.
+// Append hashes, persists and indexes a node. It does NOT move any head.
 // Writing the same node twice is a no-op on content (same bytes, same name) —
 // content addressing makes the write idempotent.
+//
+// ⛔ APPEND DOES NOT DECLARE HEADSHIP, AND Node.Session IS AN ADDRESS COMPONENT
+// ONLY. It answers "which session does this node belong to" and it answers
+// nothing else: no headship, no advance, no pointer semantics. Append is handed
+// bytes; it cannot know whether the work continued THROUGH the node it is
+// writing, and only the party that continued the work knows that. So a writer
+// can now say "this node belongs to session S" without also saying "this node
+// is now S's head" — which is the one thing this function used to make
+// impossible, and which one call site had already paid for in a comment
+// (internal/session/authority.go, the refusal node).
+//
+// ⚠ ITS ERROR SURFACE IS NARROWER BY EXACTLY ONE FAILURE. Append reports:
+// canonicalisation/marshal errors, the object mkdir and write, the index
+// marshal, and the log.jsonl open and write. It no longer reports any failure
+// of head tracking, because it no longer does any. A caller that got a non-nil
+// error from Append used to be unable to tell "the node is not stored" from
+// "the node is stored and the head did not move"; now every error it returns
+// means the first.
 func (s *Store) Append(n Node) (Node, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -155,11 +173,6 @@ func (s *Store) Append(n Node) (Node, error) {
 		return n, err
 	}
 
-	if n.Session != "" {
-		if err := os.WriteFile(filepath.Join(s.dir, "refs", n.Session), []byte(n.Hash+"\n"), 0o644); err != nil {
-			return n, err
-		}
-	}
 	return n, nil
 }
 
@@ -172,6 +185,31 @@ func (s *Store) Get(hash string) (Node, error) {
 	return n, json.Unmarshal(b, &n)
 }
 
+// Head reads refs/<session>, and its contract changed when Append stopped
+// writing that file. THIS IS WHAT IT NOW RETURNS, stated for both populations
+// a single store can hold at once:
+//
+//   - a session written by THIS code — ("", nil). Nothing writes refs/ any
+//     more, so the file never appears, and Head answers "this store does not
+//     know this session's head" for every session in it. That answer is
+//     accurate: under the ruling above, headship is ISSUED by the engine, and
+//     no engine issues it to this store today.
+//   - a session written by a PRE-CHANGE binary — the hash that binary wrote
+//     last, FROZEN at the moment of the upgrade. Not stale in the sense of
+//     wrong-then-right: it was that session's head when it was written, it will
+//     never move again, and no later append will disturb it.
+//
+// ⚠ AND HEAD CANNOT TELL A CALLER WHICH POPULATION IT IS ANSWERING FROM.
+// ("", nil) means "no writer exists" and "no such session" and "session opened
+// but never appended to", identically. That is a real gap and it is entered in
+// out/STATUS.md as refusal-ledger row L1 with its trigger, rather than closed
+// here by inventing a sentinel for a call site that does not exist: there are
+// ZERO non-test callers of this method today, so a distinction added now would
+// be a distinction nothing can consume. The trigger is the first one.
+//
+// The head an engine actually uses is its own in-memory Session.Head. That is
+// the declaration, it has always been the thing production reads, and nothing
+// in this repository has ever read the file this method reads.
 func (s *Store) Head(session string) (string, error) {
 	b, err := os.ReadFile(filepath.Join(s.dir, "refs", session))
 	if os.IsNotExist(err) {

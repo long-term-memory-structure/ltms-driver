@@ -313,13 +313,40 @@ func (e *Engine) refuseBoundary(info ident.IssuerInfo, reason string, rerr error
 // substring search through notes. The new type is one const in dag's vocabulary
 // block, which is the whole of the change to that package.
 //
-// ⚠ Node.Session IS LEFT EMPTY ON PURPOSE. dag.Store.Append moves
-// refs/<session> to the appended node whenever Session is set, and this node is
-// not the session's head — the engine's in-memory Head still points at the last
-// node of the window that is still open. A record that silently moved a live
-// window's head would be a worse trace than none. The session id is carried in
-// the payload instead, where it is a fact and not a pointer, and the node is
-// still ordered in log.jsonl and still reachable from Walk("").
+// ⭐ Node.Session IS NOW SET, AND THE WORKAROUND THAT USED TO EMPTY IT IS GONE.
+//
+// The comment that stood here said the field was left empty on purpose, because
+// dag.Store.Append moved refs/<session> to any node whose Session was set — and
+// this node is not the session's head. The engine's in-memory Head still points
+// at the last node of the window that is still open, and a record that silently
+// moved a live window's head would have been a worse trace than none. That was
+// true, and the sentence it ended on — the session id goes in the payload,
+// "where it is a FACT and NOT A POINTER" — is now the rule for the field itself:
+// Node.Session is an address component only. Append declares no headship, so the
+// field this node was avoiding is the correct field, and the workaround is
+// obsolete rather than merely unnecessary.
+//
+// ⟹ WHAT THIS BUYS, and it is the point rather than a side effect: the refusal
+// is now reachable from Walk(<session>). It used to be reachable only from
+// Walk(""), so an operator asking "what happened in session S" was handed a
+// transcript with S's refusals missing — including through the HTTP surface,
+// which passes ?session= straight into Walk (internal/server/server.go).
+//
+// ⛔ AND STILL NOT A HEAD, IN EITHER PLACE. The engine does not advance onto it:
+// e.cur.Head is not assigned below, and this node's Parents name the head it
+// hangs off rather than replacing it. Setting Session says which session the
+// refusal belongs to and says nothing else about it.
+//
+// ⚠ Seq IS LEFT AT ZERO AND IS NOT A POSITION. This node takes no place in the
+// session's sequence, because it did not advance the session — so e.cur.Seq is
+// neither read nor incremented here. That leaves a node carrying Session S with
+// Seq 0 alongside S's own session_start, also Seq 0. Nothing in this repository
+// reads Seq (it is written to the index at dag.go and rendered, never keyed on),
+// so this is a lie in waiting rather than a live defect — and it is the SAME
+// defect as the one this change repairs, one field over: Seq is an address
+// component and a position claim at once. Recorded as refusal-ledger row L2 in
+// this activation's STATUS.md with its trigger, not fixed here: dag.Node's field
+// set is A2's (frozen, §5.3: "no field added, none removed, none re-typed").
 func (e *Engine) recordRefusal(l ident.Lease, reason, name string, rerr error) error {
 	if e.store == nil {
 		return errors.New("the engine holds no DAG store")
@@ -360,8 +387,13 @@ func (e *Engine) recordRefusal(l ident.Lease, reason, name string, rerr error) e
 		// that a cached answer was replayed at them.
 		"reverified":   true,
 		"verify_error": verifyErr,
-		"session":      session,
-		"now":          stamp(e.clock()),
+		// ⛔ THE "session" KEY IS DELETED AND IS NOT COMING BACK. The id now
+		// lives on the node, in Node.Session. Writing it here too would be two
+		// content-bearing homes for one fact — and after this change they CAN
+		// disagree, because they are set from the same variable at one instant
+		// but read by different parties at different times. RefusalSession
+		// below is the one reader, and it still accepts the old shape off disk.
+		"now": stamp(e.clock()),
 	})
 	if err != nil {
 		return err
@@ -373,9 +405,57 @@ func (e *Engine) recordRefusal(l ident.Lease, reason, name string, rerr error) e
 	}
 	_, err = e.store.Append(dag.Node{
 		Type: dag.TypeAuthorityRefusal, Parents: parents, Lineage: lineage,
-		Payload: payload,
+		Session: session, Payload: payload,
 	})
 	return err
+}
+
+// RefusalSession answers "which session does this authority-refusal node belong
+// to", and it ACCEPTS BOTH SHAPES FOR THE LIFE OF THE STORE.
+//
+// ⛔ THE MIGRATION HAZARD IS PERMANENT, AND THAT IS A PROPERTY OF THE LOG AND
+// NOT A DEADLINE THAT PASSES. Refusal nodes written before this change carry the
+// id in the payload under "session" and carry Node.Session == "". They are in an
+// append-only, content-addressed log: rewriting one changes its hash and every
+// hash downstream of it, so a migration that "fixes" them destroys the exact
+// property the log exists to have. They therefore cannot be corrected, only
+// read — and there is no date after which a reader may stop handling them.
+//
+// ⟹ THE RULE, and it is the whole of it:
+//
+//	① Node.Session, when non-empty, is the answer. It is the current shape and
+//	   it is an address the store itself indexes, so Walk finds the node by it.
+//	② otherwise the payload's "session" key, when present and a non-empty
+//	   string. This is the pre-change shape.
+//	③ otherwise "" — genuinely unknown, which is what a refusal recorded with
+//	   no window open looks like in BOTH shapes (recordRefusal leaves session
+//	   empty when e.cur is nil, e.g. a refused genesis boundary).
+//
+// ⚠ ①-BEFORE-② IS NOT ARBITRARY AND IT IS NOT A PREFERENCE FOR THE NEW. No node
+// can carry both — this code writes exactly one home and the old code wrote the
+// other — so the order can only matter if a node is hand-built or forged. In
+// that case the field the STORE indexes must win over a payload key it does not,
+// or Walk(S) and this function would return different answers for one node.
+//
+// ⛔ AND THE OLD SHAPE IS NOT A DEFECT. Verification that treats a node with an
+// empty Node.Session as malformed would be reporting the log's correctness as
+// its corruption. There is exactly one thing to check about the old shape — that
+// it is READABLE — and this function is where that is checked.
+func RefusalSession(n dag.Node) string {
+	if n.Session != "" {
+		return n.Session
+	}
+	var p struct {
+		Session string `json:"session"`
+	}
+	if err := json.Unmarshal(n.Payload, &p); err != nil {
+		// A payload that does not parse is not evidence of anything about the
+		// session, so this reports "unknown" rather than guessing. The node's
+		// own bytes are still verifiable by dag.Store.Verify, which is the
+		// party that owns "is this record intact".
+		return ""
+	}
+	return p.Session
 }
 
 // stamp renders a time for the record, and renders the ZERO time as the empty

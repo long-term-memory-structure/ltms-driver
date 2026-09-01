@@ -2,9 +2,11 @@ package session
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -618,12 +620,37 @@ func TestTheRefusalIsPublishedAndAppendedWithWhatTheOperatorNeeds(t *testing.T) 
 		t.Fatal("no authority_refusal node in the store. dag.TypeNote was considered and rejected " +
 			"precisely so that finding this offline is not a substring search through notes")
 	}
-	// ⚠ Session is deliberately EMPTY: dag.Store.Append moves refs/<session> to
-	// the appended node whenever Session is set, and this node is not the
-	// session's head. The session id travels in the payload instead.
+	// ⛔ THE OLD COMMENT HERE IS DEAD AND THE ARM IT EXPLAINED HAS CHANGED ITS
+	// REASON. It read: "Session is deliberately EMPTY: dag.Store.Append moves
+	// refs/<session> to the appended node whenever Session is set, and this node
+	// is not the session's head. The session id travels in the payload instead."
+	// That workaround is gone — Append declares no headship now, Node.Session is
+	// an address component only, and recordRefusal sets it.
+	//
+	// ⚠⚠ AND THE ASSERTION IS STILL "EMPTY", FOR A DIFFERENT REASON ENTIRELY,
+	// WHICH IS WHY THE PREMISE IS CHECKED BEFORE IT AND NOT ASSUMED.
+	// THIS BOUNDARY IS A GENESIS BOUNDARY: openWindow is called with no window
+	// already open, so e.cur is nil, so there is no session for the refusal to
+	// belong to and recordRefusal has nothing to put in the field. The record is
+	// still complete — lineage, status, sentinel, reason all below — it simply
+	// belongs to no session, and that is the truth about it rather than a
+	// workaround for a store that would have moved a pointer.
+	//
+	// ⟹ THIS ARM CANNOT OBSERVE THE CHANGE, and a test whose premise is empty
+	// reads green whatever the code does. So the premise is asserted first: if
+	// someone later gives this test a live window, e.cur stops being nil, the
+	// arm below stops being the right assertion, and THIS line says so instead
+	// of the suite quietly passing for a reason that no longer holds. The arm
+	// that DOES observe the change — a refusal inside a live window carrying
+	// that window's id — is TestTheRefusalBelongsToItsSessionWithoutBecomingIts
+	// Head, which drives a window first precisely because this one cannot.
+	if e.cur != nil {
+		t.Fatalf("this arm's premise has moved: e.cur = %q, so this is no longer a genesis "+
+			"boundary and Session is no longer empty for the reason stated above", e.cur.ID)
+	}
 	if found.Session != "" {
-		t.Errorf("the refusal node carries Session=%q, which moves the live window's head ref to a "+
-			"node the engine's in-memory Head does not know about", found.Session)
+		t.Errorf("the refusal node carries Session=%q at a boundary where no session exists. "+
+			"recordRefusal invented an address for a node that belongs to nothing", found.Session)
 	}
 	if found.Lineage == "" {
 		t.Error("the refusal node carries no lineage, so it cannot be placed in the record")
@@ -663,6 +690,244 @@ func TestTheRefusalIsPublishedAndAppendedWithWhatTheOperatorNeeds(t *testing.T) 
 	}
 	if data["sentinel"] != "ErrAuthorityRevoked" || data["authority_refusal"] != true {
 		t.Errorf("the published event does not identify itself as an authority refusal: %+v", data)
+	}
+}
+
+// ---------------------------------------------------------------------------
+// ⛔⛔ THE SEAM: internal/dag × internal/session, joined at head-tracking.
+//
+//	Node.Session is an ADDRESS COMPONENT ONLY. It answers "which session does
+//	this node belong to" and nothing else — no headship, no advance, no
+//	pointer semantics.
+//
+// This is the test the integrator rule asks for, and it is written so that it
+// goes RED against a deliberately broken seam. THE BREAK IT IS AIMED AT LOOKS
+// LIKE A REPAIR: putting dag.Store.Append's refs/<session> write back, because
+// Store.Head now answers "" for everything. Restore those five lines and arm ③
+// fails on the exact hash the write would have stored.
+//
+// ⚠ AND ARMS ① ② ④ ⑤ WOULD ALL STAY GREEN UNDER THAT BREAK, which is the point
+// of naming which arm is the discriminator. With the refs write back in place
+// the node still carries its Session, Walk still finds it, the engine's
+// in-memory head still does not move, and the payload still has one home for
+// the id. Only ③ can tell the two states apart. The others are here because ③
+// alone is satisfied by deleting the Session field entirely.
+// ---------------------------------------------------------------------------
+func TestTheRefusalBelongsToItsSessionWithoutBecomingItsHead(t *testing.T) {
+	e, id, store := authorityEngine(t)
+
+	// A RUNNING substrate — window one open on a good lease. The refusal in
+	// TestTheRefusalIsPublishedAndAppendedWithWhatTheOperatorNeeds happens at a
+	// GENESIS boundary, where e.cur is nil and there is no session for the node
+	// to belong to; that arm therefore cannot see this property at all. This
+	// test exists because that one cannot.
+	id.setInForce(validLease(t0))
+	e.at(t0.Add(time.Minute))
+	first, err := e.openWindow(context.Background(), testModel, "", "", "genesis")
+	if err != nil {
+		t.Fatalf("setting up a running window: %v", err)
+	}
+	headBefore, seqBefore := first.Head, first.Seq
+	if headBefore == "" {
+		t.Fatal("the window opened with no head; this test has nothing to compare against")
+	}
+
+	// The authority revokes, and the next boundary refuses.
+	id.setInForce(validLease(t0))
+	id.answers(revokedLease(t0.Add(2*testTTL)), nil)
+	e.at(t0.Add(2 * testTTL))
+	if _, err := e.openWindow(context.Background(), testModel, "", "", "auto-open"); !errors.Is(err, ErrAuthorityRevoked) {
+		t.Fatalf("err = %v, want ErrAuthorityRevoked", err)
+	}
+
+	var found *dag.Node
+	all, err := store.Walk("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range all {
+		if all[i].Type == dag.TypeAuthorityRefusal {
+			found = &all[i]
+		}
+	}
+	if found == nil {
+		t.Fatal("no authority_refusal node in the store")
+	}
+
+	// ① THE ADDRESS. The node says which session it belongs to, in the field
+	// the store indexes. The workaround that used to force this empty is gone.
+	if found.Session != first.ID {
+		t.Errorf("the refusal node carries Session=%q, want %q. Node.Session is an address "+
+			"component and this node has an address: it belongs to the window whose boundary "+
+			"refused to open", found.Session, first.ID)
+	}
+
+	// ② WHAT THE ADDRESS BUYS — A2's I12 observable. Before this change the
+	// refusal was reachable only from Walk(""), so an operator asking "what
+	// happened in session S" got a transcript with S's refusals missing. That
+	// is the path internal/server takes for ?session=.
+	byName, err := store.Walk(first.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var reachable bool
+	for _, n := range byName {
+		if n.Hash == found.Hash {
+			reachable = true
+		}
+	}
+	if !reachable {
+		t.Errorf("Walk(%q) returned %d nodes and the refusal is not among them. The record exists, "+
+			"is ordered in log.jsonl and is reachable from Walk(\"\") — and is unreachable on the "+
+			"NAME axis, which is the defect this ruling repairs", first.ID, len(byName))
+	}
+
+	// ③ ⛔ THE DISCRIMINATOR — THE ARM THAT GOES RED ON A BROKEN SEAM.
+	// Saying "I belong to S" must not move S's pointer. Append is handed bytes
+	// and cannot know whether the work continued through this node; it did not.
+	storeHead, err := store.Head(first.ID)
+	if err != nil {
+		t.Fatalf("Store.Head errored over a store that simply holds no head: %v", err)
+	}
+	if storeHead == found.Hash {
+		t.Errorf("refs/%s was moved onto the refusal node (%s). Setting Node.Session declared "+
+			"headship as a side effect — the address component moved a pointer, and it moved it "+
+			"to a node the engine's own Head does not know about", first.ID, found.Hash[:12])
+	}
+	if storeHead != "" {
+		t.Errorf("Store.Head(%q) = %q, want \"\". Nothing writes refs/ any more, so this store "+
+			"knows no session's head; a non-empty answer means some writer declared one",
+			first.ID, storeHead)
+	}
+	// ⚠ AND THE SAME FACT OFF THE DISK, BECAUSE THE TWO ARMS ABOVE BOTH READ
+	// THROUGH Store.Head AND ARE THEREFORE ONE WITNESS, NOT TWO. Stub Head to
+	// return ("", nil) and both would pass with the refs write fully restored.
+	// This arm asks the filesystem instead, so the discriminator does not
+	// depend on the implementation of the method it is probing with.
+	if _, err := os.Stat(filepath.Join(store.Dir(), "refs", first.ID)); !os.IsNotExist(err) {
+		t.Errorf("refs/%s exists on disk (stat err = %v). Some writer declared headship for a "+
+			"session whose only new node was a REFUSAL", first.ID, err)
+	}
+
+	// ④ AND THE ENGINE DID NOT ADVANCE EITHER. The in-memory head is the real
+	// declaration and the only one production reads. A refused boundary opened
+	// nothing, so it consumed no position: neither the head nor the sequence.
+	if e.cur.Head != headBefore {
+		t.Errorf("e.cur.Head moved from %q to %q across a REFUSED boundary", headBefore, e.cur.Head)
+	}
+	if e.cur.Seq != seqBefore {
+		t.Errorf("e.cur.Seq moved from %d to %d across a REFUSED boundary", seqBefore, e.cur.Seq)
+	}
+
+	// ⑤ ONE CONTENT-BEARING HOME FOR ONE FACT. The payload's "session" key is
+	// deleted. Two homes set from one variable at one instant are read by
+	// different parties at different times, and then they can disagree.
+	if strings.Contains(string(found.Payload), `"session"`) {
+		t.Errorf("the refusal payload still carries a \"session\" key beside Node.Session. "+
+			"That is two content-bearing homes for one fact:\n%s", found.Payload)
+	}
+
+	// And the reader agrees with the field, on the shape written TODAY.
+	if got := RefusalSession(*found); got != first.ID {
+		t.Errorf("RefusalSession = %q, want %q, on a node this engine just wrote", got, first.ID)
+	}
+}
+
+// ---------------------------------------------------------------------------
+// ⛔ THE MIGRATION HAZARD, AND IT IS PERMANENT.
+//
+// Refusal nodes written before this change carry the id in the PAYLOAD and
+// carry Node.Session == "". They sit in an append-only, content-addressed log:
+// rewriting one changes its hash and every hash downstream of it, so a
+// migration that "fixes" them destroys the property the log exists to have.
+// There is no date after which a reader may stop handling them.
+//
+// ⚠ SO THE FENCE IS OVER BOTH SHAPES, IN ONE TEST, AND THE OLD SHAPE IS BUILT
+// THE WAY THE OLD CODE BUILT IT rather than described. Both nodes go through a
+// real dag.Store, and Verify runs over them at the end: the last arm is that
+// verification does NOT treat the old shape as a defect. A verifier that
+// flagged an empty Node.Session would be reporting the log's correctness as its
+// corruption.
+// ---------------------------------------------------------------------------
+func TestBothRefusalNodeShapesReadAndNeitherIsADefect(t *testing.T) {
+	store, err := dag.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// THE OLD SHAPE, exactly as the pre-change recordRefusal wrote it: the
+	// session in the payload, the field empty.
+	oldPayload, err := json.Marshal(map[string]any{
+		"status": "StatusRevoked", "sentinel": "ErrAuthorityRevoked", "reason": "auto-open",
+		"reverified": true, "session": "s-before-the-change",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldNode, err := store.Append(dag.Node{
+		Type: dag.TypeAuthorityRefusal, Lineage: "lin-1", Session: "", Payload: oldPayload,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// THE NEW SHAPE: the session on the node, no such key in the payload.
+	newPayload, err := json.Marshal(map[string]any{
+		"status": "StatusRevoked", "sentinel": "ErrAuthorityRevoked", "reason": "auto-open",
+		"reverified": true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	newNode, err := store.Append(dag.Node{
+		Type: dag.TypeAuthorityRefusal, Lineage: "lin-1", Session: "s-after-the-change", Payload: newPayload,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, c := range []struct {
+		name string
+		node dag.Node
+		want string
+	}{
+		{"the OLD shape — id in the payload, field empty", oldNode, "s-before-the-change"},
+		{"the NEW shape — id on the node", newNode, "s-after-the-change"},
+		{"neither — a refusal at a genesis boundary belongs to no session, in BOTH shapes",
+			dag.Node{Type: dag.TypeAuthorityRefusal, Payload: json.RawMessage(`{"reason":"genesis"}`)}, ""},
+		{"an unparseable payload reports UNKNOWN rather than guessing",
+			dag.Node{Type: dag.TypeAuthorityRefusal, Payload: json.RawMessage(`{not json`)}, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if got := RefusalSession(c.node); got != c.want {
+				t.Errorf("RefusalSession = %q, want %q", got, c.want)
+			}
+		})
+	}
+
+	// ⚠ AND THE OLD SHAPE IS NOT REPORTED AS DAMAGE. Both nodes are in one
+	// store and it verifies clean. The old node is also still reachable —
+	// Walk("") returns it — which is what it always was; what it is not is
+	// reachable from Walk("s-before-the-change"), and that is a fact about the
+	// past that no reader can repair and none may call a defect.
+	rep, err := store.Verify()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !rep.OK() {
+		t.Fatalf("a store holding one node of each shape failed verification: %+v", rep)
+	}
+	if rep.Nodes != 2 {
+		t.Errorf("verified %d nodes, appended 2", rep.Nodes)
+	}
+	stale, err := store.Walk("s-before-the-change")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(stale) != 0 {
+		t.Errorf("Walk(%q) returned %d nodes. The old shape carries no Session, so it is "+
+			"unreachable on the name axis PERMANENTLY — if this ever returns a node, something "+
+			"rewrote an append-only log", "s-before-the-change", len(stale))
 	}
 }
 

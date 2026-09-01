@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 type Thresholds struct {
@@ -14,6 +15,60 @@ type Thresholds struct {
 	Notice  float64 `json:"notice"`  // start telling the agent where it stands
 	Warn    float64 `json:"warn"`    // tell it to converge and write state to disk
 	Handoff float64 `json:"handoff"` // stop the window and hand off
+}
+
+// Duration is a time.Duration that crosses driver.json AS A STRING — "12h",
+// "45m" — because JSON has no duration and the two plausible number forms are
+// indistinguishable on the page.
+//
+// ⚠ THE STRING FORM IS THE POINT, not the convenience. A bare `"lease_ttl": 12`
+// unmarshalled into a time.Duration is TWELVE NANOSECONDS: it parses, it is not
+// zero, and it produces a lease that expired before Open returned. Rejecting
+// the number outright is what keeps that from being a value nobody typed on
+// purpose and every later check passes over.
+type Duration time.Duration
+
+func (d Duration) String() string { return time.Duration(d).String() }
+
+func (d Duration) MarshalJSON() ([]byte, error) { return json.Marshal(d.String()) }
+
+func (d *Duration) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("a duration is written as a STRING here — \"12h\", \"45m\" — and %s is not "+
+			"one: a bare number would be read as NANOSECONDS", string(b))
+	}
+	v, err := time.ParseDuration(s)
+	if err != nil {
+		return fmt.Errorf("%q is not a duration: %v", s, err)
+	}
+	*d = Duration(v)
+	return nil
+}
+
+// Identity is driver.json's `identity` block: what the SUBSTRATE-SIDE
+// configuration CLAIMS about this install. The three field names are taken
+// from ident.Expectation's own field comments, which name the driver.json key
+// each one is read from, and this struct exists so that the file the operator
+// can write is parsed in exactly one place.
+//
+// ⛔ IT IS PARSED HERE AND DECIDED NOWHERE HERE. Not one of these fields is
+// validated in this package, deliberately: ident.Expectation.validate() already
+// refuses each of them by name — an empty principal_name, an empty issuer, a
+// non-positive lease_ttl — and it refuses them against the ROOT-OWNED record,
+// which this package cannot see. A second validator here would be a second
+// mechanism producing the same refusal, and a test could not tell which of the
+// two fired. There is one decider and it is ident.Open.
+//
+// ⛔ AND THERE ARE NO DEFAULTS FOR IT, which is why Default() below leaves the
+// block zero while it fills every other field. A default principal_name is this
+// process choosing part of an identity it is forbidden to issue; a default
+// issuer is an authority nobody named. The zero value means "nobody said", and
+// ident is where "nobody said" is turned into a fatal start error.
+type Identity struct {
+	PrincipalName string   `json:"principal_name"` // held to identity/install.json's principal.name
+	Issuer        string   `json:"issuer"`         // "local" | "ad"; held to the record's principal.authority
+	LeaseTTL      Duration `json:"lease_ttl"`      // how long a verdict stands before the authority is asked again
 }
 
 type Config struct {
@@ -44,6 +99,11 @@ type Config struct {
 
 	SecretsFile string            `json:"secrets_file"`
 	Secrets     map[string]string `json:"-"` // provider -> key, never serialized
+
+	// Identity is the one block in this file the substrate does not get the
+	// last word on: ident.Open holds every field of it to root-owned
+	// identity/install.json and the record wins. See Identity above.
+	Identity Identity `json:"identity"`
 }
 
 func Default(root string) *Config {
@@ -67,6 +127,10 @@ func Default(root string) *Config {
 		SubscriptionHoursPerMonth: 40,
 		GitAutoCommit:             true,
 		SecretsFile:               "secrets.txt",
+		// Identity is DELIBERATELY ABSENT from this list. Every other field
+		// here has a working default because a wrong one costs a restart; a
+		// defaulted identity would cost the thing the identity is for. See the
+		// Identity type's comment.
 	}
 }
 

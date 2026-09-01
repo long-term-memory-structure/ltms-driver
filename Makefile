@@ -1,22 +1,100 @@
-.PHONY: build run test fmt vet clean tiny cost verify
+.PHONY: build run test fmt vet clean tiny cost verify install seam
 
 GO ?= go
 BIN := bin
 
+# ─────────────────────────────────────────────────────────────────────────────
+# ⚠⚠ D16 — THE INSTALL ROOT IS NOT THE SOURCE TREE, AND `-root .` IS GONE.
+#
+# `driverd` now holds an ISSUED identity for its process lifetime or it does not
+# start, and the identity lives in an install root that is root:root 0755 with
+# identity/ and run/ inside it — a tree the substrate can traverse but cannot
+# create, unlink or rename in. THIS REPOSITORY IS A WORKING TREE OWNED BY THE
+# DEVELOPER, so it cannot be that root. `driverd -root .` would refuse to start,
+# correctly, because there is no identity/install.json in it.
+#
+# ⛔ `install` NEEDS sudo, and that is the mechanism rather than an
+# inconvenience: chown to 0:0 is EPERM for every process that is not root, so a
+# root this user could build unaided would be a root the substrate issued
+# itself. The InstallID is minted by cmd/driver-install and by nothing else.
+ROOT           ?= /opt/driver/dev
+ACCOUNT        ?= $(shell id -un)
+PRINCIPAL      ?= $(ACCOUNT)
+OPERATOR_GROUP ?= $(shell id -gn)
+ISSUER         ?= local
+PROMPT         ?= prompts/main.md
+LEASE_TTL      ?= 12h
+# The installed root's model. It is this install's configuration and not a copy
+# of the repository's: change it here, or pass MODEL= on the command line.
+MODEL          ?= deepseek:deepseek-v4-flash
+
 build:
 	$(GO) build -o $(BIN)/driverd ./cmd/driverd
 	$(GO) build -o $(BIN)/driver  ./cmd/driver
+	$(GO) build -o $(BIN)/driver-install ./cmd/driver-install
 
+# install ISSUES this installation's identity and then writes the substrate's
+# own configuration into the root it made.
+#
+# ⚠ driver.json is written HERE and not by cmd/driver-install, because the
+# installer's plan carries identity/, run/ and the disposition and nothing else:
+# the record is the installer's, the configuration is the operator's, and they
+# are two files with two owners on purpose.
+#
+# store_dir, workspace and secrets_file all point INSIDE run/. That is forced by
+# the split root rather than chosen — the top of the root is root:root 0755 and
+# the daemon cannot make a store there.
+install: build
+	sudo $(BIN)/driver-install \
+	  -root $(ROOT) \
+	  -account $(ACCOUNT) \
+	  -principal $(PRINCIPAL) \
+	  -operator-group $(OPERATOR_GROUP) \
+	  -issuer $(ISSUER) \
+	  -prompt $(PROMPT)
+	printf '%s\n' \
+	  '{' \
+	  '  "listen": "127.0.0.1:8178",' \
+	  '  "store_dir": "run/store",' \
+	  '  "workspace": "run/workspace",' \
+	  '  "secrets_file": "run/secrets.txt",' \
+	  '  "system_prompt_file": "identity/prompts/main.md",' \
+	  '  "model": "$(MODEL)",' \
+	  '  "identity": {' \
+	  '    "principal_name": "$(PRINCIPAL)",' \
+	  '    "issuer": "$(ISSUER)",' \
+	  '    "lease_ttl": "$(LEASE_TTL)"' \
+	  '  }' \
+	  '}' | sudo tee $(ROOT)/driver.json > /dev/null
+	sudo chown root:$(OPERATOR_GROUP) $(ROOT)/driver.json
+	sudo chmod 0664 $(ROOT)/driver.json
+	@if [ -f secrets.txt ] && [ ! -f $(ROOT)/run/secrets.txt ]; then \
+	  cp secrets.txt $(ROOT)/run/secrets.txt && chmod 0600 $(ROOT)/run/secrets.txt; \
+	  echo "copied secrets.txt -> $(ROOT)/run/secrets.txt"; \
+	fi
+	@echo
+	@echo "installed. now: make run ROOT=$(ROOT)"
+
+# ⛔ THERE IS NO `test -f $(ROOT)/identity/install.json` GUARD HERE, DELIBERATELY.
+# A pre-check in this file would be a SECOND mechanism producing the refusal the
+# daemon already produces — two guards, one observable outcome, and a seam that
+# had been deleted would still look like it was working from in here. The daemon
+# refuses, in its own words, naming the installer.
 run: build
-	$(BIN)/driverd -root .
+	$(BIN)/driverd -root $(ROOT)
 
 # A 6k window turns a normal conversation into three or four handoffs, which is
 # the whole point: lifecycle events you can watch in one sitting.
 tiny: build
-	$(BIN)/driverd -root . -window 6000
+	$(BIN)/driverd -root $(ROOT) -window 6000
 
 test:
 	$(GO) test ./...
+
+# seam runs the seam test alone, verbosely, against a root you already have.
+# Without DRIVERD_SEAM_ROOT the test installs its own throwaway root with sudo.
+seam:
+	DRIVERD_SEAM_ROOT=$(ROOT) $(GO) test -count=1 -v -run Seam ./cmd/driverd
 
 fmt:
 	$(GO) fmt ./...

@@ -18,6 +18,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"sync"
 	"syscall"
 	"time"
 
@@ -31,7 +32,7 @@ import (
 
 func main() {
 	var (
-		root   = flag.String("root", ".", "driver root: holds driver.json, store/, workspace/")
+		root   = flag.String("root", ".", "INSTALL root: the tree cmd/driver-install built — driver.json, identity/, run/")
 		listen = flag.String("listen", "", "listen address (overrides driver.json)")
 		model  = flag.String("model", "", "provider:model for the first lineage (overrides driver.json)")
 		window = flag.Int("window", -1, "context window override in tokens; 0 disables the override")
@@ -54,30 +55,72 @@ func main() {
 		cfg.WindowOverride = *window
 	}
 
+	// ★★ THE SEAM — see identity.go. This process now holds an ISSUED identity
+	// and the singleton claim on this root for its whole lifetime, or it does
+	// not start.
+	//
+	// ⚠ IT SITS AT THE TOP OF THE GAP BETWEEN config.Load AND dag.Open, NOT AT
+	// THE BOTTOM, and the difference is measurable rather than aesthetic. The
+	// three checks below it — the catalog override, the model lookup, the API
+	// key — are each a log.Fatal INSIDE that same gap. Wired underneath them, a
+	// boot with no install record would die of a missing API key instead, and
+	// every negative test of this seam would go green for a reason that has
+	// nothing to do with identity. That is the defect this category exists to
+	// catch, built into the wiring where no test could see it.
+	//
+	// ⛔ must, and nothing softer. There is no third start-up state.
+	id, claim, err := openIdentity(cfg)
+	must(err)
+
+	// ⚠ THE CLAIM MUST BE GIVEN BACK ON EVERY ORDINARY EXIT, and from here down
+	// "ordinary" includes the fatals. takeClaim is an exclusive create with no
+	// flock half (internal/ident claim.go: "a stale lock blocks a restart until
+	// it is removed"), so a daemon that exits holding it leaves a root nobody
+	// can open — and the three checks below this line are exactly the ones an
+	// operator trips repeatedly while configuring a fresh install.
+	//
+	// OnceFunc, so the deferred call and an explicit one cannot both fire:
+	// Claim.Release is an ERROR on a second call by design, and a clean
+	// shutdown must not print one.
+	releaseClaim := sync.OnceFunc(func() {
+		if err := claim.Release(); err != nil {
+			log.Printf("identity: giving back the claim on %s: %v", cfg.Root, err)
+		}
+	})
+	defer releaseClaim()
+	mustHoldingClaim := func(err error) {
+		if err != nil {
+			releaseClaim()
+			log.Fatal(err)
+		}
+	}
+
 	// An operator-supplied catalog wins over the embedded one: prices drift and
 	// nobody should have to rebuild a binary to correct a number.
-	must(llm.LoadCatalogOverride(filepath.Join(absRoot, "models.json")))
+	mustHoldingClaim(llm.LoadCatalogOverride(filepath.Join(absRoot, "models.json")))
 
 	if _, ok := llm.Lookup(cfg.Model); !ok {
+		releaseClaim()
 		log.Fatalf("model %q is not in the catalog; known models:\n%s", cfg.Model, modelList())
 	}
 	info, _ := llm.Lookup(cfg.Model)
 	if cfg.Secrets[info.Provider] == "" {
+		releaseClaim()
 		log.Fatalf("no API key for provider %q — add it to %s or set the env var", info.Provider, cfg.SecretsFile)
 	}
 
 	store, err := dag.Open(cfg.StoreDir)
-	must(err)
+	mustHoldingClaim(err)
 	rec, err := metrics.New(cfg.StoreDir)
-	must(err)
+	mustHoldingClaim(err)
 	eng, err := session.New(cfg, store, rec)
-	must(err)
+	mustHoldingClaim(err)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
 	sess, err := eng.Start(ctx, cfg.Model)
-	must(err)
+	mustHoldingClaim(err)
 
 	srv := &http.Server{
 		Addr:              cfg.Listen,
@@ -86,10 +129,12 @@ func main() {
 	}
 
 	banner(cfg, sess, info)
+	identityBanner(os.Stdout, id, claim)
 	warnCaching(sess.Window, info)
 
 	go func() {
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			releaseClaim()
 			log.Fatalf("listen: %v", err)
 		}
 	}()
@@ -108,6 +153,19 @@ func main() {
 	if err := srv.Shutdown(shutCtx); err != nil {
 		log.Printf("http shutdown: %v", err)
 	}
+
+	// ⚠ LAST, AND EXPLICITLY RATHER THAN ONLY BY defer, so the root is free
+	// before this process says it stopped. The deferred call above stays as the
+	// panic path; OnceFunc makes the pair safe.
+	//
+	// ⛔ THE CRASH PATH LEAVES THE LOCK BEHIND. SIGKILL, a panic in a goroutine
+	// with no recover, or a power cut all skip this line, and run/uspcs.lock
+	// survives with a pid in it that nothing is allowed to trust. The flock
+	// half that would drop the claim at process exit is NOT BUILT — internal/
+	// ident claim.go says so and owns the fix — so recovery is an operator
+	// removing that file. That is the safe half of the trade: the unsafe half
+	// is two substrates writing one store.
+	releaseClaim()
 	log.Printf("stopped.")
 }
 

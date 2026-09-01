@@ -1,0 +1,600 @@
+package main
+
+// THE SEAM TEST.
+//
+// It tests ONE thing, and it tests it through the shipped binary rather than
+// through the function underneath:
+//
+//	driverd holds a real Identity and a real Claim for its process lifetime,
+//	obtained from ident.Open against a root an ELEVATED INSTALLER wrote — and
+//	it REFUSES TO START otherwise.
+//
+// ★★ WHY THE BINARY AND NOT openIdentity(). The seam is not the helper in
+// identity.go; the seam is the helper being CALLED FROM BOOT and its refusal
+// being FATAL. A test that calls openIdentity directly would stay green with
+// the call deleted from main — which is exactly the "green in both states"
+// defect this category exists to catch, and which mutation has found here in
+// five consecutive activations. So every arm below starts the real daemon and
+// judges what the daemon did.
+//
+// ⚠ THE ROOT IS BUILT BY cmd/driver-install AND NOT BY THIS FILE. Two
+// components meeting over one real file is the strongest check available; a
+// record this test assembled would be this test agreeing with itself. The
+// installer is EXECUTED, never imported — cmd/driver-install/prohibitions_test.go
+// asserts that nothing the substrate runs can reach the site that mints an
+// InstallID, and an import here would be that violation wearing a _test suffix.
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"os/user"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"testing"
+	"time"
+
+	"driver/internal/ident"
+)
+
+// seamRootEnv names a root an operator already installed (`make install`). When
+// it is set this test uses it; when it is not, the test builds one with sudo.
+const seamRootEnv = "DRIVERD_SEAM_ROOT"
+
+// builtRoot is the temporary root THIS test binary installed, if it installed
+// one. It is removed in TestMain rather than by t.Cleanup because it is shared
+// across tests — and it is removed with sudo because the installer chowned most
+// of it to root:root, which is the property that made it worth building.
+//
+// ⛔ A root supplied through seamRootEnv is NEVER removed: it is the operator's.
+var builtRoot string
+
+func TestMain(m *testing.M) {
+	code := m.Run()
+	if builtRoot != "" {
+		_ = exec.Command("sudo", "-n", "rm", "-rf", filepath.Dir(builtRoot)).Run()
+	}
+	os.Exit(code)
+}
+
+// A model that is IN THE CATALOG and whose provider exposes no balance
+// endpoint, so a boot that gets past the seam does not spend ten seconds on a
+// network call with a fake key. The key beside it is deliberately not one.
+const (
+	seamModel  = "anthropic:claude-haiku-4-5"
+	seamSecret = "Anthropic: seam-test-not-a-real-key\n"
+)
+
+// ---------------------------------------------------------------------------
+// ARM ONE — THE REFUSAL. Unprivileged, and it always has a population.
+// ---------------------------------------------------------------------------
+
+// TestSeamRefusesToBootWithoutAnIssuedIdentity is v3:2047 as a test: "No
+// identity/install.json ⟹ fatal start error naming the installer. Not a cue to
+// mint one."
+//
+// ★ THE ROOT IS COMPLETE IN EVERY OTHER RESPECT, and that is the arm's whole
+// design. It carries a driver.json with a full identity block, a model that is
+// in the catalog, and a secrets file with a key for that model's provider — so
+// that the ONLY thing wrong with it is the missing identity. Without that care
+// the daemon would exit non-zero over a missing API key and this test would go
+// green while measuring nothing about the seam.
+func TestSeamRefusesToBootWithoutAnIssuedIdentity(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		make  func(t *testing.T, root string)
+		wants []string
+	}{
+		{
+			name: "no identity/ and no run/",
+			make: func(*testing.T, string) {},
+			// requireInstalledDir is the first gate: run/ is the INSTALLER's to
+			// create, and a directory this process made would be owned by this
+			// process.
+			wants: []string{ident.ErrInstallRootIncomplete.Error(), "ELEVATED INSTALLER"},
+		},
+		{
+			name: "run/ present, no install record",
+			make: func(t *testing.T, root string) {
+				if err := os.MkdirAll(ident.RunDir(root), 0o700); err != nil {
+					t.Fatal(err)
+				}
+			},
+			// ⛔ THE SENTENCE BEING WIRED IN. Past requireInstalledDir, the
+			// refusal is the one that names the installer.
+			wants: []string{ident.ErrNoInstallRecord.Error(), "install.json", "cmd/driver-install"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			writeSubstrateConfig(t, root, identityBlock{
+				principalName: currentAccount(t),
+				issuer:        "local",
+				leaseTTL:      "12h",
+			})
+			tc.make(t, root)
+
+			r := runDriverd(t, root, 30*time.Second)
+			if !r.exited {
+				t.Fatalf("driverd is STILL RUNNING against a root with no issued identity. "+
+					"The seam is not wired, or its refusal is not fatal — and \"no identity, "+
+					"proceed anyway\" is not a start-up state this system has.\n%s", r.output)
+			}
+			if r.code == 0 {
+				t.Errorf("driverd exited 0 against a root with no issued identity\n%s", r.output)
+			}
+			for _, want := range tc.wants {
+				if !strings.Contains(r.output, want) {
+					t.Errorf("the refusal does not mention %q, so it is not this refusal\n%s",
+						want, r.output)
+				}
+			}
+			// A POSITIVE CONTROL ON THE REASON. Nothing downstream of the seam
+			// may have run: dag.Open creates store/ unconditionally, so its
+			// absence is evidence the boot stopped where it was supposed to.
+			if _, err := os.Stat(filepath.Join(root, "store")); err == nil {
+				t.Errorf("store/ exists, so boot ran PAST the seam and stopped somewhere else")
+			}
+			t.Logf("refused, exit %d", r.code)
+		})
+	}
+}
+
+// ---------------------------------------------------------------------------
+// ARM TWO — THE HOLD. Against a root cmd/driver-install actually built.
+// ---------------------------------------------------------------------------
+
+// TestSeamHoldsAnIssuedIdentityForTheProcessLifetime is the positive half, and
+// it is four assertions about one boot:
+//
+//	① the Identity is REAL — the banner carries the InstallID that is on disk
+//	  in the root-owned record, which this test read separately;
+//	② the Claim is HELD — run/uspcs.lock exists while the daemon runs and names
+//	  the daemon's own pid;
+//	③ the claim is a SINGLETON — a second driverd against the same root refuses;
+//	④ the claim is RELEASED on the ordinary shutdown path — after SIGTERM the
+//	  lock is gone, so the next start is not blocked by this one.
+func TestSeamHoldsAnIssuedIdentityForTheProcessLifetime(t *testing.T) {
+	root := installedRoot(t)
+	account := recordOf(t, root).Principal.Name
+
+	installSubstrateConfig(t, root, identityBlock{
+		principalName: account,
+		issuer:        "local",
+		leaseTTL:      "12h",
+	})
+
+	d := startDriverd(t, root)
+
+	// ② THE CLAIM IS HELD. Polled rather than slept on: a fixed sleep is a
+	// deadline dressed as a measurement.
+	lock := filepath.Join(ident.RunDir(root), "uspcs.lock")
+	waitFor(t, 30*time.Second, "the claim to appear at "+lock, func() bool {
+		_, err := os.Stat(lock)
+		return err == nil
+	})
+	var holder struct {
+		InstallID string `json:"install_id"`
+		PID       int    `json:"pid"`
+	}
+	readJSON(t, lock, &holder)
+	if holder.PID != d.cmd.Process.Pid {
+		t.Errorf("the claim names pid %d and driverd is pid %d — some other process holds this root",
+			holder.PID, d.cmd.Process.Pid)
+	}
+
+	// The lease is Open's third step, and nothing but Open writes it.
+	if _, err := os.Stat(filepath.Join(ident.RunDir(root), "lease.json")); err != nil {
+		t.Errorf("run/lease.json is absent, so the verdict was never minted: %v", err)
+	}
+
+	// ③ A SECOND driverd MUST REFUSE. This is the contract's own suggested
+	// breakage — "the claim taken twice" — run as an assertion.
+	second := runDriverd(t, root, 30*time.Second)
+	if !second.exited || second.code == 0 {
+		t.Errorf("a SECOND driverd did not refuse the held root (exited=%v code=%d)\n%s",
+			second.exited, second.code, second.output)
+	} else if !strings.Contains(second.output, ident.ErrClaimHeld.Error()) {
+		t.Errorf("the second driverd failed for some other reason than the held claim\n%s",
+			second.output)
+	}
+
+	// ④ RELEASE ON THE ORDINARY PATH.
+	out := d.stop(t)
+
+	// ① THE IDENTITY IS REAL: the banner's InstallID is the record's.
+	want := recordOf(t, root).InstallID.String()
+	if !strings.Contains(out, want) {
+		t.Errorf("the banner does not carry the install id %s from %s — the identity driverd "+
+			"holds did not come from the root-owned record\n%s",
+			want, ident.InstallRecordPath(root), out)
+	}
+	if _, err := os.Stat(lock); !os.IsNotExist(err) {
+		t.Errorf("%s survived a clean shutdown (%v). A daemon that exits holding the claim "+
+			"leaves a root nobody can open", lock, err)
+	}
+	t.Logf("held and released: install %s", want)
+}
+
+// TestSeamRefusesWhenDriverJSONDisagreesWithTheRecord is the contract's other
+// suggested breakage: an Expectation the root-owned record disagrees with.
+//
+// ★ IT IS THE ARM THAT PROVES THE RECORD IS CONSULTED AT ALL. Every other arm
+// here would stay green against a seam that took the claim and never opened
+// identity/install.json.
+func TestSeamRefusesWhenDriverJSONDisagreesWithTheRecord(t *testing.T) {
+	root := installedRoot(t)
+	real := recordOf(t, root).Principal.Name
+
+	installSubstrateConfig(t, root, identityBlock{
+		principalName: real + "-not-this-account",
+		issuer:        "local",
+		leaseTTL:      "12h",
+	})
+
+	r := runDriverd(t, root, 30*time.Second)
+	if !r.exited || r.code == 0 {
+		t.Fatalf("driverd started against a record that names %q while driver.json claims "+
+			"%q-not-this-account (exited=%v code=%d)\n%s", real, real, r.exited, r.code, r.output)
+	}
+	if !strings.Contains(r.output, ident.ErrExpectationDisagrees.Error()) {
+		t.Errorf("it refused for some other reason than the disagreement\n%s", r.output)
+	}
+	if _, err := os.Stat(filepath.Join(ident.RunDir(root), "uspcs.lock")); err == nil {
+		t.Errorf("the claim survived a refused start, so the root is now unopenable")
+	}
+	t.Logf("refused, exit %d", r.code)
+}
+
+// ---------------------------------------------------------------------------
+// The machinery. Nothing below decides anything.
+// ---------------------------------------------------------------------------
+
+type identityBlock struct{ principalName, issuer, leaseTTL string }
+
+// substrateConfig is the driver.json an installed root carries.
+//
+// ⚠ store_dir, workspace and secrets_file are REDIRECTED INTO run/, and that is
+// forced by the split root rather than chosen: the root is root:root 0755 and
+// the substrate can neither create nor unlink at its top level, so a store at
+// <root>/store cannot be made by the daemon. run/ is the mutable half.
+func substrateConfig(secretsFile string, id identityBlock) []byte {
+	cfg := map[string]any{
+		"store_dir":          "run/store",
+		"workspace":          "run/workspace",
+		"secrets_file":       secretsFile,
+		"system_prompt_file": "",
+		"model":              seamModel,
+		"identity": map[string]string{
+			"principal_name": id.principalName,
+			"issuer":         id.issuer,
+			"lease_ttl":      id.leaseTTL,
+		},
+	}
+	b, err := json.MarshalIndent(cfg, "", "  ")
+	if err != nil {
+		panic(err)
+	}
+	return append(b, '\n')
+}
+
+// writeSubstrateConfig writes driver.json into a root THIS PROCESS OWNS — the
+// unprivileged arm's temporary root, which has no installer behind it.
+//
+// ⚠ THE SECRETS FILE GOES AT THE TOP OF THIS ROOT AND NOT IN run/, and the
+// reason is a defect this file had for one run: the first version created run/
+// here so it had somewhere to put the key, which quietly satisfied
+// requireInstalledDir and made the "no run/" subcase refuse for the NEXT reason
+// down instead. The helper had become a second mechanism producing the arm's
+// own outcome. Measured, not reasoned about: that subcase failed on the text of
+// the refusal it got.
+func writeSubstrateConfig(t *testing.T, root string, id identityBlock) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(root, "driver.json"), substrateConfig("secrets.txt", id), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "secrets.txt"), []byte(seamSecret), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// installSubstrateConfig writes driver.json into an INSTALLED root, which is
+// root:root 0755 — so the write is elevated, exactly as it is for an operator.
+//
+// ⛔ IT PUTS BACK WHAT IT FOUND. DRIVERD_SEAM_ROOT may name the operator's own
+// install root, and one of the arms below deliberately writes a driver.json
+// that DISAGREES with the record — a configuration that refuses to boot. A test
+// that left that behind would hand back a broken installation as the price of
+// having measured it.
+func installSubstrateConfig(t *testing.T, root string, id identityBlock) {
+	t.Helper()
+	live := filepath.Join(root, "driver.json")
+	if prev, err := os.ReadFile(live); err == nil {
+		saved := filepath.Join(t.TempDir(), "driver.json.was")
+		if err := os.WriteFile(saved, prev, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { sudo(t, "cp", saved, live) })
+	}
+
+	tmp := filepath.Join(t.TempDir(), "driver.json")
+	if err := os.WriteFile(tmp, substrateConfig("run/secrets.txt", id), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sudo(t, "cp", tmp, live)
+	sudo(t, "chmod", "0644", live)
+
+	// run/ is the substrate's, so this half needs no privilege.
+	if err := os.WriteFile(filepath.Join(ident.RunDir(root), "secrets.txt"), []byte(seamSecret), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// A refused start earlier in this test binary may have left nothing behind,
+	// but a KILLED one would have. The claim is the subject of these tests, so
+	// it is cleared here rather than assumed absent.
+	_ = os.Remove(filepath.Join(ident.RunDir(root), "uspcs.lock"))
+}
+
+// ---------------------------------------------------------------------------
+
+type runResult struct {
+	exited bool
+	code   int
+	output string
+}
+
+// runDriverd runs the daemon to completion, or reports that it did not finish.
+//
+// ⚠ "STILL RUNNING" IS A RESULT AND NOT AN ERROR HERE. Every negative arm's
+// real failure mode is a daemon that starts happily, so the deadline expiring
+// is the finding, not a flake.
+func runDriverd(t *testing.T, root string, wait time.Duration) runResult {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), wait)
+	defer cancel()
+
+	cmd := exec.CommandContext(ctx, driverdPath(t), "-root", root, "-listen", "127.0.0.1:0")
+	cmd.WaitDelay = 5 * time.Second
+	var buf bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &buf, &buf
+
+	err := cmd.Run()
+	if ctx.Err() != nil {
+		return runResult{exited: false, code: -1, output: buf.String()}
+	}
+	if err == nil {
+		return runResult{exited: true, code: 0, output: buf.String()}
+	}
+	var ee *exec.ExitError
+	if errors.As(err, &ee) {
+		return runResult{exited: true, code: ee.ExitCode(), output: buf.String()}
+	}
+	t.Fatalf("running driverd: %v\n%s", err, buf.String())
+	return runResult{}
+}
+
+// daemon is a driverd left running, so the arms that are about what it HOLDS
+// can look at the disk while it holds it.
+type daemon struct {
+	cmd *exec.Cmd
+	buf *lockedBuffer
+}
+
+func startDriverd(t *testing.T, root string) *daemon {
+	t.Helper()
+	cmd := exec.Command(driverdPath(t), "-root", root, "-listen", "127.0.0.1:0")
+	buf := &lockedBuffer{}
+	cmd.Stdout, cmd.Stderr = buf, buf
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if cmd.ProcessState == nil {
+			_ = cmd.Process.Kill()
+			_ = cmd.Wait()
+		}
+	})
+	return &daemon{cmd: cmd, buf: buf}
+}
+
+// stop sends SIGTERM — the ORDINARY shutdown path, the one that releases — and
+// returns everything the daemon said.
+func (d *daemon) stop(t *testing.T) string {
+	t.Helper()
+	if err := d.cmd.Process.Signal(syscall.SIGTERM); err != nil {
+		t.Fatalf("signalling driverd: %v", err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- d.cmd.Wait() }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Errorf("driverd did not shut down cleanly: %v\n%s", err, d.buf.String())
+		}
+	case <-time.After(45 * time.Second):
+		_ = d.cmd.Process.Kill()
+		t.Fatalf("driverd did not exit on SIGTERM\n%s", d.buf.String())
+	}
+	return d.buf.String()
+}
+
+// lockedBuffer exists because os/exec writes from its own goroutine and the
+// arms above read while the daemon runs.
+type lockedBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *lockedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *lockedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+// ---------------------------------------------------------------------------
+
+// driverdPath builds the daemon under test, once per test binary.
+var driverdBinary = sync.OnceValues(func() (string, error) {
+	dir, err := os.MkdirTemp("", "driverd-seam-")
+	if err != nil {
+		return "", err
+	}
+	return build(dir, "driverd", "driver/cmd/driverd")
+})
+
+func driverdPath(t *testing.T) string {
+	t.Helper()
+	p, err := driverdBinary()
+	if err != nil {
+		t.Fatalf("the daemon under test could not be built, so this arm measured NOTHING: %v", err)
+	}
+	return p
+}
+
+func build(dir, name, pkg string) (string, error) {
+	bin := filepath.Join(dir, name)
+	out, err := exec.Command("go", "build", "-o", bin, pkg).CombinedOutput()
+	if err != nil {
+		return "", fmt.Errorf("go build -o %s %s: %v\n%s", bin, pkg, err, out)
+	}
+	return bin, nil
+}
+
+// ---------------------------------------------------------------------------
+
+// installedRoot returns a root cmd/driver-install BUILT.
+//
+// ⛔ IT FAILS RATHER THAN SKIPS when it cannot get one, and that is this tree's
+// own stated rule — cmd/driver-install/prohibitions_test.go: "A FAILURE, NOT A
+// SKIP. The instrument being unavailable is not evidence that the property
+// holds; a skipped arm is a green over a population of zero with a nicer name
+// on it." The cost is stated where it belongs: on a machine with neither an
+// installed root nor passwordless sudo, these arms are RED, and the message
+// says which of the two to supply.
+var installed = sync.OnceValues(installRoot)
+
+func installedRoot(t *testing.T) string {
+	t.Helper()
+	root, err := installed()
+	if err != nil {
+		t.Fatalf("no install root, so this arm measured NOTHING: %v\n"+
+			"Give it one of the two: %s=<a root you installed with `make install`>, "+
+			"or passwordless sudo so this test can run cmd/driver-install itself.",
+			err, seamRootEnv)
+	}
+	return root
+}
+
+func installRoot() (string, error) {
+	if r := os.Getenv(seamRootEnv); r != "" {
+		if _, err := os.Stat(ident.InstallRecordPath(r)); err != nil {
+			return "", fmt.Errorf("%s=%s carries no install record: %v", seamRootEnv, r, err)
+		}
+		return r, nil
+	}
+	if err := exec.Command("sudo", "-n", "true").Run(); err != nil {
+		return "", fmt.Errorf("%s is unset and `sudo -n` is unavailable: %v", seamRootEnv, err)
+	}
+
+	u, err := user.LookupId(strconv.Itoa(os.Getuid()))
+	if err != nil {
+		return "", err
+	}
+	g, err := user.LookupGroupId(u.Gid)
+	if err != nil {
+		return "", err
+	}
+	tmp, err := os.MkdirTemp("", "driverd-seam-root-")
+	if err != nil {
+		return "", err
+	}
+	installer, err := build(tmp, "driver-install", "driver/cmd/driver-install")
+	if err != nil {
+		return "", err
+	}
+	prompt := filepath.Join(tmp, "main.md")
+	if err := os.WriteFile(prompt, []byte("the seam test's disposition file\n"), 0o644); err != nil {
+		return "", err
+	}
+
+	root := filepath.Join(tmp, "root")
+	builtRoot = root
+	// ★ THE ELEVATED STAGE. chown to 0:0 is EPERM for anyone but root, which is
+	// why this needs sudo and why an install root cannot be something the
+	// substrate's own user produced.
+	out, err := exec.Command("sudo", "-n", installer,
+		"-root", root,
+		"-account", u.Username,
+		"-principal", u.Username,
+		"-operator-group", g.Name,
+		"-issuer", "local",
+		"-prompt", prompt,
+	).CombinedOutput()
+	if err != nil {
+		return "", fmt.Errorf("driver-install: %v\n%s", err, out)
+	}
+	return root, nil
+}
+
+// ---------------------------------------------------------------------------
+
+// recordOf reads identity/install.json THROUGH ident's own type, so the test
+// and the daemon read one schema. It is the second party at that file.
+func recordOf(t *testing.T, root string) ident.InstallRecord {
+	t.Helper()
+	var rec ident.InstallRecord
+	readJSON(t, ident.InstallRecordPath(root), &rec)
+	return rec
+}
+
+func readJSON(t *testing.T, path string, into any) {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("reading %s: %v", path, err)
+	}
+	if err := json.Unmarshal(b, into); err != nil {
+		t.Fatalf("parsing %s: %v", path, err)
+	}
+}
+
+func currentAccount(t *testing.T) string {
+	t.Helper()
+	u, err := user.LookupId(strconv.Itoa(os.Getuid()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u.Username
+}
+
+func sudo(t *testing.T, args ...string) {
+	t.Helper()
+	out, err := exec.Command("sudo", append([]string{"-n"}, args...)...).CombinedOutput()
+	if err != nil {
+		t.Fatalf("sudo -n %s: %v\n%s", strings.Join(args, " "), err, out)
+	}
+}
+
+func waitFor(t *testing.T, limit time.Duration, what string, ok func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(limit)
+	for time.Now().Before(deadline) {
+		if ok() {
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatalf("waited %s for %s and it did not happen", limit, what)
+}

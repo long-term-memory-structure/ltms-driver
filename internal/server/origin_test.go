@@ -1,0 +1,579 @@
+package server
+
+// THE ORIGIN SEAM TEST — and the first test internal/server has ever had.
+//
+// The property under test is one sentence:
+//
+//	internal/server enforces the CLOSED CORS allow-list, read from
+//	Identity.Record().Origins AND FROM NOWHERE ELSE.
+//
+// ★ FOUR STATES, FOUR ARMS, AND THE FOURTH IS THE ONE THE INVARIANT DOES NOT
+// NAME. The specification's I7 check F states three: an origin ABSENT from the
+// record gets no Access-Control-Allow-Origin, a LISTED origin gets that exact
+// origin plus Allow-Credentials: true, and no response ever carries `*`. The
+// fourth is the state the installer can actually produce — `-origin` is
+// "repeatable, MAY BE GIVEN NONE" — and it splits in two on the wire, because
+// InstallRecord.clone preserves the difference deliberately:
+//
+//	[]string{}    -> json []      the installer configured no origins
+//	[]string(nil) -> json null    the installer did not speak
+//
+// BOTH DENY. "No origins configured, so allow anything" is the oldest defect in
+// CORS, and here it would hand a shell-holding daemon to every page in the
+// operator's browser.
+//
+// ⚠ THE EMPTY AND NIL ARMS ARE SEPARATE TESTS AND NOT ONE TABLE ROW WITH TWO
+// INPUTS. A single arm covering "no origins" cannot tell you which spelling it
+// exercised, and the kill matrix in out/NOTES.md carries the mutant that proves
+// it: `origins == nil ⟹ allow` kills the nil arm alone and leaves the empty arm
+// green. Two arms, two measurements.
+//
+// ★★ EVERY ARM ASSERTS AT THE ENTRY POINT — Handler(), through httptest,
+// reading the headers off a real response — and not at the spelling of
+// allowedOrigin. C4's lesson: an instrument that scans source sees only the
+// spelling it scans. prohibitions_test.go is the SECOND, structural method and
+// it is deliberately the weaker of the two.
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"sync"
+	"testing"
+
+	"driver/internal/config"
+	"driver/internal/dag"
+	"driver/internal/ident"
+	"driver/internal/metrics"
+	"driver/internal/session"
+)
+
+const (
+	listedOrigin   = "https://ui.example"
+	unlistedOrigin = "https://attacker.example"
+)
+
+// ---------------------------------------------------------------------------
+// The instrument, and a control on the instrument.
+// ---------------------------------------------------------------------------
+
+// fakeIdentity is an ident.Identity whose record this test controls.
+//
+// ⚠ IT COPIES Origins THE WAY InstallRecord.clone DOES, AND FOR THE SAME
+// REASON: `append([]string(nil), empty...)` yields nil, so a careless double
+// would hand an EMPTY allow-list to the server as an ABSENT one — and the two
+// arms below would silently become one arm run twice. Whether this double
+// actually preserves the distinction is not assumed; it is asserted, in
+// TestTheDoubleItselfPreservesEmptyVersusNil, because an instrument that
+// collapses the two states cannot fail the test that depends on them.
+//
+// ident.Identity is an interface precisely so that its consumers can be handed
+// one. internal/ident is READ-ONLY here and nothing in this file reaches into
+// it: the record is built from the exported struct.
+type fakeIdentity struct {
+	mu      sync.Mutex
+	origins []string
+}
+
+func (f *fakeIdentity) setOrigins(o []string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.origins = o
+}
+
+func (f *fakeIdentity) Record() ident.InstallRecord {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	rec := ident.InstallRecord{
+		Schema:        ident.RecordSchema,
+		IssuedBy:      "origin_test",
+		OperatorGroup: "operators",
+		Principal: ident.Principal{
+			Authority: ident.AuthorityLocal,
+			Name:      "uspcs-test",
+			ID:        "1000:1000",
+		},
+	}
+	// nil stays nil; empty stays empty and non-nil.
+	if f.origins != nil {
+		rec.Origins = make([]string, len(f.origins))
+		copy(rec.Origins, f.origins)
+	}
+	return rec
+}
+
+func (f *fakeIdentity) InstallID() ident.UUID      { return ident.UUID{} }
+func (f *fakeIdentity) Principal() ident.Principal { return f.Record().Principal }
+func (f *fakeIdentity) PID() int                   { return os.Getpid() }
+func (f *fakeIdentity) Issuer() ident.IssuerInfo   { return ident.IssuerInfo{} }
+
+// TestTheDoubleItselfPreservesEmptyVersusNil is a POSITIVE CONTROL ON THE
+// INSTRUMENT and not on the subject.
+//
+// The empty and nil arms below are only two measurements if the double can
+// actually deliver two different records. If it flattened []string{} to nil,
+// both arms would exercise the nil path, both would pass, and the pair would
+// read as evidence of something it never touched.
+func TestTheDoubleItselfPreservesEmptyVersusNil(t *testing.T) {
+	nilID := &fakeIdentity{origins: nil}
+	if got := nilID.Record().Origins; got != nil {
+		t.Errorf("a nil allow-list came back as %#v, want nil", got)
+	}
+
+	emptyID := &fakeIdentity{origins: []string{}}
+	got := emptyID.Record().Origins
+	if got == nil {
+		t.Fatal("an EMPTY allow-list came back as nil — the double collapses the two spellings, " +
+			"so the empty and nil arms would be one arm run twice")
+	}
+	if len(got) != 0 {
+		t.Errorf("an empty allow-list came back with %d entries", len(got))
+	}
+
+	// And the copy is a copy: widening what the test holds must not widen what
+	// the server reads, the same property InstallRecord.clone carries.
+	live := &fakeIdentity{origins: []string{listedOrigin}}
+	handed := live.Record()
+	handed.Origins[0] = unlistedOrigin
+	if again := live.Record().Origins[0]; again != listedOrigin {
+		t.Errorf("mutating a handed-out record changed the double's own list to %q", again)
+	}
+}
+
+// newServer builds THE REAL STACK — a real dag.Store, a real metrics.Recorder,
+// a real session.Engine and the real server — differing from cmd/driverd's boot
+// only in where the identity comes from. A mock engine would leave the wiring
+// this task is about untested.
+func newServer(t *testing.T, id ident.Identity) *Server {
+	t.Helper()
+	root := t.TempDir()
+	cfg := config.Default(root)
+	cfg.SystemPromptFile = "" // no prompt file in a temp root; the engine has a default
+
+	store, err := dag.Open(cfg.StoreDir)
+	if err != nil {
+		t.Fatalf("dag.Open: %v", err)
+	}
+	rec, err := metrics.New(cfg.StoreDir)
+	if err != nil {
+		t.Fatalf("metrics.New: %v", err)
+	}
+	eng, err := session.New(cfg, id, store, rec)
+	if err != nil {
+		t.Fatalf("session.New: %v", err)
+	}
+	return New(cfg, id, eng, store, rec)
+}
+
+// probe sends one request through Handler() and returns the response.
+func probe(t *testing.T, s *Server, method, target, origin string) *http.Response {
+	t.Helper()
+	r := httptest.NewRequest(method, target, nil)
+	if origin != "" {
+		r.Header.Set(hdrOrigin, origin)
+	}
+	w := httptest.NewRecorder()
+	s.Handler().ServeHTTP(w, r)
+	return w.Result()
+}
+
+// routes is the set every sweep runs over: the static subtree, an API route
+// that touches the engine, and one that touches neither. The policy wraps the
+// whole mux, so a claim about "every response" has to be measured over more
+// than one kind of response.
+var routes = []struct{ method, path string }{
+	{http.MethodGet, "/"},
+	{http.MethodGet, "/api/status"},
+	{http.MethodGet, "/api/models"},
+	{http.MethodGet, "/api/sessions"},
+}
+
+func hasHeader(resp *http.Response, name string) bool {
+	_, ok := resp.Header[http.CanonicalHeaderKey(name)]
+	return ok
+}
+
+// ---------------------------------------------------------------------------
+// STATE 1 — A LISTED ORIGIN. That exact origin, and the credential flag.
+// ---------------------------------------------------------------------------
+
+func TestListedOriginIsEchoedExactlyAndCarriesCredentials(t *testing.T) {
+	s := newServer(t, &fakeIdentity{origins: []string{
+		"https://other.example",
+		listedOrigin,
+		"chrome-extension://aaaabbbbccccddddeeeeffffgggghhhh",
+	}})
+
+	for _, rt := range routes {
+		t.Run(rt.method+" "+rt.path, func(t *testing.T) {
+			resp := probe(t, s, rt.method, rt.path, listedOrigin)
+
+			got := resp.Header.Get(hdrAllowOrigin)
+			if got != listedOrigin {
+				t.Errorf("%s = %q, want the exact origin %q. The invariant is an ECHO of the "+
+					"listed origin, not a rewrite of it", hdrAllowOrigin, got, listedOrigin)
+			}
+			if cred := resp.Header.Get(hdrAllowCredentials); cred != "true" {
+				t.Errorf("%s = %q, want \"true\". Without it the browser discards the response "+
+					"of every credentialed call, so the allow-list allows nothing",
+					hdrAllowCredentials, cred)
+			}
+			if got == "*" {
+				t.Errorf("the echo is a wildcard, which is incompatible with credentialed " +
+					"requests by specification")
+			}
+		})
+	}
+}
+
+// TestListedOriginPassesThePreflight is the same state on the request the
+// browser actually sends first. Every /api POST is credentialed and carries
+// content-type: application/json, so every one of them is preflighted; an
+// allow-list that echoes on the simple request and fails the preflight is an
+// allow-list that allows nothing on the wire.
+func TestListedOriginPassesThePreflight(t *testing.T) {
+	s := newServer(t, &fakeIdentity{origins: []string{listedOrigin}})
+
+	r := httptest.NewRequest(http.MethodOptions, "/api/message", nil)
+	r.Header.Set(hdrOrigin, listedOrigin)
+	r.Header.Set(hdrRequestMethod, http.MethodPost)
+	r.Header.Set(hdrRequestHeaders, "content-type")
+	w := httptest.NewRecorder()
+	s.Handler().ServeHTTP(w, r)
+	resp := w.Result()
+
+	if resp.StatusCode != http.StatusNoContent {
+		t.Errorf("preflight answered %d, want %d — http.ServeMux's own 405 carries no CORS "+
+			"headers and fails the preflight", resp.StatusCode, http.StatusNoContent)
+	}
+	if got := resp.Header.Get(hdrAllowOrigin); got != listedOrigin {
+		t.Errorf("preflight %s = %q, want %q", hdrAllowOrigin, got, listedOrigin)
+	}
+	if got := resp.Header.Get(hdrAllowCredentials); got != "true" {
+		t.Errorf("preflight %s = %q, want \"true\"", hdrAllowCredentials, got)
+	}
+	if got := resp.Header.Get(hdrAllowMethods); got != http.MethodPost {
+		t.Errorf("preflight %s = %q, want %q", hdrAllowMethods, got, http.MethodPost)
+	}
+}
+
+// ---------------------------------------------------------------------------
+// STATE 2 — AN ORIGIN ABSENT FROM THE RECORD. No header. NOT a 403.
+// ---------------------------------------------------------------------------
+
+func TestUnlistedOriginGetsNoAllowOriginHeader(t *testing.T) {
+	s := newServer(t, &fakeIdentity{origins: []string{listedOrigin}})
+
+	for _, rt := range routes {
+		t.Run(rt.method+" "+rt.path, func(t *testing.T) {
+			resp := probe(t, s, rt.method, rt.path, unlistedOrigin)
+
+			if hasHeader(resp, hdrAllowOrigin) {
+				t.Errorf("an unlisted origin got %s: %q. The deny state is the ABSENCE of the "+
+					"header", hdrAllowOrigin, resp.Header.Get(hdrAllowOrigin))
+			}
+			if hasHeader(resp, hdrAllowCredentials) {
+				t.Errorf("an unlisted origin got %s with no %s beside it",
+					hdrAllowCredentials, hdrAllowOrigin)
+			}
+			// ⚠ AND IT IS NOT A 403. A1's stated behaviour, asserted by A5's
+			// I-16 in the same words: the browser is the party that enforces
+			// CORS. A 403 here would also break every same-origin and
+			// non-browser caller, which send no Origin at all.
+			if resp.StatusCode == http.StatusForbidden {
+				t.Errorf("an unlisted origin was answered 403; the policy withholds a header, "+
+					"it does not reject the request (route %s %s)", rt.method, rt.path)
+			}
+		})
+	}
+}
+
+// TestAnEmptyEntryDoesNotMatchAMissingOrigin covers the case where the two
+// spellings of "nothing" meet: a record carrying "" and a request carrying no
+// Origin at all. A same-origin request must not be handed an allow-list match
+// because both sides were empty.
+func TestAnEmptyEntryDoesNotMatchAMissingOrigin(t *testing.T) {
+	s := newServer(t, &fakeIdentity{origins: []string{""}})
+
+	resp := probe(t, s, http.MethodGet, "/api/status", "") // no Origin header
+	if hasHeader(resp, hdrAllowOrigin) {
+		t.Errorf("a request with NO Origin was answered %s: %q — an empty entry matched an "+
+			"absent header", hdrAllowOrigin, resp.Header.Get(hdrAllowOrigin))
+	}
+
+	resp = probe(t, s, http.MethodGet, "/api/status", unlistedOrigin)
+	if hasHeader(resp, hdrAllowOrigin) {
+		t.Errorf("an unlisted origin matched the empty entry: %s = %q",
+			hdrAllowOrigin, resp.Header.Get(hdrAllowOrigin))
+	}
+}
+
+// ---------------------------------------------------------------------------
+// STATE 3 — AN EMPTY ALLOW-LIST, []string{}, json []. DENY EVERYTHING.
+// ---------------------------------------------------------------------------
+
+// TestEmptyAllowListDeniesEveryOrigin is the state the installer produces when
+// `-origin` is given none: the operator configured an allow-list and put
+// nothing in it. It denies. It does not mean "allow all".
+//
+// ⛔ SEPARATE FROM THE NIL ARM ON PURPOSE. This one asserts the `[]` spelling,
+// and only a record whose Origins is non-nil and zero-length exercises it.
+func TestEmptyAllowListDeniesEveryOrigin(t *testing.T) {
+	id := &fakeIdentity{origins: []string{}}
+	if id.Record().Origins == nil {
+		t.Fatal("this arm is not exercising the EMPTY spelling — the record came back nil")
+	}
+	s := newServer(t, id)
+
+	for _, origin := range []string{listedOrigin, unlistedOrigin, "null", "https://localhost"} {
+		t.Run(origin, func(t *testing.T) {
+			for _, rt := range routes {
+				resp := probe(t, s, rt.method, rt.path, origin)
+				if hasHeader(resp, hdrAllowOrigin) {
+					t.Errorf("%s %s: an EMPTY allow-list answered origin %q with %s: %q. "+
+						"\"No origins configured, so allow anything\" is the oldest defect in "+
+						"CORS, and this daemon holds shell",
+						rt.method, rt.path, origin, hdrAllowOrigin,
+						resp.Header.Get(hdrAllowOrigin))
+				}
+				if hasHeader(resp, hdrAllowCredentials) {
+					t.Errorf("%s %s: an EMPTY allow-list answered origin %q with %s",
+						rt.method, rt.path, origin, hdrAllowCredentials)
+				}
+			}
+		})
+	}
+}
+
+// ---------------------------------------------------------------------------
+// STATE 4 — AN ABSENT ALLOW-LIST, []string(nil), json null. DENY EVERYTHING.
+// ---------------------------------------------------------------------------
+
+// TestNilAllowListDeniesEveryOrigin is the OTHER spelling: the installer did
+// not speak. It is a different fact from an empty list and it reaches the wire
+// differently, which is why InstallRecord.clone preserves the distinction — and
+// why this is its own test rather than a second row in the one above.
+func TestNilAllowListDeniesEveryOrigin(t *testing.T) {
+	id := &fakeIdentity{origins: nil}
+	if id.Record().Origins != nil {
+		t.Fatal("this arm is not exercising the NIL spelling — the record came back non-nil")
+	}
+	s := newServer(t, id)
+
+	for _, origin := range []string{listedOrigin, unlistedOrigin, "null", "https://localhost"} {
+		t.Run(origin, func(t *testing.T) {
+			for _, rt := range routes {
+				resp := probe(t, s, rt.method, rt.path, origin)
+				if hasHeader(resp, hdrAllowOrigin) {
+					t.Errorf("%s %s: an ABSENT allow-list answered origin %q with %s: %q. "+
+						"A record that never named an origin has named no origin, not every one",
+						rt.method, rt.path, origin, hdrAllowOrigin,
+						resp.Header.Get(hdrAllowOrigin))
+				}
+				if hasHeader(resp, hdrAllowCredentials) {
+					t.Errorf("%s %s: an ABSENT allow-list answered origin %q with %s",
+						rt.method, rt.path, origin, hdrAllowCredentials)
+				}
+			}
+		})
+	}
+}
+
+// ---------------------------------------------------------------------------
+// THE CROSS-CUTTING CHECK — no response anywhere carries `*`.
+// ---------------------------------------------------------------------------
+
+// TestNoResponseEverCarriesTheWildcard is its own check across EVERY arm rather
+// than a line inside one of them, because that is how the invariant states it:
+// not "the listed origin is not a wildcard" but "no response ever carries `*`".
+//
+// It sweeps all four record states × several origins × every route × the
+// preflight. Rejected alternative 13 is what it is defending: a wildcard is
+// incompatible with credentialed requests by specification, and it would let
+// any page the operator visits issue credentialed calls to a daemon holding
+// shell.
+func TestNoResponseEverCarriesTheWildcard(t *testing.T) {
+	states := []struct {
+		name    string
+		origins []string
+	}{
+		{"listed", []string{listedOrigin}},
+		{"unlisted-only", []string{"https://somewhere.else"}},
+		{"empty []", []string{}},
+		{"nil (absent)", nil},
+		{"a literal star IN the record", []string{"*"}},
+	}
+	origins := []string{listedOrigin, unlistedOrigin, "*", "null", ""}
+
+	for _, st := range states {
+		t.Run(st.name, func(t *testing.T) {
+			s := newServer(t, &fakeIdentity{origins: st.origins})
+			for _, origin := range origins {
+				for _, rt := range routes {
+					resp := probe(t, s, rt.method, rt.path, origin)
+					for _, v := range resp.Header.Values(hdrAllowOrigin) {
+						if v == "*" {
+							t.Errorf("%s %s with Origin %q answered %s: * — record state %s",
+								rt.method, rt.path, origin, hdrAllowOrigin, st.name)
+						}
+					}
+					if v := resp.Header.Get(hdrAllowMethods); v == "*" {
+						t.Errorf("%s %s answered %s: *", rt.method, rt.path, hdrAllowMethods)
+					}
+					if v := resp.Header.Get(hdrAllowHeaders); v == "*" {
+						t.Errorf("%s %s answered %s: *", rt.method, rt.path, hdrAllowHeaders)
+					}
+				}
+
+				// The preflight is a different response shape and gets its own
+				// pass: it short-circuits before the mux and could carry
+				// headers the sweep above never sees.
+				r := httptest.NewRequest(http.MethodOptions, "/api/message", nil)
+				if origin != "" {
+					r.Header.Set(hdrOrigin, origin)
+				}
+				r.Header.Set(hdrRequestMethod, http.MethodPost)
+				w := httptest.NewRecorder()
+				s.Handler().ServeHTTP(w, r)
+				for _, v := range w.Result().Header.Values(hdrAllowOrigin) {
+					if v == "*" {
+						t.Errorf("the preflight with Origin %q answered %s: * — record state %s",
+							origin, hdrAllowOrigin, st.name)
+					}
+				}
+			}
+		})
+	}
+}
+
+// TestAWildcardInTheRecordGrantsNothing is the arm behind a defect this file
+// FOUND rather than anticipated.
+//
+// "Echo only a listed origin" does not imply "no response ever carries `*`":
+// they are two properties, and the exact-echo satisfies the first while leaving
+// the second reachable. The record is root-owned but its contents are still a
+// string an installer typed, so `-origin '*'` is writable; and while no browser
+// serialises an Origin of `*`, anything else on the loopback can send one. The
+// two met and the server echoed `*` out of code that writes that literal
+// nowhere.
+//
+// ⟹ The record naming `*` is not a switch that widens the allow-list. It grants
+// nothing — not to a caller sending `*`, and not to anyone else.
+func TestAWildcardInTheRecordGrantsNothing(t *testing.T) {
+	s := newServer(t, &fakeIdentity{origins: []string{wildcard}})
+
+	for _, origin := range []string{wildcard, listedOrigin, unlistedOrigin, "null"} {
+		t.Run("Origin "+origin, func(t *testing.T) {
+			for _, rt := range routes {
+				resp := probe(t, s, rt.method, rt.path, origin)
+				if hasHeader(resp, hdrAllowOrigin) {
+					t.Errorf("%s %s: a record whose only entry is %q answered origin %q with "+
+						"%s: %q. An allow-list must not be widenable into an allow-all — by "+
+						"anyone, root included",
+						rt.method, rt.path, wildcard, origin, hdrAllowOrigin,
+						resp.Header.Get(hdrAllowOrigin))
+				}
+			}
+		})
+	}
+
+	// And a real entry beside the wildcard still works: the refusal is of the
+	// entry, not of the whole record.
+	s2 := newServer(t, &fakeIdentity{origins: []string{wildcard, listedOrigin}})
+	if got := probe(t, s2, http.MethodGet, "/api/status", listedOrigin).Header.Get(hdrAllowOrigin); got != listedOrigin {
+		t.Errorf("a legitimate entry beside a %q entry stopped working: %s = %q",
+			wildcard, hdrAllowOrigin, got)
+	}
+	if hasHeader(probe(t, s2, http.MethodGet, "/api/status", wildcard), hdrAllowOrigin) {
+		t.Errorf("a caller sending Origin: %q was answered a %s header", wildcard, hdrAllowOrigin)
+	}
+}
+
+// ---------------------------------------------------------------------------
+// AND FROM NOWHERE ELSE — the half of the sentence the four states do not test.
+// ---------------------------------------------------------------------------
+
+// TestTheAllowListIsReadFromTheRecordNotCached is the arm that makes "read from
+// Identity.Record().Origins AND FROM NOWHERE ELSE" measurable rather than
+// asserted in a comment.
+//
+// ★ ALL FOUR STATE ARMS ABOVE STAY GREEN AGAINST A SERVER THAT READS THE LIST
+// ONCE IN New AND KEEPS IT. That copy would be a second content-bearing home
+// for the allow-list, living inside the process the list constrains — the same
+// shape as defect S7, which is why the list is not in driver.json. This arm
+// changes the record between two requests and requires the answer to change
+// with it: a server holding its own copy cannot follow.
+func TestTheAllowListIsReadFromTheRecordNotCached(t *testing.T) {
+	// ⚠ IT STARTS FROM THE EMPTY SPELLING, NOT THE NIL ONE, AND THAT IS
+	// DELIBERATE. Starting from nil would make this arm die alongside the nil
+	// arm under any mutant that special-cases nil — and the nil arm's whole
+	// value is that exactly one mutant kills it and nothing else. An arm that
+	// dies with another arm cannot tell you which property broke.
+	id := &fakeIdentity{origins: []string{}}
+	s := newServer(t, id)
+
+	if resp := probe(t, s, http.MethodGet, "/api/status", listedOrigin); hasHeader(resp, hdrAllowOrigin) {
+		t.Fatalf("before the record named it, %q was already allowed", listedOrigin)
+	}
+
+	id.setOrigins([]string{listedOrigin})
+	resp := probe(t, s, http.MethodGet, "/api/status", listedOrigin)
+	if got := resp.Header.Get(hdrAllowOrigin); got != listedOrigin {
+		t.Errorf("after the record named %q the answer is %q — the server is not reading the "+
+			"record, it is reading a copy it made. A copy inside this process is a copy this "+
+			"process can widen", listedOrigin, got)
+	}
+
+	// And back the other way: a record that stops naming an origin stops
+	// allowing it. This is the direction that matters for revocation.
+	id.setOrigins([]string{})
+	if resp := probe(t, s, http.MethodGet, "/api/status", listedOrigin); hasHeader(resp, hdrAllowOrigin) {
+		t.Errorf("after the record stopped naming %q it was still allowed: %s = %q",
+			listedOrigin, hdrAllowOrigin, resp.Header.Get(hdrAllowOrigin))
+	}
+}
+
+// TestTheResponseVariesOnOrigin: the response depends on Origin, so a shared
+// cache that does not know it may hand a listed origin's header to an unlisted
+// one — the allow-list widened outside this process by a party that never read
+// it.
+func TestTheResponseVariesOnOrigin(t *testing.T) {
+	s := newServer(t, &fakeIdentity{origins: []string{listedOrigin}})
+	for _, origin := range []string{listedOrigin, unlistedOrigin, ""} {
+		resp := probe(t, s, http.MethodGet, "/api/status", origin)
+		var found bool
+		for _, v := range resp.Header.Values(hdrVary) {
+			if strings.Contains(v, hdrOrigin) {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("Origin %q: no Vary: Origin on a response whose headers depend on Origin",
+				origin)
+		}
+	}
+}
+
+// ---------------------------------------------------------------------------
+// The construction refusal.
+// ---------------------------------------------------------------------------
+
+// TestNewRefusesANilIdentity: denying every origin would be safe on the wire
+// and silent on the desk — "handed no identity" and "the operator installed no
+// origins" would produce byte-identical responses, and telling those two apart
+// is the subject of this file.
+func TestNewRefusesANilIdentity(t *testing.T) {
+	defer func() {
+		r := recover()
+		if r == nil {
+			t.Fatal("server.New accepted a nil Identity and returned a Server. That server has " +
+				"no allow-list to read and every response it makes is indistinguishable from a " +
+				"correctly configured deny-everything install")
+		}
+		if msg, ok := r.(string); !ok || !strings.Contains(msg, "Identity") {
+			t.Errorf("it panicked for some other reason: %v", r)
+		}
+	}()
+	New(config.Default(t.TempDir()), nil, nil, nil, nil)
+}

@@ -113,7 +113,13 @@ func main() {
 	mustHoldingClaim(err)
 	rec, err := metrics.New(cfg.StoreDir)
 	mustHoldingClaim(err)
-	eng, err := session.New(cfg, store, rec)
+	// ★★ THE IDENTITY GOES DOWN, not just in. I1 made this process hold an
+	// issued identity; on its own that is a fact nothing downstream could see.
+	// The engine and the server are both handed the SAME id — the one Open
+	// returned — and never a copy assembled from cfg: internal/server reads
+	// Record().Origins as the closed CORS allow-list, and an allow-list this
+	// process could assemble for itself is an allow-list it issued itself.
+	eng, err := session.New(cfg, id, store, rec)
 	mustHoldingClaim(err)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -124,7 +130,7 @@ func main() {
 
 	srv := &http.Server{
 		Addr:              cfg.Listen,
-		Handler:           logRequests(server.New(cfg, eng, store, rec).Handler()),
+		Handler:           logRequests(server.New(cfg, id, eng, store, rec).Handler()),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 

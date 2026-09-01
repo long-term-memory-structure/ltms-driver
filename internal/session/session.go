@@ -32,6 +32,7 @@ import (
 
 	"driver/internal/config"
 	"driver/internal/dag"
+	"driver/internal/ident"
 	"driver/internal/llm"
 	"driver/internal/metrics"
 	"driver/internal/tools"
@@ -70,7 +71,21 @@ type Session struct {
 }
 
 type Engine struct {
-	cfg   *config.Config
+	cfg *config.Config
+
+	// id is the ISSUED identity of this install, held for the engine's
+	// lifetime. It is threaded in so that the window lifecycle has the identity
+	// in hand where the next seam needs it.
+	//
+	// ⛔ NOTHING HERE CALLS Issuer.Verify YET, and that absence is deliberate
+	// rather than pending: re-asking the authority at the WINDOW BOUNDARY — the
+	// behaviour that makes a revocation stop a RUNNING substrate rather than
+	// only a starting one — is a live lifecycle property that needs a fake
+	// clock to be tested at all, and a version of it wired in without one would
+	// be an unmeasurable check on the most important path this engine has. It
+	// is the next seam and it is built with its instrument.
+	id ident.Identity
+
 	store *dag.Store
 	rec   *metrics.Recorder
 	reg   *tools.Registry
@@ -115,7 +130,20 @@ type Status struct {
 	Priced    string  `json:"price_confidence"`
 }
 
-func New(cfg *config.Config, store *dag.Store, rec *metrics.Recorder) (*Engine, error) {
+// New builds the engine. The Identity is the daemon's, opened at boot by
+// cmd/driverd against the root-owned install record.
+//
+// ⛔ A NIL Identity IS AN ERROR AND NOT A TOLERATED ZERO. This constructor
+// already returns an error, so the refusal costs nothing and buys the thing a
+// threaded-but-nil value takes away: an engine holding no identity is
+// indistinguishable at every later call site from one holding a real identity
+// whose authority has said nothing, and the difference between those two is
+// what the next seam decides on.
+func New(cfg *config.Config, id ident.Identity, store *dag.Store, rec *metrics.Recorder) (*Engine, error) {
+	if id == nil {
+		return nil, fmt.Errorf("session.New: nil ident.Identity — the engine is issued an " +
+			"identity at boot and does not run without one")
+	}
 	base, err := cfg.SystemPrompt()
 	if err != nil {
 		return nil, err
@@ -125,6 +153,7 @@ func New(cfg *config.Config, store *dag.Store, rec *metrics.Recorder) (*Engine, 
 	}
 	e := &Engine{
 		cfg:             cfg,
+		id:              id,
 		store:           store,
 		rec:             rec,
 		reg:             tools.Default(),
@@ -141,6 +170,12 @@ func New(cfg *config.Config, store *dag.Store, rec *metrics.Recorder) (*Engine, 
 }
 
 func (e *Engine) Registry() *tools.Registry { return e.reg }
+
+// Identity is the issued identity this engine was built with. It is exposed so
+// that the value is reachable rather than write-only, and so that a test can
+// assert the engine holds the identity it was handed instead of asserting on an
+// unexported field from inside the package.
+func (e *Engine) Identity() ident.Identity { return e.id }
 
 // blobTool is registered here rather than in tools.Default because it needs the
 // store. It closes the loop opened by tool-result truncation: an oversized

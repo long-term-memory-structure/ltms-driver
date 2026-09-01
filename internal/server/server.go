@@ -16,6 +16,7 @@ import (
 
 	"driver/internal/config"
 	"driver/internal/dag"
+	"driver/internal/ident"
 	"driver/internal/llm"
 	"driver/internal/metrics"
 	"driver/internal/session"
@@ -25,21 +26,46 @@ import (
 var webFS embed.FS
 
 type Server struct {
-	cfg    *config.Config
-	eng    *session.Engine
-	store  *dag.Store
-	rec    *metrics.Recorder
-	mux    *http.ServeMux
-	Booted time.Time
+	cfg *config.Config
+
+	// id is the ISSUED identity of this install, and this package reads exactly
+	// one thing from it: Record().Origins, the closed CORS allow-list. See
+	// origin.go. It is held as the Identity rather than as the list it carries
+	// so that there is no second, widenable copy of that list in this process.
+	id ident.Identity
+
+	eng     *session.Engine
+	store   *dag.Store
+	rec     *metrics.Recorder
+	mux     *http.ServeMux
+	handler http.Handler
+	Booted  time.Time
 }
 
-func New(cfg *config.Config, eng *session.Engine, store *dag.Store, rec *metrics.Recorder) *Server {
-	s := &Server{cfg: cfg, eng: eng, store: store, rec: rec, mux: http.NewServeMux(), Booted: time.Now()}
+// New builds the server. The Identity is the daemon's, opened at boot by
+// cmd/driverd against the root-owned install record.
+//
+// ⛔ IT PANICS ON A NIL Identity RATHER THAN DENYING EVERY ORIGIN. Denying
+// would be safe on the wire and silent on the desk: "this server was handed no
+// identity" and "the operator installed no origins" would produce byte-identical
+// responses at every request, and telling those two states apart is the whole
+// subject of origin.go. routes() already panics on a broken embed.FS, so a
+// construction that cannot produce a correct server stopping loudly is this
+// package's existing register.
+func New(cfg *config.Config, id ident.Identity, eng *session.Engine, store *dag.Store, rec *metrics.Recorder) *Server {
+	if id == nil {
+		panic("server.New: nil ident.Identity — the CORS allow-list is read from " +
+			"Identity.Record().Origins and from nowhere else, and a server with no identity " +
+			"has no allow-list to read")
+	}
+	s := &Server{cfg: cfg, id: id, eng: eng, store: store, rec: rec, mux: http.NewServeMux(), Booted: time.Now()}
 	s.routes()
+	// The origin policy wraps EVERY route, static assets included — see cors.
+	s.handler = s.cors(s.mux)
 	return s
 }
 
-func (s *Server) Handler() http.Handler { return s.mux }
+func (s *Server) Handler() http.Handler { return s.handler }
 
 func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/status", s.status)

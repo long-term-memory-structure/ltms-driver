@@ -45,35 +45,50 @@ func TestADStubIsAPathNotAHole(t *testing.T) {
 	}
 }
 
-// The local track is a stub too in this activation — it needs a real OS
-// account — and it has the SAME SHAPE with a DIFFERENT ERROR VALUE, so a
-// caller can tell which of the two sovereignty tracks it is missing.
-func TestLocalSelectorIsAStubWithItsOwnError(t *testing.T) {
+// ⚠ THIS TEST REPLACES TestLocalSelectorIsAStubWithItsOwnError, WHICH ASSERTED
+// THE STUB THIS ACTIVATION WAS BUILT TO REMOVE. It was not deleted to make a
+// run green: it was a correct test of a state that no longer exists, and it is
+// reported as replaced rather than quietly dropped.
+//
+// What it asserted that is still true has been re-sited, not lost:
+//
+//   - "a caller can tell which of the two sovereignty tracks is missing" — the
+//     two sentinels are DISTINCT — is now asserted on the sentinels themselves,
+//     below, where it holds on every platform rather than only where the local
+//     track happens to be a stub.
+//   - "NewIssuer("local") never returns a nil Issuer" is asserted here.
+//
+// What it can no longer assert is the local track's error, because on this
+// platform there is no longer an error to assert. The !unix sibling still
+// carries it, and nothing on this machine compiles that file — so the pair is
+// held together structurally instead, by TestTheLocalIssuerPairCannotDrift.
+func TestLocalSelectorIsAPathOnEveryPlatform(t *testing.T) {
 	iss, err := NewIssuer("local")
 	if err != nil {
 		t.Fatalf(`NewIssuer("local") returned an error: %v`, err)
 	}
 	if iss == nil {
-		t.Fatal(`NewIssuer("local") returned a nil Issuer`)
+		t.Fatal(`NewIssuer("local") returned a nil Issuer — the defect this package exists to prevent`)
 	}
+}
 
-	ctx := context.Background()
-	if _, err := iss.Resolve(ctx); !errors.Is(err, ErrLocalIssuerNotImplemented) {
-		t.Errorf("Resolve error = %v, want ErrLocalIssuerNotImplemented", err)
+// The two tracks' sentinels are DISTINCT, and this is the half of the replaced
+// test that survives everywhere. One sentinel for both would make "the AD
+// integration is missing" and "the local account lookup is missing" the same
+// fact at every call site, and no platform's build tag can change that.
+func TestTheTwoTracksSentinelsAreDistinct(t *testing.T) {
+	if errors.Is(ErrLocalIssuerNotImplemented, ErrIssuerNotImplemented) {
+		t.Error("the local track's sentinel matches the AD track's — the two tracks are indistinguishable")
 	}
-	s, err := iss.Verify(ctx, Principal{})
-	if !errors.Is(err, ErrLocalIssuerNotImplemented) {
-		t.Errorf("Verify error = %v, want ErrLocalIssuerNotImplemented", err)
+	if errors.Is(ErrIssuerNotImplemented, ErrLocalIssuerNotImplemented) {
+		t.Error("the AD track's sentinel matches the local track's — the two tracks are indistinguishable")
 	}
-	if s != StatusUnset {
-		t.Errorf("Verify returned Status(%d); a stub returns no verdict at all", s)
-	}
-
-	// The two errors are DISTINCT. One sentinel for both tracks would make
-	// "the AD integration is missing" and "the local account lookup is
-	// missing" the same fact at every call site.
-	if errors.Is(err, ErrIssuerNotImplemented) {
-		t.Error("the local stub's error matches the AD stub's — the two tracks are indistinguishable")
+	// ⚠ The instrument's own zero: errors.Is is reflexive, so if the two
+	// assertions above were run against ONE sentinel they would both fire. This
+	// arm proves the comparison can distinguish anything at all — without it,
+	// two green arms above are consistent with a comparison that always says no.
+	if !errors.Is(ErrLocalIssuerNotImplemented, ErrLocalIssuerNotImplemented) {
+		t.Fatal("errors.Is is not reflexive here, so the two arms above measured nothing")
 	}
 }
 

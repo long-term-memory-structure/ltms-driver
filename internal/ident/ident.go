@@ -58,11 +58,43 @@ var (
 	// A7 implements the authority behind it.
 	ErrIssuerNotImplemented = errors.New("ident: the AD issuer is not implemented")
 
-	// ErrLocalIssuerNotImplemented is the local stub's error — the same shape
+	// ErrLocalIssuerNotImplemented is the local track's error — the same shape
 	// as the AD stub with a different value, so a caller can tell which of the
-	// two sovereignty tracks it is missing. The local issuer is the platform
-	// files' work and needs a real OS account, so it is a second activation's.
-	ErrLocalIssuerNotImplemented = errors.New("ident: the local issuer is not implemented")
+	// two sovereignty tracks it is missing.
+	//
+	// ⚠ ITS MEANING HAS NARROWED, and the sentinel is kept rather than replaced
+	// because a second value for one fact is how two call sites come to
+	// disagree. It used to mean "the local issuer is a later activation's". It
+	// now means "NOT ON THIS PLATFORM": issuer_local_unix.go implements the
+	// local authority wherever the unix build tag holds, and
+	// issuer_local_other.go carries this error everywhere else — Windows, whose
+	// authority is the SAM and whose Principal.ID is a SID rather than
+	// "uid:gid".
+	ErrLocalIssuerNotImplemented = errors.New("ident: the local issuer is not implemented on this platform")
+
+	// ErrLocalAccountLookup is the LOCAL AUTHORITY FAILING TO ANSWER — the
+	// account database could not be read, the uid this process runs as has no
+	// record in it, or the record it returned is not usable. It is the local
+	// track's own sentinel, and it is what ErrAuthorityUnavailable wraps when
+	// Open asks: the two are deliberately different facts, because "the
+	// authority could not be asked" is the class and "the local account lookup
+	// failed" is the door.
+	//
+	// ⛔ IT IS NOT A VERDICT. StatusUnreachable is the authority failing to
+	// answer a question this package could ask; this error is the question
+	// never having been askable. Verify returns it with StatusUnset, never
+	// alone.
+	ErrLocalAccountLookup = errors.New("ident: the local account database could not answer")
+
+	// ErrMalformedPrincipal is a Principal that carries no askable subject: a
+	// foreign authority, no name, or an id that is not the POSIX "uid:gid"
+	// form. It is separate from ErrMalformedRecord because a Principal reaches
+	// Verify from callers that are not the install record, and separate from
+	// every Status because A REFUSAL IS THE CALLER'S FAULT AND A VERDICT IS THE
+	// AUTHORITY'S. Measured: user.LookupId("-1") answers UnknownUserIdError, so
+	// a malformed id that reached the lookup would come back as StatusRevoked —
+	// a fatal start error, in the authority's name, over a digit.
+	ErrMalformedPrincipal = errors.New("ident: the principal carries no askable subject")
 
 	// ⟹ The errors below are Open's paths and its neighbours'. Every one of
 	// them is a REFUSAL: this package has no path that recovers by choosing a

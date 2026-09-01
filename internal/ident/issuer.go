@@ -34,15 +34,18 @@ type Issuer interface {
 // stub here and implemented elsewhere" is an OWNER statement, not a dispatch
 // rule:
 //
-//	"local" → issuer_{linux,windows,darwin}.go  (the local OS account authority)
+//	"local" → issuer_local_{unix,other}.go     (the local OS account authority)
 //	"ad"    → issuer_ad.go                      (stubbed here; A7 implements)
 //
 // AN UNKNOWN SELECTOR IS AN ERROR, NEVER A DEFAULT.
 //
-// ⚠ BOTH selectors return a STUB in this activation, because both need
-// something go test cannot supply: the local track needs a real OS account and
-// the AD track needs a directory. They differ only in their error value, so a
-// caller can tell which of the two tracks it is missing.
+// ⚠ THE TWO SELECTORS NO LONGER RETURN THE SAME THING. "local" now returns a
+// working issuer wherever the unix build tag holds, because the local OS
+// account database is a real authority that needs no directory service; on
+// every other platform it returns the stub, with the same shape and a different
+// error. "ad" is still the stub everywhere: it needs a directory, which go test
+// cannot supply, and A7 owns it. The two error values stay distinct so a caller
+// can tell which of the two tracks it is missing.
 //
 // A STUB IS A PATH. NewIssuer never returns a nil Issuer with a nil error for
 // a selector it recognises — a selector that silently returns nil is the
@@ -51,7 +54,7 @@ type Issuer interface {
 func NewIssuer(selector string) (Issuer, error) {
 	switch selector {
 	case "local":
-		return notImplementedIssuer{err: ErrLocalIssuerNotImplemented}, nil
+		return newLocalIssuer(), nil
 	case "ad":
 		return newADIssuer(), nil
 	default:

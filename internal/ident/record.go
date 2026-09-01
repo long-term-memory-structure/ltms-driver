@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"path/filepath"
 	"time"
 )
 
@@ -13,7 +12,20 @@ import (
 // below, and the test that pins it — derives from this constant rather than
 // restating the digit, because a value written down twice can disagree with
 // itself.
-const recordSchema = 2
+// RecordSchema is EXPORTED because the record now has two parties: the
+// elevated installer WRITES this field and loadInstallRecord READS it. A `2`
+// typed into the installer would be the same defect D15 removed one field over
+// — a second content-bearing definition of an on-disk fact, in the one place
+// where disagreement means "this binary reads schema 2" against a file that
+// says something else.
+const RecordSchema = 2
+
+// recordSchema is this package's own spelling. It is an ALIAS and not a second
+// definition: one value, one pointer. It is kept rather than renamed because
+// prohibitions_test.go's forbidden-identifier list names it and checks that
+// list against declaredInPackage — a rename would turn that arm into a search
+// for a symbol that does not exist.
+const recordSchema = RecordSchema
 
 // InstallRecord is identity/install.json, typed.
 //
@@ -92,11 +104,10 @@ func (p Principal) clone() Principal {
 	return out
 }
 
-// installRecordPath is the ONE place identity/install.json's location is
-// spelled, so the loader and every test name the same file.
-func installRecordPath(root string) string {
-	return filepath.Join(root, "identity", "install.json")
-}
+// installRecordPath is this package's spelling of identity/install.json.
+// It DELEGATES: the location moved to layout.go and became exported when the
+// installer arrived, because that file now has a writer as well as a reader.
+func installRecordPath(root string) string { return InstallRecordPath(root) }
 
 // loadInstallRecord reads and VALIDATES the root-owned record.
 //

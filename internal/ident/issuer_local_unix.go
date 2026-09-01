@@ -61,7 +61,11 @@ func newLocalIssuer() Issuer { return localIssuer{} }
 // principalIDSeparator is the one place Principal.ID's POSIX form "uid:gid"
 // (v3 spec :306) is spelled. The formatter and the parser both derive from it,
 // because a separator written down twice can disagree with itself.
-const principalIDSeparator = ":"
+// ⟹ it moved to layout.go and became exported when the ELEVATED INSTALLER
+// arrived: that party WRITES this string into the record and localVerdict below
+// compares the result byte for byte. Kept as an alias here so this file reads
+// as it did.
+const principalIDSeparator = PrincipalIDSeparator
 
 // Resolve answers WHO THIS PROCESS IS RUNNING AS, out of the local account
 // database and out of nothing else.

@@ -110,7 +110,7 @@ func issuerRef(a AuthorityKind) (string, error) {
 }
 
 // leasePath is the ONE place run/lease.json's location is spelled.
-func leasePath(root string) string { return filepath.Join(root, "run", "lease.json") }
+func leasePath(root string) string { return filepath.Join(RunDir(root), "lease.json") }
 
 // storeLease persists the minted lease at run/lease.json, 0600.
 //
@@ -124,7 +124,7 @@ func leasePath(root string) string { return filepath.Join(root, "run", "lease.js
 // the INSTALLER makes it: a directory this process created would be owned by
 // this process, and the fence that directory is would be pointed at nobody.
 func storeLease(root string, l Lease) error {
-	dir := filepath.Join(root, "run")
+	dir := RunDir(root)
 	f, err := os.CreateTemp(dir, "lease-*.json.tmp")
 	if err != nil {
 		return fmt.Errorf("%w: creating a temporary file in %s: %v", ErrLeaseNotPersisted, dir, err)

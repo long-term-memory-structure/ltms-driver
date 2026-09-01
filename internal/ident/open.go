@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"path/filepath"
 	"time"
 )
 
@@ -66,7 +65,7 @@ func Open(root string, exp Expectation, iss Issuer) (Identity, Claim, error) {
 	if err := exp.validate(); err != nil {
 		return nil, nil, err
 	}
-	if err := requireInstalledDir(filepath.Join(root, "run")); err != nil {
+	if err := requireInstalledDir(RunDir(root)); err != nil {
 		return nil, nil, err
 	}
 

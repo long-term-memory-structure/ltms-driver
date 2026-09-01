@@ -60,16 +60,73 @@ func (d *Duration) UnmarshalJSON(b []byte) error {
 // mechanism producing the same refusal, and a test could not tell which of the
 // two fired. There is one decider and it is ident.Open.
 //
-// ⛔ AND THERE ARE NO DEFAULTS FOR IT, which is why Default() below leaves the
-// block zero while it fills every other field. A default principal_name is this
-// process choosing part of an identity it is forbidden to issue; a default
-// issuer is an authority nobody named. The zero value means "nobody said", and
-// ident is where "nobody said" is turned into a fatal start error.
+// ★★ AND THE lease_ttl DEFAULT BELOW DOES NOT MAKE THIS A SECOND DECIDER —
+// which is the question a default applied BEFORE validation has to answer,
+// because it changes what a zero arriving at the validator MEANS.
+//
+//	Default() decides WHAT "NOBODY SAID" MEANS. That is a question about an
+//	ABSENT key, and it can only be asked here: Load fills the defaults and then
+//	unmarshals driver.json over them, so this package is the only place that
+//	can still tell an absent key from a present one. By the time ident sees an
+//	Expectation, both look like a time.Duration.
+//
+//	ident.Expectation.validate() decides WHETHER WHAT WAS SAID IS USABLE. That
+//	is a question about a PRESENT value, held against the ROOT-OWNED record,
+//	which this package cannot see.
+//
+// The default SHARPENS the validator rather than shadowing it. `"lease_ttl":
+// "0s"` overwrites the default like any other value, so a non-positive TTL
+// still reaches validate() and is still refused THERE — and a zero arriving
+// there now means an EXPLICIT zero rather than an omitted key. The refusal
+// keeps exactly one producer; what changed is that it no longer fires at an
+// operator who simply had no opinion about a tolerance.
+//
+// ⛔⛔ AND THE THREE FIELDS DO NOT TAKE ONE RULE ABOUT DEFAULTS. They split
+// IDENTITY from POLICY, and the split is the whole reason Default() below fills
+// exactly one of them.
+//
+//	principal_name and issuer are IDENTITY, and they have NO DEFAULT, ever.
+//	A default principal_name is this process choosing part of an identity it is
+//	forbidden to issue; a default issuer is an authority nobody named. For these
+//	two the zero value means "NOBODY SAID", and ident is where "nobody said" is
+//	turned into a fatal start error. There is no value this package could put
+//	there that would not be this process naming itself.
+//
+//	lease_ttl is POLICY — a TOLERANCE, not a name. It says how long a verdict
+//	the authority already gave may stand before the authority is asked again.
+//	Defaulting it ISSUES NOTHING: the authority is still the only party that
+//	ever produces a verdict, and the TTL only bounds how long one is believed.
+//	An operator who wants a different tolerance writes one and it wins.
+//
+// ★ SO DO NOT "RESTORE CONSISTENCY" BY GIVING THE OTHER TWO DEFAULTS. The
+// inconsistency is the point, and it is the difference between a number this
+// process may choose and a name it may not. The test that a candidate default
+// has to pass is not "is one field defaulted or three" — it is: DOES THE
+// DEFAULT MAKE THIS PROCESS THE SOURCE OF SOMETHING IT IS SUPPOSED TO BE
+// ISSUED? For a tolerance the answer is no; for a principal or an authority it
+// is yes, and no amount of symmetry changes that.
 type Identity struct {
-	PrincipalName string   `json:"principal_name"` // held to identity/install.json's principal.name
-	Issuer        string   `json:"issuer"`         // "local" | "ad"; held to the record's principal.authority
-	LeaseTTL      Duration `json:"lease_ttl"`      // how long a verdict stands before the authority is asked again
+	PrincipalName string   `json:"principal_name"` // held to identity/install.json's principal.name — NO DEFAULT
+	Issuer        string   `json:"issuer"`         // "local" | "ad"; held to the record's principal.authority — NO DEFAULT
+	LeaseTTL      Duration `json:"lease_ttl"`      // how long a verdict stands before the authority is asked again; defaults to defaultLeaseTTL
 }
+
+// defaultLeaseTTL is what identity.lease_ttl means when driver.json does not
+// name one. It is spelled in ONE place, and this is it.
+//
+// ★ WHY AN HOUR, so a successor can move it on the same reasoning rather than
+// on taste. The refresh fires at WINDOW BOUNDARIES, not on a timer, so this TTL
+// bounds exactly one thing: HOW LONG A REVOKED OR UNREACHABLE AUTHORITY GOES
+// UNNOTICED. The usual counter-pressure — "a short TTL costs traffic" — is weak
+// here: a reachable authority re-verifies at every boundary anyway, and an idle
+// daemon simply re-verifies when it next wakes. So the two failure modes are
+// not symmetric. TOO SHORT costs a re-ask. TOO LONG means an account revoked at
+// 09:00 keeps a shell-holding daemon running until the TTL runs out.
+//
+// ⚠ IT IS CAPTURED AT ident.Open AND A RESTART IS HOW IT CHANGES (D18). There
+// is no live reader, deliberately: a tolerance that can be widened under a
+// running process is a tolerance the running process can widen.
+const defaultLeaseTTL = Duration(time.Hour)
 
 type Config struct {
 	Listen    string `json:"listen"`
@@ -127,10 +184,20 @@ func Default(root string) *Config {
 		SubscriptionHoursPerMonth: 40,
 		GitAutoCommit:             true,
 		SecretsFile:               "secrets.txt",
-		// Identity is DELIBERATELY ABSENT from this list. Every other field
-		// here has a working default because a wrong one costs a restart; a
-		// defaulted identity would cost the thing the identity is for. See the
-		// Identity type's comment.
+
+		// ⛔ ONE FIELD OF Identity IS DEFAULTED AND TWO ARE NOT, and the split
+		// is IDENTITY vs POLICY rather than an oversight — see the Identity
+		// type's comment, which carries the whole argument.
+		//
+		// PrincipalName and Issuer are left at their zero on purpose: their
+		// zero MEANS "nobody said", and ident.Open turns that into a fatal
+		// start error. A defaulted identity would cost the thing the identity
+		// is for.
+		//
+		// LeaseTTL is a tolerance, so its zero is not information — it is just
+		// a number nobody chose, and it happens to be the one number that mints
+		// a lease which has already expired.
+		Identity: Identity{LeaseTTL: defaultLeaseTTL},
 	}
 }
 

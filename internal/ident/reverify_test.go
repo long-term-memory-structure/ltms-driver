@@ -331,7 +331,8 @@ func (v *vandalIssuer) Verify(_ context.Context, p Principal) (Status, error) {
 // could not be asked; nothing here decides how long that may go on, because
 // deciding is acting.
 func TestAFailureToReachTheAuthorityIsNeverAPass(t *testing.T) {
-	id, iss, exp := reverifyRoot(t, StatusValid)
+	id, iss, _ := reverifyRoot(t, StatusValid)
+	boot := id.Issuer().Lease
 
 	sentinel := errors.New("the directory service refused the connection")
 	iss.verifyErr = sentinel
@@ -360,14 +361,31 @@ func TestAFailureToReachTheAuthorityIsNeverAPass(t *testing.T) {
 	// Unreachable IS a lease, and the TTL is what runs out on it. That is the
 	// whole difference between "the authority says no" and "the authority could
 	// not be asked".
+	//
+	// ⛔⛔ AND THE EXPIRY IS THE ONE ALREADY IN FORCE — C7. These three arms used
+	// to read `l.CheckedAt.Add(exp.LeaseTTL)`, which is the expiry an unreachable
+	// refresh would have if it MINTED ITSELF A NEW TTL, and that is precisely the
+	// defect C7 removed: it asserted the extension. They now measure against the
+	// BOOT lease's expiry, which the refresh must have carried forward untouched.
+	// The distinction is asserted on its own in
+	// TestUnreachableNeverMovesTheExpiryAndValidDoes, at production magnitude.
 	l := info.Lease
+	if !l.ExpiresAt.Equal(boot.ExpiresAt) {
+		t.Errorf("the unreachable refresh moved the expiry from %v to %v. An authority that could "+
+			"not be asked buys no time; only StatusValid moves an expiry",
+			boot.ExpiresAt, l.ExpiresAt)
+	}
+	if !l.CheckedAt.After(boot.CheckedAt) {
+		t.Error("CheckedAt did not move, so this refresh is indistinguishable from one that was " +
+			"never called — the expiry is preserved, the LEASE is not left untouched")
+	}
 	if !l.Live(l.CheckedAt) {
 		t.Error("the unreachable lease is not live at the instant it was checked, so the TTL prices nothing")
 	}
-	if !l.Live(l.CheckedAt.Add(exp.LeaseTTL - time.Nanosecond)) {
-		t.Error("the unreachable lease died before its TTL ran out")
+	if !l.Live(boot.ExpiresAt.Add(-time.Nanosecond)) {
+		t.Error("the unreachable lease died before the expiry in force ran out")
 	}
-	if l.Live(l.CheckedAt.Add(exp.LeaseTTL)) {
+	if l.Live(boot.ExpiresAt) {
 		t.Error("the unreachable lease is still live AT its expiry, so nothing enforces the TTL")
 	}
 	if got := id.Issuer().Lease; got != l {
@@ -626,5 +644,229 @@ func TestIssuerInfoIsAllValueTypes(t *testing.T) {
 	// would read green over nothing.
 	if reflect.TypeOf(IssuerInfo{}).NumField() == 0 {
 		t.Fatal("IssuerInfo has no fields, so this test measured nothing")
+	}
+}
+
+// ---------------------------------------------------------------------------
+// C7 — THE EXPIRY. Only StatusValid moves it, and the delay is proved at
+// PRODUCTION MAGNITUDE with a fake clock rather than by waiting.
+// ---------------------------------------------------------------------------
+
+// ⛔⛔⛔ THE TEST THIS ACTIVATION EXISTS FOR, AND THE REASON IT USES ONE HOUR.
+//
+// The operator asked for two things that look opposed: an accelerated cycle in
+// development, so nobody locks themselves out, AND knowing the delay is
+// implemented. They are decoupled by THE INSTRUMENT, not by the value.
+//
+// ★ A SHORT DEV TTL MAKES A BROKEN MECHANISM INDISTINGUISHABLE FROM A WORKING
+// ONE. Run the pre-C7 code with a five-second TTL and watch: nothing ever
+// stops — and the honest observer credits a reachable authority, because that
+// is also what a healthy substrate looks like. The short TTL COLLAPSES THE
+// DISTINCTION IT WAS SUPPOSED TO MAKE VISIBLE. So the mechanism is proved here,
+// at the number that will actually ship, by driving a clock rather than a
+// process; the wall-clock value is then free to be seconds in development,
+// because the mechanism is known good independently of it.
+//
+// THE FAKE CLOCK IS Lease.Live's `now` PARAMETER. That is what it was written
+// as, and it is the only clock this needs: the expiry is a value on the lease,
+// so every position relative to it is a computed time.Time. Nothing sleeps, and
+// the elapsed-time arm at the bottom holds that to account. Reverify's own
+// time.Now() is deliberately NOT injected — a `now` argument on Reverify would
+// be a time supplied by the caller, and the caller is the party the lease
+// constrains (see reverify.go's ⛔⛔, and TestTheRefreshTakesNoVerdictFromItsCaller).
+//
+// ⛔ AND IT ASSERTS THE DISTINCTION, NOT THE OUTCOME. A test that only checked
+// "Live goes false eventually" would pass whether or not Unreachable extends —
+// the refreshes here would simply push the expiry out and the last arm would
+// still find a time after it. So the load-bearing arms are EQUALITY of the
+// expiry across unreachable refreshes, and INEQUALITY across a valid one.
+func TestUnreachableNeverMovesTheExpiryAndValidDoes(t *testing.T) {
+	start := time.Now()
+
+	// ★ ONE HOUR: the default, and the number that ships. Not a test-sized TTL.
+	const ttl = time.Hour
+
+	rec := testRecord(t)
+	root := newRoot(t, rec)
+	exp := testExpectation()
+	exp.LeaseTTL = ttl
+	iss := agreeingIssuer(StatusValid)
+	id := openOK(t, root, exp, iss)
+
+	// T — the first Valid. Everything below is measured from this lease.
+	first := id.Issuer().Lease
+	if first.Status != StatusValid {
+		t.Fatalf("the boot lease is %d, want StatusValid(%d) — this test measures the wrong thing",
+			first.Status, StatusValid)
+	}
+	if want := first.CheckedAt.Add(ttl); !first.ExpiresAt.Equal(want) {
+		t.Fatalf("the boot lease expires at %v, want CheckedAt+TTL = %v", first.ExpiresAt, want)
+	}
+	expiry := first.ExpiresAt
+
+	// T+Δ and T+2Δ — SUSTAINED UNREACHABLE, by all THREE of the paths that
+	// produce it, because the defect was in the shared prologue and any one of
+	// them would have carried it.
+	for _, path := range []struct {
+		name  string
+		apply func()
+	}{
+		{"the authority answered StatusUnreachable", func() {
+			iss.verifyErr, iss.status = nil, StatusUnreachable
+		}},
+		{"the authority could not be reached at all", func() {
+			iss.verifyErr, iss.status = errors.New("connection refused"), StatusValid
+		}},
+		{"the authority returned something that is not a verdict", func() {
+			iss.verifyErr, iss.status = nil, Status(99)
+		}},
+	} {
+		path.apply()
+		info, _ := id.Reverify() // the error is the path's own subject, tested elsewhere
+		l := info.Lease
+
+		if l.Status != StatusUnreachable {
+			t.Fatalf("%s: Lease.Status = %d, want StatusUnreachable(%d) — this iteration is not "+
+				"exercising the path it names", path.name, l.Status, StatusUnreachable)
+		}
+		// ⛔ THE ARM THAT GOES RED WITHOUT THE FIX.
+		if !l.ExpiresAt.Equal(expiry) {
+			t.Errorf("%s: the expiry MOVED, %v -> %v (by %v). An unreachable authority that "+
+				"renews its own lease is live forever and the TTL prices nothing",
+				path.name, expiry, l.ExpiresAt, l.ExpiresAt.Sub(expiry))
+		}
+		// ...and its control: the refresh DID happen, so the arm above is not
+		// reading green over a Reverify that never ran.
+		if !l.CheckedAt.After(first.CheckedAt) {
+			t.Errorf("%s: CheckedAt %v is not after the first verdict's %v — nothing was refreshed, "+
+				"so the equality above measured nothing", path.name, l.CheckedAt, first.CheckedAt)
+		}
+	}
+
+	last := id.Issuer().Lease
+
+	// ⛔ THE FAKE CLOCK, DRIVEN PAST A ONE-HOUR EXPIRY. Live goes false at
+	// exactly T + TTL — where T is the FIRST VALID's CheckedAt, not the last
+	// refresh's.
+	for _, when := range []struct {
+		name string
+		now  time.Time
+		want bool
+	}{
+		{"an hour before T+TTL", first.CheckedAt, true},
+		{"one minute before T+TTL", expiry.Add(-time.Minute), true},
+		{"a nanosecond before T+TTL", expiry.Add(-time.Nanosecond), true},
+		{"exactly T+TTL", expiry, false},
+		{"a nanosecond after T+TTL", expiry.Add(time.Nanosecond), false},
+		{"a full further TTL after T+TTL", expiry.Add(ttl), false},
+	} {
+		if got := last.Live(when.now); got != when.want {
+			t.Errorf("under sustained Unreachable, Live(%s) = %v, want %v", when.name, got, when.want)
+		}
+	}
+
+	// ★★ AND THE ARM THAT SEPARATES THIS FROM THE DEFECT DIRECTLY. Under the
+	// unfixed code the expiry is the LAST refresh's CheckedAt + TTL, which is
+	// strictly later than T + TTL, so the substrate is still live one
+	// nanosecond before it. Here it must be dead.
+	if last.Live(last.CheckedAt.Add(ttl - time.Nanosecond)) {
+		t.Error("⛔ the lease is live at the LAST REFRESH's CheckedAt + TTL, which is the expiry " +
+			"an unreachable refresh would have minted for itself. Each refresh is pushing the " +
+			"expiry out by a full TTL and the authority is live forever")
+	}
+
+	// A Valid arriving BEFORE the expiry — and only then — moves it.
+	iss.verifyErr, iss.status = nil, StatusValid
+	info, err := id.Reverify()
+	if err != nil {
+		t.Fatalf("Reverify after the authority came back: %v", err)
+	}
+	revived := info.Lease
+	if revived.Status != StatusValid {
+		t.Fatalf("Lease.Status = %d, want StatusValid(%d)", revived.Status, StatusValid)
+	}
+	if !revived.ExpiresAt.After(expiry) {
+		t.Errorf("a StatusValid refresh left the expiry at %v (was %v). StatusValid is the ONE "+
+			"answer that buys time, and it did not", revived.ExpiresAt, expiry)
+	}
+	if want := revived.CheckedAt.Add(ttl); !revived.ExpiresAt.Equal(want) {
+		t.Errorf("the revived lease expires at %v, want CheckedAt+TTL = %v — the TTL it moved by "+
+			"is not the HELD one", revived.ExpiresAt, want)
+	}
+	// ★ THE MOVE, SHOWN ON THE FAKE CLOCK: at the instant the old expiry fell
+	// due, the unreachable lease was dead and the revived one is not. (The
+	// distance is small here BECAUSE NO REAL TIME PASSED — a Valid refresh moves
+	// the expiry by the wall-clock gap since the last one, which in a test that
+	// drives a clock instead of waiting is microseconds. The magnitude of the
+	// move is asserted above, against CheckedAt+TTL; this arm is about which
+	// side of the old deadline each lease falls on.)
+	if last.Live(expiry) {
+		t.Fatal("the unreachable lease is live AT the old expiry, so the comparison below has no zero")
+	}
+	if !revived.Live(expiry) {
+		t.Error("the revived lease is not live at the OLD expiry, so a StatusValid answer bought " +
+			"no time at all")
+	}
+
+	// ⚠ THE CLAUSE'S OTHER HALF, MEASURED: this proved a one-hour delay without
+	// waiting for one. An arm that a successor "fixes" by sleeping would fail
+	// here — and a sleeping test at production magnitude is a test nobody runs.
+	if elapsed := time.Since(start); elapsed > 5*time.Second {
+		t.Errorf("this test took %v to prove a %v delay. It is supposed to drive a clock, not "+
+			"experience one; something in it is waiting", elapsed, ttl)
+	}
+}
+
+// ⛔ A REVOCATION IS NOT UN-SAID BY AN OUTAGE — the implication of "only
+// StatusValid moves the expiry" that does not survive being left to the reader.
+//
+// A revoked lease still carries a future ExpiresAt; nothing reads it while the
+// status is StatusRevoked, because Live refuses that status outright. But
+// StatusUnreachable is on Live's LIVE arm. So a refresh that carried a revoked
+// lease's expiry forward unexamined would, the moment the directory service
+// went down after a revocation, produce a lease that is live again — the
+// contract's own scenario (revoked at 09:00) running until 09:59 because of a
+// network fault at 09:01.
+func TestAnOutageAfterARevocationDoesNotResurrectTheLease(t *testing.T) {
+	id, iss, _ := reverifyRoot(t, StatusValid)
+
+	iss.status = StatusRevoked
+	revoked, err := id.Reverify()
+	if err != nil {
+		t.Fatalf("Reverify on a revocation: %v", err)
+	}
+	if revoked.Lease.Status != StatusRevoked {
+		t.Fatalf("Lease.Status = %d, want StatusRevoked(%d) — the revocation this test needs did "+
+			"not happen", revoked.Lease.Status, StatusRevoked)
+	}
+	if revoked.Lease.Live(revoked.Lease.CheckedAt) {
+		t.Fatal("the revoked lease is live, so this test's premise is already broken")
+	}
+
+	// ...and now the authority cannot be reached at all.
+	iss.verifyErr = errors.New("the directory service is down")
+	after, _ := id.Reverify()
+	l := after.Lease
+
+	if l.Status != StatusUnreachable {
+		t.Fatalf("Lease.Status = %d, want StatusUnreachable(%d)", l.Status, StatusUnreachable)
+	}
+	if l.Live(l.CheckedAt) {
+		t.Error("⛔ AN OUTAGE RESURRECTED A REVOKED LEASE. The authority said no, and a network " +
+			"fault re-entered through the Unreachable arm and made Live() true again")
+	}
+	if l.Live(l.CheckedAt.Add(time.Nanosecond)) || l.Live(l.CheckedAt.Add(time.Hour)) {
+		t.Error("⛔ the resurrected lease is live at some later instant — the expiry carried " +
+			"forward from a revocation is not already lapsed")
+	}
+	// ⚠ AND THE CONTROL. Lease{} is not live either, so "not live" on its own is
+	// consistent with a refresh that wrote nothing at all. This separates them.
+	if l.CheckedAt.IsZero() || l.ExpiresAt.IsZero() {
+		t.Error("the lease is the ZERO lease, so the arms above pass for a reason that has " +
+			"nothing to do with the revocation")
+	}
+	if !l.CheckedAt.After(revoked.Lease.CheckedAt) {
+		t.Error("CheckedAt did not move: the outage refresh is indistinguishable from one that " +
+			"was never called")
 	}
 }

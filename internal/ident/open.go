@@ -194,6 +194,16 @@ func Open(root string, exp Expectation, iss Issuer) (Identity, Claim, error) {
 // nothing to do with the authority. Every negative assertion about revocation
 // would pass over it. A producer whose output is empty is the failure this
 // validation exists to make loud.
+//
+// ⚠ WHAT A ZERO TTL MEANS HERE CHANGED IN C7, AND THIS ARM DID NOT. internal
+// /config now defaults identity.lease_ttl (and that field alone — the identity
+// fields still have no default), so a caller assembling an Expectation from a
+// loaded Config no longer reaches this arm by OMITTING the key: an omitted key
+// is an hour. A zero arriving here is therefore an EXPLICIT `"lease_ttl": "0s"`,
+// or an assembler that built an Expectation without filling it — and both are
+// exactly what this arm should refuse. The default decides what "nobody said"
+// means; this function decides whether what was said is usable, and it remains
+// the only place that decides that.
 func (e Expectation) validate() error {
 	switch {
 	case e.PrincipalName == "":

@@ -41,6 +41,14 @@ type Lease struct {
 // expires — that is the whole difference between "the authority says no" and
 // "the authority could not be asked", and it is the difference the TTL exists
 // to price.
+//
+// ⚠ AND THAT DIFFERENCE LIVES IN Reverify, NOT HERE. This method reads an
+// expiry; it does not set one. Putting StatusValid and StatusUnreachable on one
+// arm is only safe while the expiry an unreachable lease carries is the one the
+// last GOOD verdict set — which is C7's fix, and before it every unreachable
+// refresh minted a full new TTL and this arm was an unbounded pass. If the two
+// statuses ever need different arms here, the thing that changed is in
+// reverify.go.
 func (l Lease) Live(now time.Time) bool {
 	switch l.Status {
 	case StatusValid, StatusUnreachable:

@@ -144,6 +144,30 @@ func (c *verdictCell) replaceLease(l Lease) IssuerInfo {
 // how many consecutive unreachable windows the engine will tolerate is a
 // decision, so it belongs to the party that acts. Not here.
 //
+// ⛔⛔ AND ONLY StatusValid MOVES THE EXPIRY. This is the whole of C7, and it was
+// a live defect: the fresh lease used to be built with ExpiresAt = now+TTL
+// BEFORE the switch, so every branch inherited a full new expiry — including all
+// three that end in StatusUnreachable. Since Lease.Live puts StatusValid and
+// StatusUnreachable on the SAME arm, an authority that could not be reached was
+// live forever: each refresh pushed the expiry out by another TTL, and
+// StatusUnreachable was behaviourally identical to StatusValid. The TTL priced
+// nothing, and the two comments that say otherwise — Live's "the difference the
+// TTL exists to price" and the default branch's "it is never widened into a
+// pass" — were both correct as design and both defeated by this function.
+//
+// So the expiry a refresh carries is THE ONE ALREADY IN FORCE, and exactly one
+// line below moves it. "How many unreachable windows are tolerated" therefore
+// has no count and never needed one: the threshold is the existing lease's
+// expiry, and the substrate runs on the LAST GOOD VERDICT until it lapses.
+//
+// ⚠ ONE IMPLICATION OF THAT SENTENCE IS NOT OPTIONAL, and it is handled below
+// rather than left to the reader: the last verdict in force may be a
+// StatusRevoked one, and revoked leases still carry a future ExpiresAt. Carried
+// forward unexamined, an outage arriving one minute after a revocation would
+// re-enter through the Unreachable arm and make Live() TRUE again — a
+// revocation un-said by a network fault. "Revoked is dead immediately" would
+// then be false in the file that claims it.
+//
 // ⚠ A Status this package cannot read as a verdict is treated the same way, and
 // the reasoning is Open's own: "StatusUnset is nobody answered". A verdict that
 // is not one is not an answer, so it is not a pass; it comes back as
@@ -173,9 +197,27 @@ func (i *installIdentity) Reverify() (IssuerInfo, error) {
 	status, verifyErr := i.authority.Verify(context.Background(), i.record.Principal.clone())
 
 	now := time.Now()
+
+	// THE EXPIRY IN FORCE, carried forward. Every branch below starts from the
+	// expiry the lease already had; the StatusValid case is the ONLY one that
+	// replaces it.
+	//
+	// The revoked case is the implication named above: a lease the authority
+	// said no to keeps a future ExpiresAt, and nothing reads it while the status
+	// is StatusRevoked, because Live refuses that status outright. The instant a
+	// later refresh changes the status to StatusUnreachable, that dead expiry
+	// would become a live one. So a revocation carries forward an expiry of
+	// `now` — already lapsed at the instant it is written, and NOT the zero
+	// time, so the "this is just the zero lease" control that every negative
+	// assertion in this package leans on still discriminates.
+	inForce := held.Lease.ExpiresAt
+	if held.Lease.Status == StatusRevoked {
+		inForce = now
+	}
+
 	fresh := Lease{
 		CheckedAt: now,
-		ExpiresAt: now.Add(i.leaseTTL),
+		ExpiresAt: inForce,
 		IssuerRef: held.Ref,
 	}
 
@@ -186,9 +228,19 @@ func (i *installIdentity) Reverify() (IssuerInfo, error) {
 			"%w: re-asking the %q authority to verify %q: %w",
 			ErrAuthorityUnavailable, held.Selector, i.record.Principal.Name, verifyErr)
 
-	case status == StatusValid, status == StatusUnreachable, status == StatusRevoked:
-		// All three are verdicts and all three are reported. Revoked is not an
-		// error here: the call succeeded and the answer was no.
+	case status == StatusValid:
+		// ⛔⛔ THE ONE LINE IN THIS PACKAGE THAT MOVES AN EXPIRY AFTER Open, and
+		// it is reached only when the authority said YES on this call. A TTL
+		// spent on any other answer is a TTL that prices nothing.
+		fresh.Status = StatusValid
+		fresh.ExpiresAt = now.Add(i.leaseTTL)
+		return i.verdict.replaceLease(fresh), nil
+
+	case status == StatusUnreachable, status == StatusRevoked:
+		// Both are verdicts and both are reported. Revoked is not an error
+		// here: the call succeeded and the answer was no. Neither moves the
+		// expiry — an authority that could not be asked buys no time, and one
+		// that said no is not live at any time.
 		fresh.Status = status
 		return i.verdict.replaceLease(fresh), nil
 

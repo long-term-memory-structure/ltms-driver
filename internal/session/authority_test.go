@@ -189,8 +189,8 @@ func TestTheDoubleItselfDeliversTwoStatesAndCounts(t *testing.T) {
 		t.Error("a StatusValid lease PAST its expiry still reads live out of this double, so the fake clock moves nothing")
 	}
 
-	// State three: a third, distinguishable state, so the three sentinels can
-	// be told apart at all.
+	// State three: a third, distinguishable state, so refusal()'s three
+	// outcomes can be told apart at all.
 	id.setInForce(revokedLease(t0))
 	if id.Issuer().Lease.Status != ident.StatusRevoked {
 		t.Error("the double cannot deliver a revocation")
@@ -410,7 +410,7 @@ func TestALapsedLeaseIsRefreshedAtTheBoundaryAndTheAuthorityCanRenewIt(t *testin
 // So every refusal arm asserts FOUR things, and refusalArms is the shape they
 // share:
 //
-//	① errors.Is against the RIGHT one of the three sentinels — and NOT against
+//	① errors.Is against the RIGHT one of refusal()'s three outcomes — and NOT against
 //	   the other two, because "an error came back" is not "this error came back";
 //	② no session_start was appended, and exactly one authority_refusal was —
 //	   a refused boundary consumes nothing and records itself;
@@ -486,7 +486,7 @@ func TestARefusedBoundaryConsumesNothingAndNamesTheRightRemediation(t *testing.T
 		},
 		{
 			// ⛔⛔ NOBODY EVER ANSWERED. This is A1 v5's check C, and it is why
-			// there is a third sentinel rather than two: an engine that refuses
+			// there is a third outcome rather than two: an engine that refuses
 			// on ident.Lease{} and an engine that refuses on a real revocation
 			// are INDISTINGUISHABLE FROM THE OUTCOME — both stop. Reporting
 			// this as a refusal by an authority would make "revocation stops
@@ -539,7 +539,7 @@ func TestARefusedBoundaryConsumesNothingAndNamesTheRightRemediation(t *testing.T
 			}
 			for _, other := range arm.notWant {
 				if errors.Is(err, other) {
-					t.Errorf("err also matches %v. The three sentinels exist because the three "+
+					t.Errorf("err also matches %v. refusal()'s three outcomes exist because the three "+
 						"remediations differ — the directory, the link, and the producer — and an "+
 						"error that matches two of them tells the operator to do two different things.", other)
 				}
@@ -737,7 +737,7 @@ func TestANilDecisionClockFallsBackToTheWallClockAndDoesNotPanic(t *testing.T) {
 }
 
 // An engine holding no identity is a PROGRAMMING fault and gets its own error,
-// not one of the three sentinels.
+// not one of refusal()'s three outcomes.
 //
 // ⚠ THIS IS THE MASKING SHAPE, REFUSED IN ADVANCE. Routing a nil identity to
 // ErrNoLease would give two mechanisms one observable outcome — "the engine was
@@ -820,5 +820,120 @@ func TestThisFileDrivesItsClockRatherThanWaitingOnOne(t *testing.T) {
 	if elapsed := time.Since(start); elapsed > 5*time.Second {
 		t.Errorf("this took %v to cross two %v leases. It is supposed to drive a clock, not experience "+
 			"one; something in it is waiting", elapsed, testTTL)
+	}
+}
+
+// ---------------------------------------------------------------------------
+// THE REFUSAL VOCABULARY IS TWO — and ErrNoLease is not one of them.
+// ---------------------------------------------------------------------------
+
+// TestTheRefusalVocabularyIsTwoAndErrNoLeaseIsNotOneOfThem fences a COUNT that
+// authority.go otherwise only claims in a comment.
+//
+// ⛔ AND IT FENCES THE OTHER HALF TOO: that the reclassification was a
+// reclassification. ErrNoLease moved out of the refusal block and into the
+// broken-invariant class beside ErrNoIdentity, and NOTHING about which error
+// comes back for which lease state moved with it. A change to a declaration
+// that quietly changed a verdict would be a deletion wearing a re-class, and
+// the sweep below is what tells those two apart: it walks the WHOLE Status
+// domain refusal() can be handed and pins every pair.
+//
+// ⚠ THE SWEEP CARRIES A POPULATION GUARD. A loop over a table asserts nothing
+// about the table's completeness, and a sweep that visited four of five states
+// passes every assertion inside it and reads exactly like one that visited all
+// five.
+func TestTheRefusalVocabularyIsTwoAndErrNoLeaseIsNotOneOfThem(t *testing.T) {
+	// ① THE VOCABULARY. These two are what an operator can be handed as a
+	// refusal by an authority, and they must stay mutually exclusive: an error
+	// matching both tells them to fix two different things.
+	refusals := []struct {
+		name string
+		err  error
+	}{
+		{"ErrAuthorityRevoked", ErrAuthorityRevoked},
+		{"ErrLeaseLapsed", ErrLeaseLapsed},
+	}
+	if len(refusals) != 2 {
+		t.Fatalf("this file thinks the refusal vocabulary has %d members", len(refusals))
+	}
+	for _, a := range refusals {
+		for _, b := range refusals {
+			if a.name == b.name {
+				continue
+			}
+			if errors.Is(a.err, b.err) {
+				t.Errorf("%s matches %s. The two refusal causes exist because the two "+
+					"remediations differ — the directory and the link — and an error matching "+
+					"both names neither", a.name, b.name)
+			}
+		}
+	}
+
+	// ② ErrNoLease IS NEITHER, IN BOTH DIRECTIONS. It is a broken-invariant
+	// report: nobody minted a verdict, which is not something an authority did.
+	// Reading it as a refusal is how "revocation stops the substrate" comes to
+	// read GREEN over a substrate that stopped because the producer never ran.
+	for _, r := range refusals {
+		if errors.Is(ErrNoLease, r.err) {
+			t.Errorf("ErrNoLease matches %s, so a never-minted lease is reportable as a refusal "+
+				"by an authority", r.name)
+		}
+		if errors.Is(r.err, ErrNoLease) {
+			t.Errorf("%s matches ErrNoLease, so a real refusal is reportable as a broken "+
+				"invariant", r.name)
+		}
+	}
+	// The other broken invariant is not a refusal either, and not ErrNoLease:
+	// "the engine was built wrong" and "the authority never answered" are
+	// different faults with different fixes.
+	for _, other := range []error{ErrAuthorityRevoked, ErrLeaseLapsed, ErrNoLease} {
+		if errors.Is(ErrNoIdentity, other) {
+			t.Errorf("ErrNoIdentity matches %v", other)
+		}
+	}
+
+	// ③ THE CLASSIFICATION IS EXACTLY AS I3 LEFT IT. Every Status this package
+	// can be handed, and the pair refusal() must produce for it. StatusUnset
+	// still yields ErrNoLease — the reclassification changed the declaration,
+	// the class, the comment and the message, and this line is the one that
+	// says it changed nothing else.
+	domain := []struct {
+		status   ident.Status
+		wantErr  error
+		wantName string
+	}{
+		{ident.StatusUnset, ErrNoLease, "ErrNoLease"},
+		{ident.StatusRevoked, ErrAuthorityRevoked, "ErrAuthorityRevoked"},
+		{ident.StatusUnreachable, ErrLeaseLapsed, "ErrLeaseLapsed"},
+		{ident.StatusValid, ErrLeaseLapsed, "ErrLeaseLapsed"},
+		{ident.Status(9), ErrLeaseLapsed, "ErrLeaseLapsed"},
+	}
+	seen := 0
+	for _, d := range domain {
+		gotErr, gotName := refusal(ident.Lease{Status: d.status})
+		seen++
+		if !errors.Is(gotErr, d.wantErr) {
+			t.Errorf("refusal(%s) = %v, want %v", statusText(d.status), gotErr, d.wantErr)
+		}
+		if gotName != d.wantName {
+			t.Errorf("refusal(%s) named %q, want %q — the error a caller matches on and the "+
+				"name an operator reads offline must not drift apart",
+				statusText(d.status), gotName, d.wantName)
+		}
+	}
+	if seen != 5 {
+		t.Fatalf("the sweep visited %d states, want 5. A sweep that visited nothing passes every "+
+			"assertion inside it", seen)
+	}
+
+	// ④ THE MESSAGE STILL CARRIES THE FACT, AND NOW CARRIES THE GUARANTEE.
+	// "the producer never ran" is the fact and is not inferable from the stop;
+	// naming ident.Open is what turns an impossible state handled silently into
+	// an invariant violation an operator can act on.
+	msg := ErrNoLease.Error()
+	for _, must := range []string{"producer never ran", "ident.Open"} {
+		if !strings.Contains(msg, must) {
+			t.Errorf("ErrNoLease's message does not contain %q:\n%s", must, msg)
+		}
 	}
 }

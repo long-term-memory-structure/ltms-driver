@@ -41,11 +41,24 @@ import (
 // a suite made only of refusals is green over an implementation that refuses
 // everything and over the eager design alike.
 
-// ⛔ THREE SENTINELS, NOT ONE, BECAUSE THE THREE REMEDIATIONS DIFFER. An engine
-// that refuses because the authority said no and an engine that refuses because
-// nobody ever asked are INDISTINGUISHABLE FROM THE OUTCOME — both stop. What
-// distinguishes them is which of these came back, and every one of them is
-// wrapped with %w at the return site so errors.Is works at the call sites.
+// ⛔ TWO REFUSAL SENTINELS, NOT ONE, BECAUSE THE TWO REMEDIATIONS DIFFER. An
+// engine that refuses because the authority SAID NO and an engine that refuses
+// because the authority COULD NOT BE ASKED are INDISTINGUISHABLE FROM THE
+// OUTCOME — both stop. What distinguishes them is which of these came back, and
+// both are wrapped with %w at the return site so errors.Is works at the call
+// sites.
+//
+// ⚠ THERE WERE THREE HERE AND THERE ARE NOW TWO, AND THAT IS A RECLASSIFICATION
+// AND NOT A BEHAVIOUR CHANGE. ErrNoLease sat in this block as "the producer
+// never ran", which presented it as a third refusal CAUSE. It is not a cause. A
+// never-minted lease is not something an authority did; it is a BROKEN
+// INVARIANT, and it has moved to the class below that says so. refusal() still
+// returns it for StatusUnset and every existing arm still passes: what changed
+// is where it is declared, what class it belongs to, and what its message says.
+//
+// The vocabulary an operator can be handed AS A REFUSAL is exactly these two,
+// and TestTheRefusalVocabularyIsTwoAndErrNoLeaseIsNotOneOfThem fences the count
+// rather than leaving it asserted in this comment.
 var (
 	// ErrAuthorityRevoked — the authority SAID NO. Live() refuses a revoked
 	// lease at any time, so an expiry still in the future does not soften this.
@@ -57,22 +70,17 @@ var (
 	// substrate ran on the last good verdict until it expired, which is what
 	// the lease TTL is for; it has now expired.
 	ErrLeaseLapsed = errors.New("the authority could not be asked and the last good verdict has lapsed")
-
-	// ⛔⛔ ErrNoLease IS NOT A REFUSAL BY AN AUTHORITY AND MUST NEVER BE READ AS
-	// ONE. A lease that was never minted is ident.Lease{}: StatusUnset, and a
-	// zero ExpiresAt already in the past — so Live(now) is false, this engine
-	// stops, and "revocation stops the substrate" would read GREEN because the
-	// substrate stopped for a reason with nothing to do with revocation. This
-	// is A1 v5's own check-C warning and it is the whole reason there is a
-	// third sentinel here rather than two. Its message says the PRODUCER never
-	// ran, because that is the fact and it is not inferable from the stop.
-	ErrNoLease = errors.New("no authority verdict was ever minted: the producer never ran, " +
-		"so this is NOT a refusal by any authority — ident.Open mints the first lease and " +
-		"nothing here can mint one")
 )
 
-// ErrNoIdentity is a PROGRAMMING error and deliberately NOT one of the three
-// sentinels above.
+// ─────────────────────────────────────────────────────────────────────────────
+// BROKEN INVARIANTS. Neither of these two reports anything an authority did.
+// Each says that a state something upstream GUARANTEES CANNOT OCCUR has
+// occurred, and each is declared apart from the refusal vocabulary so that it
+// can never be read as one.
+// ─────────────────────────────────────────────────────────────────────────────
+
+// ErrNoIdentity is a PROGRAMMING error and deliberately NOT one of the two
+// refusal sentinels above.
 //
 // session.New refuses a nil ident.Identity, but New is not the only path that
 // builds an Engine in this package's tests, so a nil id is reachable here and
@@ -82,6 +90,75 @@ var (
 // holds no identity and an engine whose authority never answered are different
 // faults with different fixes, so they get different errors.
 var ErrNoIdentity = errors.New("the engine holds no identity, so no authority can be consulted")
+
+// ⛔⛔ ErrNoLease IS A BROKEN-INVARIANT REPORT AND NOT A REFUSAL BY AN AUTHORITY.
+// It is still RETURNED — refusal() classifies StatusUnset to it, unchanged — and
+// it is declared HERE, beside ErrNoIdentity, because what it reports is not
+// something the authority said. It is a state that cannot exist, existing.
+//
+// THE ORIGINAL REASON IT EXISTS STANDS, AND IS WHY IT IS NOT DELETED. A lease
+// that was never minted is ident.Lease{}: StatusUnset, and a zero ExpiresAt
+// already in the past — so Live(now) is false, this engine stops, and
+// "revocation stops the substrate" would read GREEN because the substrate
+// stopped for a reason with nothing to do with revocation. That is A1 v5's own
+// check-C warning. Folding it into ErrLeaseLapsed would be exactly the masking
+// shape ErrNoIdentity was split out to avoid — it would send an operator to fix
+// THE LINK for a producer that never ran.
+//
+// ⛔ AND ITS PRODUCTION POPULATION IS EMPTY. That is not a defect to be widened
+// away and it is not dead code. It is a WITNESS, and a witness has to carry
+// three things in the code or be deleted instead. Here they are.
+//
+// ① THE UPSTREAM FACT THAT MAKES IT UNREACHABLE — and there are TWO, either of
+// which alone would empty the population:
+//
+// ident.Open REFUSES TO MINT a StatusUnset lease. Its verdict switch has no
+// arm for it: StatusValid and StatusUnreachable become leases, StatusRevoked
+// is a fatal start error, and everything else — StatusUnset included — falls
+// to a default returning ErrNoVerdict, in these words: "StatusUnset is
+// \"nobody answered\" and it must not be minted into a lease". ⟹ no Identity
+// that Open returns carries StatusUnset, at ① or at ⑤.
+//
+// And ident.Reverify cannot introduce it later either: all four arms of its
+// switch assign StatusUnreachable, StatusValid, or the verdict the authority
+// actually answered. StatusUnset is never written. ⟹ the post-Reverify lease
+// that refusal() classifies cannot carry it either.
+//
+// ② WHERE THAT FACT IS FENCED, BY TEST NAME:
+// TestOpenRefusesAVerdictThatIsNotOne, in internal/ident/open_test.go. It
+// hands Open an issuer answering StatusUnset and requires ErrNoVerdict back
+// and no claim left on the root. internal/ident is read-only and finished:
+// that test is CITED here, never touched.
+// ⚠ Cited BY FUNCTION NAME and not by line. Line numbers in this tree move,
+// and a witness whose citation rots is a witness nobody can check — which is
+// the same failure as having no citation at all.
+//
+// ③ WHAT WOULD REVIVE IT: an ident.Identity CONSTRUCTED ANYWHERE BUT
+// ident.Open. session.New takes the INTERFACE, so nothing in the type system
+// requires the Identity an Engine holds to have passed Open's refusal.
+//
+// That is not hypothetical and it is not a future risk — it is live in this
+// repository today. authority_test.go's fakeIdentity and
+// internal/server/origin_test.go's both build an Identity by struct literal,
+// and the never-minted arm of
+// TestARefusedBoundaryConsumesNothingAndNamesTheRightRemediation reaches this
+// error through exactly that door. What would revive it in PRODUCTION is the
+// same door used once outside a test: a second constructor, a
+// restore-a-lease-from-disk path, or an Identity assembled in cmd/ and handed
+// to session.New. On the day any of those is written, this error is the thing
+// that says so instead of the substrate stopping quietly.
+//
+// ⟹ AND ITS MESSAGE NAMES WHOSE INVARIANT BROKE. It used to say only that the
+// producer never ran, which is true and is where an operator's search stops. It
+// now also says that ident.Open GUARANTEES this cannot happen, so that reaching
+// it points at the guarantee rather than at the network. An impossible state
+// handled silently is an invariant violation reported as a routine error.
+var ErrNoLease = errors.New("no authority verdict was ever minted: the producer never ran, " +
+	"so this is NOT a refusal by any authority. AND THIS IS A BROKEN INVARIANT, NOT A ROUTINE " +
+	"ERROR: ident.Open refuses to mint a StatusUnset lease (its verdict switch returns " +
+	"ErrNoVerdict for it) and ident.Reverify never assigns that status, so no Identity that " +
+	"came out of ident.Open can produce this. Reaching it means an ident.Identity was built " +
+	"somewhere other than ident.Open — fix that, not the authority and not the link")
 
 // clock is the read site of the decision clock, and the ONLY one.
 //

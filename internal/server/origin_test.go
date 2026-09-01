@@ -506,6 +506,114 @@ func TestAWildcardInTheRecordGrantsNothing(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
+// THE MATCH IS EXACT — the property none of the four states above separates.
+// ---------------------------------------------------------------------------
+
+// TestOriginMatchingIsExactAndANearMissIsRefused makes "that exact origin"
+// MEASURABLE. Until this arm existed, the file asserted exactness in a comment
+// and nowhere else.
+//
+// ★ MEASURED, NOT SUPPOSED, AND THE MEASUREMENT IS WHY IT IS HERE. Mutating
+// `allowed == origin` to `allowed != "" && strings.HasPrefix(origin, allowed)`
+// left the WHOLE SUITE GREEN — it compiled, and every package reported ok. A
+// record listing https://ui.example would then have admitted
+// https://ui.example.attacker.test, which is the exact string allowedOrigin's
+// own doc comment names as the danger, and nothing here would have said a word.
+//
+// ⚠ AND THE OBVIOUS KILL IS THE WRONG KILL. The UNGUARDED prefix mutant does
+// die — in TestAnEmptyEntryDoesNotMatchAMissingOrigin, because HasPrefix(x, "")
+// is true for every x, so a record entry of "" matches everything. That is a
+// DEGENERATE EMPTY ENTRY, not a near miss: it fences "an empty entry does not
+// match" and cannot stand in for "the match is exact". Two facts, two arms.
+//
+// ⚠⚠ IT CARRIES ITS OWN POSITIVE CONTROL, and that is not decoration. A table
+// of origins that must all be REFUSED reads green over an implementation that
+// refuses everything — the empty-population shape. So the exact origin is
+// asserted ALLOWED from the same fixture, in the same run: a mutant that denies
+// the whole list fails this test instead of passing it.
+//
+// Every probe below is a near miss of listedOrigin and each names the WRONG
+// MATCHER it exists to kill.
+func TestOriginMatchingIsExactAndANearMissIsRefused(t *testing.T) {
+	nearMisses := []struct{ name, origin, kills string }{
+		{"suffix extension", listedOrigin + ".attacker.test",
+			"strings.HasPrefix(origin, allowed) and strings.Contains(origin, allowed)"},
+		{"attacker subdomain", "https://evil.ui.example",
+			"strings.HasSuffix(origin, allowed)"},
+		{"trailing slash", listedOrigin + "/",
+			"a matcher that tolerates a trailing separator"},
+		{"a path appended", listedOrigin + "/app",
+			"a matcher that compares only the head of the string"},
+		{"scheme downgraded to http", "http://ui.example",
+			"a host-only matcher that ignores the scheme"},
+		{"an explicit port added", listedOrigin + ":8443",
+			"a scheme+host matcher that ignores the port"},
+		{"upper-cased host", "https://UI.example",
+			"strings.EqualFold(allowed, origin)"},
+		{"truncated by one character", "https://ui.exampl",
+			"strings.HasPrefix(allowed, origin) — the arguments the other way round"},
+		{"a trailing space", listedOrigin + " ",
+			"a matcher that trims before comparing"},
+		{"a leading space", " " + listedOrigin,
+			"a matcher that trims before comparing"},
+	}
+
+	s := newServer(t, &fakeIdentity{origins: []string{listedOrigin}})
+
+	// THE POSITIVE CONTROL, FIRST. If the exact origin is not allowed out of
+	// this fixture then every refusal below is vacuous and this test is
+	// measuring nothing.
+	if got := probe(t, s, http.MethodGet, "/api/status", listedOrigin).Header.Get(hdrAllowOrigin); got != listedOrigin {
+		t.Fatalf("the control failed: the EXACT listed origin %q was answered %s = %q. Every "+
+			"near-miss arm below would pass over a policy that allows nothing at all",
+			listedOrigin, hdrAllowOrigin, got)
+	}
+
+	for _, nm := range nearMisses {
+		t.Run(nm.name, func(t *testing.T) {
+			for _, rt := range routes {
+				resp := probe(t, s, rt.method, rt.path, nm.origin)
+				if hasHeader(resp, hdrAllowOrigin) {
+					t.Errorf("%s %s: origin %q — which is NOT %q — was answered %s: %q.\n"+
+						"The allow-list names that EXACT origin. A matcher that admits this "+
+						"one is %s, and it is how an attacker-controlled host gets served a "+
+						"credentialed response from a daemon holding shell.",
+						rt.method, rt.path, nm.origin, listedOrigin, hdrAllowOrigin,
+						resp.Header.Get(hdrAllowOrigin), nm.kills)
+				}
+				if hasHeader(resp, hdrAllowCredentials) {
+					t.Errorf("%s %s: near-miss origin %q was answered %s",
+						rt.method, rt.path, nm.origin, hdrAllowCredentials)
+				}
+			}
+		})
+	}
+
+	// AND THE OTHER DIRECTION: a RECORD ENTRY that is a near miss of the
+	// request. The first loop varies the request against a fixed record; a
+	// matcher whose arguments are the wrong way round survives that and dies
+	// here. The control is the same one — s above already proved the exact
+	// pair matches.
+	t.Run("a near-miss ENTRY does not match a real request", func(t *testing.T) {
+		for _, entry := range []string{
+			listedOrigin + ".attacker.test",
+			"https://ui.exampl",
+			listedOrigin + "/",
+			"https://UI.example",
+			"ui.example",
+		} {
+			s := newServer(t, &fakeIdentity{origins: []string{entry}})
+			resp := probe(t, s, http.MethodGet, "/api/status", listedOrigin)
+			if hasHeader(resp, hdrAllowOrigin) {
+				t.Errorf("a record whose only entry is %q answered the DIFFERENT origin %q "+
+					"with %s: %q", entry, listedOrigin, hdrAllowOrigin,
+					resp.Header.Get(hdrAllowOrigin))
+			}
+		}
+	})
+}
+
+// ---------------------------------------------------------------------------
 // AND FROM NOWHERE ELSE — the half of the sentence the four states do not test.
 // ---------------------------------------------------------------------------
 

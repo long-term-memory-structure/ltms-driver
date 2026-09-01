@@ -67,6 +67,9 @@ const (
 // Comparison is EXACT. No case folding, no prefix or suffix match, no port
 // wildcard: the invariant says "that exact origin", and a prefix match is how
 // `https://ui.example.attacker.test` gets served.
+// TestOriginMatchingIsExactAndANearMissIsRefused is the arm that keeps that
+// true, and it was written because a prefix mutant of the line below once left
+// the whole suite green — the sentence above was a claim with no fence under it.
 func (s *Server) allowedOrigin(origin string) (string, bool) {
 	// A request with no Origin is not a cross-origin request and there is
 	// nothing to echo. It is NOT an allowed origin either: "" must never match
@@ -95,6 +98,55 @@ func (s *Server) allowedOrigin(origin string) (string, bool) {
 		return "", false
 	}
 	for _, allowed := range s.id.Record().Origins {
+		// ⛔ THIS GUARD IS A WITNESS. It cannot change an outcome today, it is
+		// not dead code, and here is everything a reader needs to decide that
+		// for themselves rather than take it on trust.
+		//
+		// ① THE UPSTREAM FACT THAT MAKES IT UNREACHABLE — and there are TWO of
+		//    them, either of which alone would empty its population:
+		//      - the request-side guard eleven lines above has already refused
+		//        origin == "*", so the only origin this entry could equal never
+		//        arrives here; and
+		//      - MATCHING IS EXACT STRING EQUALITY, so the entry "*" cannot
+		//        equal any real origin in the first place.
+		//
+		// ② WHERE THOSE FACTS ARE FENCED, by test name:
+		//      - exactness, by TestOriginMatchingIsExactAndANearMissIsRefused,
+		//        which is the arm that separates == from a prefix, suffix,
+		//        case-folding, trimming or reversed-argument matcher. It was
+		//        written for this comment: before it existed, mutating the line
+		//        below to `allowed != "" && strings.HasPrefix(origin, allowed)`
+		//        left the WHOLE SUITE GREEN, and a record listing
+		//        https://ui.example admitted https://ui.example.attacker.test.
+		//      - the pair's OUTCOME, by TestAWildcardInTheRecordGrantsNothing
+		//        and TestNoResponseEverCarriesTheWildcard.
+		//        ⚠ THEY FENCE THE CONJUNCTION AND NEITHER GUARD ALONE. Deleting
+		//        either one leaves the suite green; deleting BOTH turns both
+		//        those tests red. That is measured, it is the signature of a
+		//        redundant pair, and it is stated here rather than left for the
+		//        next reader to rediscover as a dead line.
+		//
+		// ③ WHAT WOULD REVIVE IT — the condition, not a hope:
+		//      ANY MATCHER UNDER WHICH A RECORD ENTRY OF "*" CAN MATCH A STRING
+		//      THAT IS NOT THE LITERAL "*" — glob, pattern or regex semantics.
+		//    The ordinary way that arrives is a `*.example.com` subdomain
+		//    feature. Add one, and this `continue` is the ONLY thing left
+		//    between an entry of "*" and an allow-all: with the feature added
+		//    and this guard kept, the suite stays green; with the feature added
+		//    and this guard removed, TestAWildcardInTheRecordGrantsNothing goes
+		//    red on three origins that are not "*". One variable, flipped
+		//    verdict.
+		//    ⚠ A PREFIX OR SUFFIX MATCH IS *NOT* THAT CONDITION. Under either,
+		//    "*" still matches nothing, and removing this guard changes no test
+		//    result at all — measured, identical failure sets. The revival is
+		//    wildcard SEMANTICS, not inexactness.
+		//
+		// ⟹ THE SEMANTIC READING, which is older than this comment and stands:
+		// an ENTRY of "*" in the record is not a switch that widens the list.
+		// It grants nothing, so a list naming only it allows nobody — the
+		// correct reading of an allow-list that cannot be widened into an
+		// allow-all by anyone, root included. ①②③ say when the machine agrees;
+		// this sentence says why we would want it to.
 		if allowed == wildcard {
 			continue
 		}

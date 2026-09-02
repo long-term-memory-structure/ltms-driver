@@ -46,6 +46,7 @@ import (
 	"driver/internal/config"
 	"driver/internal/dag"
 	"driver/internal/ident"
+	"driver/internal/memory"
 	"driver/internal/metrics"
 	"driver/internal/session"
 )
@@ -54,6 +55,29 @@ const (
 	listedOrigin   = "https://ui.example"
 	unlistedOrigin = "https://attacker.example"
 )
+
+// fakeInstallID is the install id this fixture's identity holds.
+//
+// ⚠ IT IS NON-ZERO ON PURPOSE AND THAT IS NOT COSMETIC. memory.NewRoot
+// "refuses a relative or empty install root AND A ZERO INSTALL ID", and
+// session.New re-asks that same predicate so that a Root which did not come
+// through that door cannot enter this one. A fixture whose InstallID returned
+// ident.UUID{} therefore cannot build the engine this file hangs a server on.
+//
+// ⛔ THE REPAIR IS A REAL ID, NOT A TOLERATED ZERO, AND NOT AN EXEMPTION.
+// The zero is ident.UUID's single invalid value and the refusal is what C8 built
+// it for; nothing here weakens that door, and a test that wants to watch it fire
+// can still hand a zero UUID directly.
+//
+// The version-4 bits are set the way ident.NewUUID mints them -- byte 6 carries
+// 0x40, byte 8 carries 0x80 -- so this id is indistinguishable in KIND from a
+// minted one and an arm that later checks well-formedness is not surprised by the
+// fixture. It is a fixed literal rather than a mint because a fixture wants a
+// REPRODUCIBLE failure, and because InstallID() has nowhere to put NewUUID's error.
+var fakeInstallID = ident.UUID{
+	0x9f, 0x1c, 0x4a, 0x77, 0x2e, 0x88, 0x4d, 0x31,
+	0xb6, 0x0a, 0xc5, 0x93, 0x71, 0xe4, 0x2f, 0x58,
+}
 
 // ---------------------------------------------------------------------------
 // The instrument, and a control on the instrument.
@@ -104,7 +128,7 @@ func (f *fakeIdentity) Record() ident.InstallRecord {
 	return rec
 }
 
-func (f *fakeIdentity) InstallID() ident.UUID      { return ident.UUID{} }
+func (f *fakeIdentity) InstallID() ident.UUID      { return fakeInstallID }
 func (f *fakeIdentity) Principal() ident.Principal { return f.Record().Principal }
 
 // Reverify exists because ident.Identity grew it (D17) and Go interfaces are
@@ -166,6 +190,18 @@ func newServer(t *testing.T, id ident.Identity) *Server {
 	cfg := config.Default(root)
 	cfg.SystemPromptFile = "" // no prompt file in a temp root; the engine has a default
 
+	// The memory root, built the way cmd/driverd/main.go builds it: from
+	// ident.MutableDir under the install root, and from THE IDENTITY'S OWN
+	// install id rather than from a second id assembled here. One identity goes
+	// down -- the same reason main.go hands the engine and the server the id that
+	// Open returned and never a copy.
+	//
+	// It needs no directory to exist: a Root is an address book and NewRoot does
+	// not touch the disk.
+	memRoot, err := memory.NewRoot(ident.MutableDir(cfg.Root), id.InstallID())
+	if err != nil {
+		t.Fatalf("memory.NewRoot: %v", err)
+	}
 	store, err := dag.Open(cfg.StoreDir)
 	if err != nil {
 		t.Fatalf("dag.Open: %v", err)
@@ -174,7 +210,7 @@ func newServer(t *testing.T, id ident.Identity) *Server {
 	if err != nil {
 		t.Fatalf("metrics.New: %v", err)
 	}
-	eng, err := session.New(cfg, id, store, rec)
+	eng, err := session.New(cfg, id, memRoot, store, rec)
 	if err != nil {
 		t.Fatalf("session.New: %v", err)
 	}

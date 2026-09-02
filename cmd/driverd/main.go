@@ -185,7 +185,7 @@ func main() {
 	// returned — and never a copy assembled from cfg: internal/server reads
 	// Record().Origins as the closed CORS allow-list, and an allow-list this
 	// process could assemble for itself is an allow-list it issued itself.
-	eng, err := session.New(cfg, id, store, rec)
+	eng, err := session.New(cfg, id, memRoot, store, rec)
 	mustHoldingClaim(err)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

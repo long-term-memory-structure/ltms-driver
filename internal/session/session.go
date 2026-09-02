@@ -34,6 +34,7 @@ import (
 	"driver/internal/dag"
 	"driver/internal/ident"
 	"driver/internal/llm"
+	"driver/internal/memory"
 	"driver/internal/metrics"
 	"driver/internal/tools"
 )
@@ -110,6 +111,24 @@ type Engine struct {
 	// is a seam that gets removed. See Engine.clock in authority.go.
 	now func() time.Time
 
+	// mem is A2's ADDRESS BOOK for this install: the mem://, txt:// and
+	// dag:// namespace the close ritual writes into. It is held for the
+	// engine's lifetime for the same reason id is — the seam that needs it is
+	// the window lifecycle, and there is exactly one install per engine.
+	//
+	// ⛔ IT IS REQUIRED AND ITS ZERO IS AN ERROR, not a tolerated absence —
+	// New refuses one, and the argument is the one New's own doc already makes
+	// about a nil Identity. memory.Root's fields are unexported and NewRoot is
+	// the only door precisely because "a Root assembled field by field could
+	// carry a relative install path or a zero id, and every address it then
+	// produced would be well-formed text naming nothing" (internal/memory/
+	// root.go). An engine holding memory.Root{} would compute txt:// addresses
+	// under the zero UUID, Resolve them against "", and fail at the close —
+	// i.e. at the one moment the window's record is being frozen and the
+	// failure is least recoverable. The refusal is at construction, where it
+	// costs one boot and no data.
+	mem memory.Root
+
 	store *dag.Store
 	rec   *metrics.Recorder
 	reg   *tools.Registry
@@ -163,10 +182,26 @@ type Status struct {
 // indistinguishable at every later call site from one holding a real identity
 // whose authority has said nothing, and the difference between those two is
 // what the next seam decides on.
-func New(cfg *config.Config, id ident.Identity, store *dag.Store, rec *metrics.Recorder) (*Engine, error) {
+//
+// ⛔ AND THE SAME RULING NOW COVERS mr, WHICH IS WHY IT IS A PARAMETER RATHER
+// THAN A SETTER. memory.Root is a VALUE with unexported fields, so its zero is
+// reachable by writing memory.Root{} and by no other means — and memory.NewRoot
+// refuses exactly the two states that zero carries (an empty install root, a
+// zero install id), calling the result "well-formed text naming nothing". A
+// Root threaded in as an option, or attached after construction, would put the
+// engine in a state where the close ritual has to decide at run time whether it
+// can seal — and a seal step that may be skipped is the fence you may move.
+// The check below is memory.NewRoot's own predicate, re-asked here so that a
+// Root that did not come through that door cannot enter this one.
+func New(cfg *config.Config, id ident.Identity, mr memory.Root, store *dag.Store, rec *metrics.Recorder) (*Engine, error) {
 	if id == nil {
 		return nil, fmt.Errorf("session.New: nil ident.Identity — the engine is issued an " +
 			"identity at boot and does not run without one")
+	}
+	if mr.Install() == "" || mr.InstallID().IsZero() {
+		return nil, fmt.Errorf("session.New: zero memory.Root — the close ritual freezes and " +
+			"seals this window's transcript at a txt:// address, and an address book with no " +
+			"install root and no install id names nothing. Build it with memory.NewRoot")
 	}
 	base, err := cfg.SystemPrompt()
 	if err != nil {
@@ -179,6 +214,7 @@ func New(cfg *config.Config, id ident.Identity, store *dag.Store, rec *metrics.R
 		cfg:             cfg,
 		id:              id,
 		now:             time.Now,
+		mem:             mr,
 		store:           store,
 		rec:             rec,
 		reg:             tools.Default(),
@@ -276,11 +312,33 @@ func newID(prefix string) string {
 }
 
 // Start opens the first window of a new lineage.
+//
+// ⛔⛔ IT ENDS THE LIVE WINDOW FIRST, AND THAT IS A FIX RATHER THAN AN ADDITION.
+// Start is reachable from outside — internal/server's POST /api/lineage calls
+// it (server.go, newLineage) — and it assigns e.cur inside openWindow. On a
+// daemon with a window already open that assignment was the window's END: it
+// became unreachable, nothing could ever set Closed on it, and NO session_end
+// was ever appended for it. The DAG then held a session_start with no matching
+// session_end, for ever, and every offline reader that pairs the two (a session
+// list, a duration, a lineage replay) counted that window as still running.
+//
+// ⟹ this is the close path that closed without a record. The write is now
+// unconditional on reaching the close: endWindow is the ONE writer of
+// dag.TypeSessionEnd and all three paths — shutdown, handoff and here — reach
+// it. ⛔ No phase field and no state machine: a funnel is not a phase.
 func (e *Engine) Start(ctx context.Context, modelKey string) (*Session, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if modelKey == "" {
 		modelKey = e.cfg.Model
+	}
+	if s := e.cur; s != nil && !s.Closed {
+		if err := e.endWindow(s, "lineage_end", false); err != nil {
+			return nil, fmt.Errorf("a new lineage cannot open over an unsealed window: %w", err)
+		}
+		e.publish(EvSessionEnd, fmt.Sprintf(
+			"window #%d closed — a new lineage was opened over it", s.Ordinal),
+			map[string]any{"session": s.ID, "lineage": s.Lineage, "reason": "lineage_end"})
 	}
 	e.lineage = newID("lin")
 	e.handoffs = 0
@@ -899,7 +957,26 @@ func (e *Engine) account(s *Session, resp *llm.Response, info llm.ModelInfo, kin
 }
 
 func (e *Engine) appendNode(kind string, payload json.RawMessage) error {
-	s := e.cur
+	return e.appendNodeTo(e.cur, kind, payload)
+}
+
+// appendNodeTo is appendNode with the session named rather than assumed.
+//
+// The close funnel ends a window that is about to stop being e.cur — Start opens
+// a new lineage over a live one — and the ending node must carry the OLD
+// window's lineage, session, parent and seq, none of which survive the
+// assignment e.cur = next.
+//
+// ⚠⚠ AND THE SPLIT IS DEFENSIVE RATHER THAN LOAD-BEARING TODAY. MEASURED, not
+// assumed: mutant M15 replaced the parameter with e.cur and the whole suite
+// stayed GREEN, because all three callers end the window while it IS still
+// e.cur — endWindow runs before openWindow reassigns. So this is an EQUIVALENT
+// mutant, and saying that here is the point: the comment that stood in its
+// place claimed the ordering was what made the parameter necessary, and the
+// tree does not have that property. What the parameter buys is that a FOURTH
+// caller cannot acquire the bug by being seated after the reassignment — and
+// nothing in the suite would notice if it did.
+func (e *Engine) appendNodeTo(s *Session, kind string, payload json.RawMessage) error {
 	n, err := e.store.Append(dag.Node{
 		Type: kind, Parents: []string{s.Head}, Lineage: s.Lineage,
 		Session: s.ID, Seq: s.Seq, Payload: payload,

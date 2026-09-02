@@ -110,15 +110,15 @@ func (e *Engine) handoffLocked(ctx context.Context, reason string) (*HandoffInfo
 		info.Path = p
 	}
 
-	endPayload, _ := json.Marshal(map[string]any{
-		"reason": reason, "iters": s.Iter, "messages": len(s.Messages),
-		"peak_pressure": s.Peak, "duration_sec": int(time.Since(s.StartedAt).Seconds()),
-	})
-	if err := e.appendNode(dag.TypeSessionEnd, endPayload); err != nil {
+	// ⛔ THE session_end IS NOT WRITTEN HERE ANY MORE. endWindow (close.go) is
+	// the one writer of dag.TypeSessionEnd and the one place the window's
+	// transcript is frozen and sealed, and it is reached by all three close
+	// paths. This site used to hold the second of two hand-rolled copies of
+	// that payload, and the two could disagree about what a session end is —
+	// they already did: only one of them carried handoff_written.
+	if err := e.endWindow(s, reason, true); err != nil {
 		return nil, err
 	}
-	s.Closed = true
-	s.EndedAt = time.Now()
 	e.publish(EvSessionEnd, fmt.Sprintf("window #%d closed after %d iterations", s.Ordinal, s.Iter), map[string]any{
 		"peak_pressure": s.Peak, "handoff_tokens": info.Tokens, "authored": authored,
 	})

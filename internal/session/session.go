@@ -52,10 +52,43 @@ type Session struct {
 	System   string        `json:"-"`
 	Messages []llm.Message `json:"-"`
 
-	Iter      int       `json:"iter"`
-	Seq       int       `json:"seq"`
-	Head      string    `json:"head"`
-	Parent    string    `json:"parent"` // predecessor's handoff node
+	Iter   int    `json:"iter"`
+	Seq    int    `json:"seq"`
+	Head   string `json:"head"`
+	Parent string `json:"parent"` // predecessor's handoff node
+
+	// StartedAt is the window's opening instant, IN UTC, and the zone is an
+	// INVARIANT OF THE FIELD rather than an accident of where it was minted.
+	//
+	// ⛔⛔ IT IS ONE HALF OF AN ADDRESS, AND THE OTHER HALF IS ALREADY UTC.
+	// close.go's freezeTranscript hands this value straight to memory.DayOf as
+	// the day segment of txt://<authority>/<YYYY>/<MM>/<DD>/<session>, and
+	// DayOf "takes the calendar day of t IN ITS OWN LOCATION … the caller
+	// decides which clock names the subject day" (internal/memory/uri.go:115) —
+	// a requirement ON THE CALLER, which is this package. The session id in the
+	// segment beside it is UTC by construction (idTimeLayout's literal "Z",
+	// formatID's .UTC()). Minted from the LOCAL clock, this one field made the
+	// two halves of one address name TWO DIFFERENT DAYS: 2026-09-02T21:30Z is
+	// 2026/09/02 in UTC and 2026/09/03 in this host's own zone (+3), with an
+	// identical id time term — for every window opened after 21:00 UTC. That is
+	// A2 §2.6's "two time spellings in one store", one field over from the one
+	// C10 fixed, and the fix is seated HERE rather than at the address site so
+	// that the next call site to take a day off a Session inherits the decision
+	// instead of having to repeat it.
+	//
+	// ⚠ .UTC() ALSO STRIPS THE MONOTONIC READING, and that is a real change
+	// rather than a cosmetic one. time.Time.UTC() → setLoc(utcLoc) → stripMono()
+	// unconditionally, so time.Since(s.StartedAt) at close.go:90 (duration_sec)
+	// and at refreshSnap below (uptime_sec) now subtracts WALL CLOCKS where it
+	// used to subtract monotonic ones: the numbers are identical in a quiescent
+	// process and a wall-clock step during a window moves them. It is accepted,
+	// on this package's own written ruling three fields down — the thirteen
+	// non-decision clocks are "RECORDS — timestamps, ids, elapsed measurements —
+	// and a record is not falsified by being taken from the wall clock". And it
+	// is not avoidable at this seating: NO UTC-located time.Time CAN CARRY A
+	// MONOTONIC READING, and a second field holding the local one would be the
+	// two-spellings defect with extra steps. TestUTCMintCostsTheMonotonicReading
+	// pins the cost so it is visible rather than inferred.
 	StartedAt time.Time `json:"started_at"`
 	EndedAt   time.Time `json:"ended_at,omitempty"`
 	Closed    bool      `json:"closed"`
@@ -611,7 +644,12 @@ func (e *Engine) openWindow(ctx context.Context, modelKey, handoffDoc, parent, r
 		Thresholds: th,
 		System:     e.composeSystem(handoffDoc, ordinal),
 		Parent:     parent,
-		StartedAt:  time.Now(),
+		// ⛔ .UTC() IS THE DAY SEGMENT'S ZONE AND NOT A PREFERENCE. This value
+		// becomes the <YYYY>/<MM>/<DD> of the window's transcript address
+		// (close.go's freezeTranscript → memory.DayOf), beside an id that is
+		// already UTC. The field's own comment carries the whole argument,
+		// including what the conversion costs.
+		StartedAt: time.Now().UTC(),
 	}
 
 	var parents []string

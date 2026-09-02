@@ -144,6 +144,18 @@ func (e *Engine) freezeTranscript(s *Session) (memory.URI, error) {
 	// would put the body under one date and its seal under the next, which is
 	// exactly the half-state the invariant forbids — and it would be reachable
 	// about once a year, which is worse than reachable often.
+	//
+	// ⛔ AND THE CLOCK memory.DayOf DEMANDS OF ITS CALLER IS ALREADY CHOSEN:
+	// DayOf "takes the calendar day of t IN ITS OWN LOCATION … the caller
+	// decides which clock names the subject day" (internal/memory/uri.go:115).
+	// Session.StartedAt IS THAT DECISION, made at the mint (session.go, the
+	// field's own comment) so that this line and every later one inherit it
+	// rather than each re-deciding. ⟹ NO CONVERSION HERE. A .UTC() added on
+	// this line would be a no-op today and would be indistinguishable, to a
+	// reader, from the seating that leaves the struct free to hand the next
+	// call site a local time — which is the defect this pair of comments
+	// exists to have removed. If StartedAt ever stops being UTC, the fix is at
+	// the mint; TestSessionStartedAtIsMintedInUTC is what goes red.
 	day := s.StartedAt
 
 	f, err := e.mem.CreateTranscript(day, s.ID)

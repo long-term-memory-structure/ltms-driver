@@ -98,8 +98,14 @@ type Session struct {
 	PendingEst int     `json:"-"`
 	Peak       float64 `json:"-"`
 
-	noticeFired       bool
-	warnFired         bool
+	noticeFired bool
+	warnFired   bool
+	// tReserveFired / tWireFired are the projection's two thresholds, fired
+	// once per window exactly as noticeFired/warnFired are. One Send can issue
+	// MaxToolSteps provider calls, so a per-call event would put eight
+	// identical lines on the bus for one crossing. projection.go.
+	tReserveFired     bool
+	tWireFired        bool
 	lastTemporal      time.Time
 	pendingInjections []string
 }
@@ -919,6 +925,15 @@ func (e *Engine) runIteration(ctx context.Context, text string) (*IterationResul
 		}
 		maxOut := e.effectiveMaxOutput(s)
 		res.MaxOutput = maxOut
+
+		// ⛔ THE PROJECTION'S SEAT, AND IT IS INSIDE THIS LOOP ON PURPOSE.
+		// postIteration runs ONCE, after all MaxToolSteps calls have already
+		// returned; one Send can grow the window across every threshold in the
+		// tree before it is ever reached. A guard that fires on a projection,
+		// BEFORE the send, cannot be seated after the send. Measured by A3b
+		// (F-1), which overrode its own contract to say so. Do not move it.
+		e.checkProjection(s, time.Now())
+
 		resp, err := provider.Complete(ctx, llm.Request{
 			Model:     info.WireID,
 			System:    s.System,
@@ -1009,10 +1024,12 @@ func (e *Engine) runIteration(ctx context.Context, text string) (*IterationResul
 // Floored at minUsefulOutput so a nearly-full window never sends max_tokens=0;
 // the handoff threshold is what stops us getting that close in the first place.
 func (e *Engine) effectiveMaxOutput(s *Session) int {
-	const reserve = 256 // room for the wire overhead our estimate does not model
-
+	// ⛔ THE 256 MOVED, IT DID NOT CHANGE. It was a function-local const here;
+	// the projection's tWire threshold needs the same margin, and a second
+	// literal beside this one would be one margin with two homes. It is
+	// wireMargin, in projection.go, with the reasoning. Value identical.
 	out := s.MaxOutput
-	if headroom := s.Window - s.budget().Used - reserve; headroom < out {
+	if headroom := s.Window - s.budget().Used - wireMargin; headroom < out {
 		out = headroom
 	}
 	if out < minUsefulOutput {

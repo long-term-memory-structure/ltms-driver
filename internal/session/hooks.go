@@ -31,34 +31,31 @@ const temporalInterval = 10 * time.Minute
 // edited into the system prompt, so a volatile timestamp cannot invalidate the
 // provider's cached prefix. And it fires only at thresholds — a line every turn
 // is a line the model stops reading.
+// ⛔ THE COMPOSITION LIVES IN projection.go, AND THIS FUNCTION IS NOW ONLY ITS
+// SIDE EFFECTS. The projection has to know the SIZE of this line without
+// producing it — sizing it by calling this function would drain the operator's
+// queue into an instrument — so the body was factored into injectionParts,
+// which is pure. Both callers read the one body: a copy would be a second place
+// the definition of "an injection" lives, and the two could then disagree.
 func (e *Engine) preIteration() string {
 	s := e.cur
-	var parts []string
 
-	if s.Iter == 1 || time.Since(s.lastTemporal) > temporalInterval {
-		parts = append(parts, "t="+time.Now().Format("2006-01-02 15:04 MST"))
-		s.lastTemporal = time.Now()
+	// ONE clock reading for the whole composition. This code used to take two,
+	// one line apart — one to format and one to store — so the timestamp it
+	// printed and the staleness anchor it set were never quite the same instant.
+	now := time.Now()
+
+	parts, temporal := injectionParts(s, now)
+	if temporal {
+		s.lastTemporal = now
 	}
-
-	b := s.budget()
-	switch {
-	case b.Measured && b.Pressure >= s.Thresholds.Warn:
-		parts = append(parts, fmt.Sprintf(
-			"context %d%% used (%d of %d left) — CONVERGE: close what is open and put anything durable on disk now; the handoff is near",
-			int(b.Pressure*100), b.Remaining, b.Window))
-	case b.Measured && b.Pressure >= s.Thresholds.Notice:
-		parts = append(parts, fmt.Sprintf("context %d%% used, %d tokens left in this window",
-			int(b.Pressure*100), b.Remaining))
-	}
-
 	if len(s.pendingInjections) > 0 {
-		parts = append(parts, s.pendingInjections...)
 		s.pendingInjections = nil
 	}
 	if len(parts) == 0 {
 		return ""
 	}
-	line := "[driver] " + strings.Join(parts, " · ")
+	line := injectionLine(parts)
 	e.publish(EvInjection, line, nil)
 	return line
 }

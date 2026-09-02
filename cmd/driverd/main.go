@@ -297,9 +297,32 @@ func memoryRootRegistrations(mr memory.Root) []memoryRootReg {
 // the permission package deliberately admits, and would put a second, stricter
 // verdict on the far side of a seam from the one that owns it. InScope is
 // arithmetic on strings and never touches the disk, so a root that does not
-// exist still fences correctly; what is lost is a place for the WRITERS to
-// write, and there is no writer yet (measured: nothing outside internal/memory
-// calls WriteNode or CreateTranscript).
+// exist still fences correctly; what is lost is A PLACE FOR THE WRITERS TO
+// WRITE, and that is now a live cost rather than a future one.
+//
+// ⚠ THE WRITERS ARRIVED WITH I7, AND THIS SENTENCE USED TO SAY THERE WERE NONE.
+// Re-measured, same command, and the filter is the comment's own — the question
+// is who calls these from OUTSIDE the package that defines them:
+//
+//	$ grep -rn 'WriteNode(\|CreateTranscript(' --include='*.go' . \
+//	    | grep -v '^./internal/memory/'                         → 6 lines
+//	    internal/session/close.go:149  e.mem.CreateTranscript    ← PRODUCTION
+//	    internal/seal/seal.go:182      r.WriteNode               ← PRODUCTION
+//	    cmd/driverd/memory_seam_test.go:364,395,437,523          ← this package's tests
+//
+// (Unfiltered, the same pattern is 22 lines: the 6 above, internal/memory's own
+// tests, and the two definitions. The filter narrows, so the denominator is
+// written down beside it.) The close ritual freezes its transcript at a txt://
+// address and seals it, so an unwritable transcripts/ root no longer costs a
+// hypothetical writer a hypothetical file: it costs THIS daemon the seal, and
+// the close records transcript_sealed:false and carries on.
+//
+// ⛔ THE CONCLUSION IS UNCHANGED, AND IT DOES NOT REST ON THE COUNT. Report and
+// do not refuse: perm's ruling admits a registered root that does not exist,
+// the mkdir failure is reported here, and the close reports its own failure
+// where it happens. Two verdicts on one condition, on two sides of a seam, is
+// what a fatal here would create — and it would now break a daemon that can
+// still run every window it is asked for.
 //
 // ⚠⚠ ON A ROOT cmd/driver-install BUILT, ALL THREE mkdirs USED TO FAIL, EVERY
 // TIME, AND I6 IS WHY THEY NO LONGER DO. The install root is root:root 0755 and

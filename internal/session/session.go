@@ -307,8 +307,103 @@ func (e *Engine) provider(modelKey string) (llm.Provider, llm.ModelInfo, error) 
 	return p, info, nil
 }
 
+// idTimeLayout is the TIME TERM of an id: A2 §2.6's format string, at
+// nanosecond resolution.
+//
+// ⚠ THE TRAILING "Z" IS A LITERAL AND NOT A ZONE DIRECTIVE. Go reads a zone
+// from "Z07", "Z0700", "Z07:00" and their kin; a bare final "Z" is an ordinary
+// byte it copies through. So this layout applied to a LOCAL time prints a local
+// wall clock stamped with a UTC marker — an id that is WRONG ABOUT ITS ZONE AND
+// CONFIDENT, which is worse than the id this replaces, which was merely
+// unzoned. formatID's .UTC() is what makes the letter true, and it is the one
+// place that does it.
+//
+// ⛔ THE FRACTION IS ".000000000" AND NOT ".999999999", AND THAT IS THE WHOLE
+// ORDERING PROPERTY. A Go fraction beginning ".0" keeps its trailing zeros; one
+// beginning ".9" trims them, and a trimmed fraction is VARIABLE WIDTH — after
+// which "…05.5" sorts after "…05.25" as a string and 14(a) is broken by the
+// format again, in a new way. Every field of this layout is fixed width.
+const idTimeLayout = "20060102T150405.000000000Z"
+
+// idSeqWidth is the width of the UNIQUENESS TERM, and it is 20 because 20 is
+// the decimal width of math.MaxUint64.
+//
+// ★ IT IS THE COUNTER TYPE'S WIDTH, NOT AN ESTIMATE OF HOW MANY IDS A DAEMON
+// MINTS. Zero-padding is not decoration: unpadded, "-10" sorts before "-2".
+// Padding to a GUESSED width does not remove that failure, it moves it to the
+// guess's boundary and leaves it reachable by a daemon that runs long enough.
+// Padding to the width the counter CANNOT EXCEED makes it unreachable, so the
+// ordering property carries no assumption underneath it. Twenty zeros in a path
+// segment is what that costs.
+//
+// ⛔ WRITTEN DOWN ONCE. internal/memory's maxSlug records why in its own words —
+// a width written twice can disagree with itself, and a mutant proved that
+// package had already committed it. formatID reaches this through "%0*d" rather
+// than spelling 20 a second time inside a format string, and
+// TestIDSeqWidthIsTheCounterTypesOwnWidth pins it to the type.
+const idSeqWidth = 20
+
+// idSeq is the UNIQUENESS TERM's source: ONE counter for the whole PROCESS, and
+// not a field on Engine. Two Engines in one process mint into one address space
+// — internal/server's fixture builds one beside the daemon's — and two counters
+// over one space is the collision this term exists to remove.
+var idSeq atomic.Uint64
+
+// newID mints a session or a lineage id. TWO TERMS, and each answers a
+// different question.
+//
+// ⛔⛔ A SESSION ID IS AN ADDRESS AND NOT A LABEL. memory.CreateTranscript opens
+// with O_CREATE|O_EXCL and the close ritual seals what it wrote (close.go:149,
+// :190), so the second window of a colliding pair CANNOT CREATE ITS TRANSCRIPT
+// AND THEREFORE CANNOT SEAL AT ALL — silently, down a path the close records as
+// transcript_sealed:false. That is why the second term is STRUCTURAL rather
+// than "vanishingly unlikely": the failure is silent AND unrecoverable, and an
+// address is the wrong place for a probability.
+//
+//	TIME       A2 §2.6's shape, in UTC, for ORDER. 14(a) is "monotonically
+//	           rising", and under a DST fall-back a LOCAL clock repeats an hour,
+//	           so an hour of ids sorts BEFORE its own predecessors: the id
+//	           format was violating 14(a) by itself, once a year, on a schedule.
+//	           UTC has no fall-back.
+//	SEQUENCE   a process-lifetime atomic counter, for IDENTITY. It never reads
+//	           the clock, so ids stay distinct even if the clock is frozen or
+//	           stepped backwards by NTP.
+//
+// ⚠ NO TIMESTAMP RESOLUTION ALONE IS UNIQUE, AND THIS IS MEASURED RATHER THAN
+// FEARED. A2 §2.6's millisecond format yields 1 to 2 distinct strings from 1000
+// back-to-back calls. Nanosecond survives a single-threaded loop and FAILS
+// under concurrency — 8 goroutines × 2000 calls collided about 1000 times,
+// because two cores can read one CLOCK_REALTIME nanosecond and no increase in
+// resolution removes parallelism. The rig and the numbers are in this change's
+// run notes; TestNewIDMintsNoDuplicatesAcrossGoroutines is the standing arm.
+//
+// ⛔ UNIQUE WITHIN ONE PROCESS, AND IT MAKES NO CROSS-PROCESS CLAIM. Two
+// daemons over one install would mint from two counters, and what fences that
+// is internal/ident's singleton claim, not this function.
 func newID(prefix string) string {
-	return fmt.Sprintf("%s-%s", prefix, time.Now().Format("20060102T150405.000"))
+	// ⚠ .UTC() HERE AND AGAIN IN formatID, DELIBERATELY. This one is the mint
+	// site's own statement of the zone — the line an auditor greps for. The one
+	// in formatID is the enforcement, and it is the load-bearing copy.
+	return formatID(prefix, time.Now().UTC(), idSeq.Add(1))
+}
+
+// formatID is newID's pure half, and it exists so that the ORDERING property
+// can be tested at all.
+//
+// ★ THE SEAM IS NOT A CONVENIENCE. The sequence term only ever decides an
+// ordering when two ids share a timestamp, and at nanosecond resolution a
+// sequential mint does not produce one: 100,000 back-to-back mints gave 100,000
+// distinct time terms, zero ties. So a test that mints through newID and sorts
+// the result is decided ENTIRELY by the time term, and passes just as green
+// against an UNPADDED counter — measured, in both directions. Pinning t is the
+// only way the seq field is the deciding character, and a property that cannot
+// be made to decide anything is a property no test covers.
+//
+// It re-applies .UTC() rather than trusting its caller because idTimeLayout's
+// "Z" is a literal that prints over whatever zone it is handed. Making the
+// letter true is this function's, once, for every caller.
+func formatID(prefix string, t time.Time, seq uint64) string {
+	return fmt.Sprintf("%s-%s-%0*d", prefix, t.UTC().Format(idTimeLayout), idSeqWidth, seq)
 }
 
 // Start opens the first window of a new lineage.

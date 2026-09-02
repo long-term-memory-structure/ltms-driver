@@ -123,7 +123,7 @@ func (f fixture) install(t *testing.T) *plan {
 //	stat -c '%n %U %a' <root> <root>/identity <root>/identity/install.json <root>/identity/prompts
 //	  ->  root 755 · root 755 · root 644 · root 755         (v3 spec.md:1414-1418)
 //
-// plus run/ at uspcs:<operator-group> 0710 from the layout block. So this table
+// plus var/ at uspcs:<operator-group> 0710 from the layout block. So this table
 // is the INDEPENDENT witness, and a change to modeImmutableDir turns it red,
 // which is what it is for.
 func TestTheLayoutCarriesTheOwnersAndModesV3States(t *testing.T) {
@@ -150,11 +150,11 @@ func TestTheLayoutCarriesTheOwnersAndModesV3States(t *testing.T) {
 		{"identity/install.json", false, 0o644, 0, 0},
 		{"identity/prompts", true, 0o755, 0, 0},
 		{"identity/prompts/main.md", false, 0o644, 0, 0},
-		{"run", true, 0o710, uid, operatorGID},
+		{"var", true, 0o710, uid, operatorGID},
 	}
 
 	// ⚠ The instrument checks itself first: the plan and the specification must
-	// cover the same set of paths. A plan that had silently dropped run/ would
+	// cover the same set of paths. A plan that had silently dropped var/ would
 	// otherwise leave this table's last row asserting nothing about it, because
 	// the loop below reads the FILESYSTEM and the filesystem has no opinion
 	// about a path nobody planned.
@@ -201,7 +201,7 @@ func TestTheLayoutCarriesTheOwnersAndModesV3States(t *testing.T) {
 }
 
 // ★ 0710 SPELLED AS ITS THREE MECHANISMS rather than as a number, because the
-// number is not the point: the operator group must be able to TRAVERSE run/ to
+// number is not the point: the operator group must be able to TRAVERSE var/ to
 // reach the socket inside it, and must NOT be able to LIST it. v2's 0700
 // uspcs:uspcs is the version that reads almost the same and locks the
 // operator's own CLI out of the socket — defect S9. A mutation to 0700 or to
@@ -211,9 +211,9 @@ func TestRunTraversesWithoutListing(t *testing.T) {
 	f := newFixture(t)
 	f.install(t)
 
-	fi, err := os.Stat(ident.RunDir(f.root))
+	fi, err := os.Stat(ident.MutableDir(f.root))
 	if err != nil {
-		t.Fatalf("run/ was not created, and ident.Open REFUSES to start without it: %v", err)
+		t.Fatalf("var/ was not created, and ident.Open REFUSES to start without it: %v", err)
 	}
 	m := fi.Mode().Perm()
 
@@ -223,17 +223,17 @@ func TestRunTraversesWithoutListing(t *testing.T) {
 		why  string
 	}{
 		{0o100, true, "the substrate must traverse its own runtime directory"},
-		{0o200, true, "the substrate writes run/lease.json and run/uspcs.lock"},
+		{0o200, true, "the substrate writes var/lease.json and var/uspcs.lock"},
 		{0o400, true, "the substrate lists its own runtime directory"},
-		{0o010, true, "★ the OPERATOR GROUP must TRAVERSE to reach run/driver.sock — this is the bit v2's 0700 dropped, defect S9"},
-		{0o040, false, "★ the operator group must NOT LIST run/: 0710 is traverse-without-list, and read here would enumerate the substrate's runtime state"},
+		{0o010, true, "★ the OPERATOR GROUP must TRAVERSE to reach var/driver.sock — this is the bit v2's 0700 dropped, defect S9"},
+		{0o040, false, "★ the operator group must NOT LIST var/: 0710 is traverse-without-list, and read here would enumerate the substrate's runtime state"},
 		{0o020, false, "the operator group must not write the substrate's runtime directory"},
 		{0o001, false, "no bit for other: the fence is the group"},
 		{0o002, false, "no bit for other"},
 		{0o004, false, "no bit for other"},
 	} {
 		if got := m&c.bit != 0; got != c.want {
-			t.Errorf("run/ is %#o: bit %#o is %v, want %v — %s", m, c.bit, got, c.want, c.why)
+			t.Errorf("var/ is %#o: bit %#o is %v, want %v — %s", m, c.bit, got, c.want, c.why)
 		}
 	}
 }
@@ -299,13 +299,13 @@ func TestVerifyModesRefusesAModeItDidNotSet(t *testing.T) {
 	f := newFixture(t)
 	p := f.install(t)
 
-	target := p.entries[len(p.entries)-1] // run/
+	target := p.entries[len(p.entries)-1] // var/
 	if err := os.Chmod(target.path, 0o777); err != nil {
 		t.Fatalf("chmod: %v", err)
 	}
 	err := verifyModes(p)
 	if !errors.Is(err, errModeNotAsSet) {
-		t.Fatalf("verifyModes returned %v after run/ was widened to 0777, want errModeNotAsSet", err)
+		t.Fatalf("verifyModes returned %v after var/ was widened to 0777, want errModeNotAsSet", err)
 	}
 	if !strings.Contains(err.Error(), target.path) {
 		t.Errorf("the refusal does not name the path it is about: %v", err)

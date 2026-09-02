@@ -18,7 +18,7 @@ import (
 // ⛔ THE MODES AND OWNERS OF THE SPLIT ROOT — v3 spec.md:1198-1240, invariant I2.
 //
 // They are the INSTALLER's knowledge and they live here rather than in
-// internal/ident, which requires run/ to EXIST and never asks what mode it has.
+// internal/ident, which requires var/ to EXIST and never asks what mode it has.
 // A mode constant in that package would be a fact with a producer, a consumer
 // and no reader in the package holding it.
 //
@@ -43,10 +43,16 @@ const (
 
 	// The MUTABLE HALF, and the one mode with a mechanism rather than a
 	// convention behind it. 0710 is owner-rwx, group--x, other---: the operator
-	// group may TRAVERSE run/ to reach the socket inside it and may NOT LIST
+	// group may TRAVERSE var/ to reach the socket inside it and may NOT LIST
 	// it. v2 had 0700 uspcs:uspcs, which locks the operator's own CLI out of the
 	// socket — defect S9.
-	modeRunDir fs.FileMode = 0o710
+	//
+	// ⚠ IT IS THE ONLY WRITABLE DIRECTORY IN THE PLAN, and that is the seam
+	// invariant rather than an accident of this list: everything the substrate
+	// writes at runtime — store/, workspace/, memory/, transcripts/, lease.json,
+	// uspcs.lock, secrets.txt — lands under the one entry carrying this mode.
+	// A second writable entry here would be a second place to fence.
+	modeMutableDir fs.FileMode = 0o710
 )
 
 // rootUID and rootGID are the owner of the immutable half. They are named
@@ -354,7 +360,7 @@ func resolve(in inputs) (*plan, error) {
 			{path: promptsDir, dir: true, mode: modeImmutableDir, uid: rootUID, gid: rootGID, who: "root:root"},
 			{path: recordPath, mode: modeImmutableFile, uid: rootUID, gid: rootGID, who: "root:root", body: body},
 			{path: filepath.Join(promptsDir, promptFileName), mode: modeImmutableFile, uid: rootUID, gid: rootGID, who: "root:root", body: disposition},
-			{path: ident.RunDir(root), dir: true, mode: modeRunDir, uid: uid, gid: operatorGID, who: substrateOwner},
+			{path: ident.MutableDir(root), dir: true, mode: modeMutableDir, uid: uid, gid: operatorGID, who: substrateOwner},
 		},
 	}, nil
 }
@@ -394,7 +400,7 @@ func resolveAccount(account, wantName string) (ident.Principal, int, error) {
 //
 // It returns the uid alongside the Principal because chown needs a number and
 // Principal.ID is text: one lookup, two shapes, no second source. The GID it
-// parses is DISCARDED on purpose — run/ is chowned to the account's uid and the
+// parses is DISCARDED on purpose — var/ is chowned to the account's uid and the
 // OPERATOR GROUP's gid, never to the account's own primary group, which is what
 // makes 0710 the operator fence rather than a private directory. The parse is
 // kept because Principal.ID carries that gid as text and ident's canonicalID

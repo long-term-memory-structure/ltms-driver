@@ -53,7 +53,7 @@ type Expectation struct {
 //	  the PROCESS's identity.
 //	② Verify — and MINT THE FIRST LEASE from the verdict. StatusRevoked is a
 //	  fatal start error, not a degraded mode.
-//	③ store the lease at IssuerInfo.Lease and persist it to run/lease.json.
+//	③ store the lease at IssuerInfo.Lease and persist it to var/lease.json.
 //
 // ⛔ AND IT KEEPS THE Issuer (D17). The handle is what Identity.Reverify
 // re-asks, so that a revocation can reach a RUNNING substrate rather than
@@ -71,7 +71,7 @@ func Open(root string, exp Expectation, iss Issuer) (Identity, Claim, error) {
 	if err := exp.validate(); err != nil {
 		return nil, nil, err
 	}
-	if err := requireInstalledDir(RunDir(root)); err != nil {
+	if err := requireInstalledDir(MutableDir(root)); err != nil {
 		return nil, nil, err
 	}
 
@@ -222,10 +222,15 @@ func (e Expectation) validate() error {
 
 // requireInstalledDir refuses to proceed when a directory the INSTALLER owns
 // is absent — and refuses rather than creating it. A directory this process
-// created would be owned by this process, and run/ is uspcs:<operator-group>
+// created would be owned by this process, and var/ is uspcs:<operator-group>
 // 0710 precisely so that the kernel refuses connect() to any uid outside the
 // group before a byte is read. Creating it here would build the fence out of
 // the material it is supposed to be fencing.
+//
+// ★ AND IT IS WHAT MAKES THE run/ → var/ RENAME FAIL CLOSED. A daemon carrying
+// this code and pointed at a root the installer has not re-made does not create
+// an empty var/ beside the operator's un-migrated run/ and carry on with an
+// empty store; it stops here, naming the installer.
 func requireInstalledDir(dir string) error {
 	fi, err := os.Stat(dir)
 	if err != nil {

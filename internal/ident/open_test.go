@@ -228,18 +228,18 @@ func TestOpenMintsTheFirstLease(t *testing.T) {
 	var onDisk Lease
 	b, err := os.ReadFile(leasePath(root))
 	if err != nil {
-		t.Fatalf("run/lease.json was not written: %v", err)
+		t.Fatalf("var/lease.json was not written: %v", err)
 	}
 	if err := json.Unmarshal(b, &onDisk); err != nil {
-		t.Fatalf("run/lease.json does not parse: %v", err)
+		t.Fatalf("var/lease.json does not parse: %v", err)
 	}
 	if onDisk.Status != l.Status || onDisk.IssuerRef != l.IssuerRef || !onDisk.ExpiresAt.Equal(l.ExpiresAt) {
 		t.Errorf("the persisted lease %+v is not the lease in force %+v", onDisk, l)
 	}
 	if fi, err := os.Stat(leasePath(root)); err != nil {
-		t.Fatalf("stat run/lease.json: %v", err)
+		t.Fatalf("stat var/lease.json: %v", err)
 	} else if perm := fi.Mode().Perm(); perm != 0o600 {
-		t.Errorf("run/lease.json is mode %04o, want 0600 — it is read by nothing but this process", perm)
+		t.Errorf("var/lease.json is mode %04o, want 0600 — it is read by nothing but this process", perm)
 	}
 
 	if iss.resolveCalls != 1 {

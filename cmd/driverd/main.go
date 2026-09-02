@@ -25,6 +25,7 @@ import (
 
 	"driver/internal/config"
 	"driver/internal/dag"
+	"driver/internal/ident"
 	"driver/internal/llm"
 	"driver/internal/memory"
 	"driver/internal/metrics"
@@ -35,7 +36,7 @@ import (
 
 func main() {
 	var (
-		root   = flag.String("root", ".", "INSTALL root: the tree cmd/driver-install built — driver.json, identity/, run/")
+		root   = flag.String("root", ".", "INSTALL root: the tree cmd/driver-install built — driver.json, identity/, var/")
 		listen = flag.String("listen", "", "listen address (overrides driver.json)")
 		model  = flag.String("model", "", "provider:model for the first lineage (overrides driver.json)")
 		window = flag.Int("window", -1, "context window override in tokens; 0 disables the override")
@@ -98,6 +99,28 @@ func main() {
 		}
 	}
 
+	// ★★ THE SEAM INVARIANT, ENFORCED AT BOOT — I6's ⓪: "the installer creates
+	// exactly one writable directory, and EVERY path the substrate writes to at
+	// runtime is inside it."
+	//
+	// ⚠⚠ ITS SEAT IS THE WHOLE OF ITS VALUE, and the reasoning is the same one
+	// written above openIdentity thirty lines up, in both directions.
+	//
+	// BELOW openIdentity, because ident.Open's requireInstalledDir is what makes
+	// the run/ → var/ rename fail CLOSED: pointed at an install nobody migrated,
+	// this daemon must refuse with the INSTALLER-OWNED-DIRECTORY refusal, naming
+	// the party that creates var/. A layout complaint fired first would replace
+	// that sentence with a different one and the seam's own negative test would
+	// go green for the wrong reason.
+	//
+	// ABOVE the catalog, the model and the API key, because those three are
+	// log.Fatal inside the same gap: seated under them, a half-migrated root —
+	// var/ made, driver.json still saying run/ — would die of a missing API key
+	// instead, and this refusal would have no population on the machines that
+	// need it most. It is above every WRITER for the plainer reason: dag.Open
+	// and prepareMemoryRoots CREATE what they are given.
+	mustHoldingClaim(requireInsideMutableHalf(cfg))
+
 	// An operator-supplied catalog wins over the embedded one: prices drift and
 	// nobody should have to rebuild a binary to correct a number.
 	mustHoldingClaim(llm.LoadCatalogOverride(filepath.Join(absRoot, "models.json")))
@@ -126,7 +149,29 @@ func main() {
 	// call, and every consumer of a permission boundary lives downstream of the
 	// store — registering after them would be a fence installed behind the
 	// traffic it is for.
-	memRoot, err := memory.NewRoot(cfg.Root, id.InstallID())
+	//
+	// ★★ AND IT IS BUILT ON ident.MutableDir(cfg.Root), NOT ON cfg.Root — I6's
+	// §②(d), and it is the whole of a live defect's fix rather than a tidy-up.
+	// memory.Root resolves memory/, transcripts/ and workspace/tasks/ against
+	// whatever install path it is handed; handed the install ROOT it produced
+	// three directories at the top of a root:root 0755 tree, where all three
+	// mkdirs below FAILED on every real install, and it produced
+	// <root>/workspace/tasks while internal/session was already creating
+	// cfg.Workspace — TWO directories named workspace/, with different parents,
+	// and internal/memory's own const block requires tasks/ to be "inside the
+	// sandbox root the file tools already operate in". With the defaults now
+	// MutableDir-relative too, cfg.Workspace and mr.Tasks()'s parent are one
+	// directory, and the second workspace is gone.
+	//
+	// ⛔ internal/memory IS NOT EDITED FOR THIS. What it COMPUTES is C8's and
+	// A2's; what it is CONSTRUCTED WITH is this call site's, and this line is
+	// the only place in the tree that decides it.
+	//
+	// ⚠ A THIRD REASON THIS CALL MUST STAY BELOW openIdentity, acquired here:
+	// prepareMemoryRoots MkdirAlls under this root, and MkdirAll would now
+	// CREATE var/ itself — the very directory requireInstalledDir refuses to
+	// start without, built by the process it is supposed to be fencing.
+	memRoot, err := memory.NewRoot(ident.MutableDir(cfg.Root), id.InstallID())
 	mustHoldingClaim(err)
 	prepareMemoryRoots(memRoot)
 
@@ -186,7 +231,7 @@ func main() {
 	// panic path; OnceFunc makes the pair safe.
 	//
 	// ⛔ THE CRASH PATH LEAVES THE LOCK BEHIND. SIGKILL, a panic in a goroutine
-	// with no recover, or a power cut all skip this line, and run/uspcs.lock
+	// with no recover, or a power cut all skip this line, and var/uspcs.lock
 	// survives with a pid in it that nothing is allowed to trust. The flock
 	// half that would drop the claim at process exit is NOT BUILT — internal/
 	// ident claim.go says so and owns the fix — so recovery is an operator
@@ -256,18 +301,21 @@ func memoryRootRegistrations(mr memory.Root) []memoryRootReg {
 // write, and there is no writer yet (measured: nothing outside internal/memory
 // calls WriteNode or CreateTranscript).
 //
-// ⚠⚠ AND ON A ROOT cmd/driver-install BUILT, ALL THREE mkdirs FAIL, EVERY TIME.
-// The install root is root:root 0755 and install.go says so in its own words:
-// "the substrate can NEITHER CREATE NOR UNLINK inside it". A2 §2.3 places
-// memory/, transcripts/ and workspace/ at the top of that root. The Makefile
-// already writes the same sentence about store/ — "store_dir, workspace and
-// secrets_file all point INSIDE run/. That is forced by the split root rather
-// than chosen — the top of the root is root:root 0755 and the daemon cannot make
-// a store there" — and it applies verbatim to these three. THE COLLISION IS
-// REPORTED HERE AND NOT RESOLVED HERE: where the memory lives is A2's
-// (perm/capability.go:21, "WHERE the memory lives is A2's; the predicate is
-// ours"), and an integrator that quietly re-based the roots onto run/ would be
-// deciding a layout question in the one file nobody reads for layout.
+// ⚠⚠ ON A ROOT cmd/driver-install BUILT, ALL THREE mkdirs USED TO FAIL, EVERY
+// TIME, AND I6 IS WHY THEY NO LONGER DO. The install root is root:root 0755 and
+// install.go says so in its own words: "the substrate can NEITHER CREATE NOR
+// UNLINK inside it", and A2 §2.3 placed memory/, transcripts/ and workspace/ at
+// the top of that root. The roots are now built on ident.MutableDir(cfg.Root)
+// — see the call to memory.NewRoot above, which carries the ruling — so all
+// three land inside the one writable directory the installer creates and these
+// mkdirs succeed on a real install.
+//
+// ⛔ THE REPORT BELOW IS KEPT ANYWAY, and keeping it is deliberate. Its
+// population did not disappear with the collision: perm accepts a registered
+// root that does not exist, so a fourth registration or a hand-spelled path is
+// still invisible to everything but this stat — and its FIRST call is now the
+// negative control that says so (memory_seam_test.go asserts the silence before
+// it asserts the speech).
 func prepareMemoryRoots(mr memory.Root) {
 	regs := memoryRootRegistrations(mr)
 
@@ -296,13 +344,119 @@ func prepareMemoryRoots(mr memory.Root) {
 		log.Printf("\u26a0 memory: %v", err)
 		if len(uncreatable) > 0 {
 			log.Printf("\u26a0 memory: and this boot could not create them: %s\n"+
-				"    the install root is root:root 0755 by cmd/driver-install's design "+
-				"(\"the substrate can neither create nor unlink inside it\"), and A2 \u00a72.3 places "+
-				"memory/, transcripts/ and workspace/ at the top of it. The fence still holds \u2014 "+
+				"    these roots are built on the MUTABLE HALF (ident.MutableDir), which "+
+				"cmd/driver-install creates uspcs:<operator-group> 0710 \u2014 so a failure here is "+
+				"NOT the old A2 \u00a72.3 collision at the top of the root:root install root, and it "+
+				"wants a look at that directory's owner and mode. The fence still holds \u2014 "+
 				"InScope is arithmetic on strings \u2014 but nothing can write a memory node here.",
 				strings.Join(uncreatable, "; "))
 		}
 	}
+}
+
+// ---------------------------------------------------------------------------
+// ⓪ THE MUTABLE HALF — I6's seam invariant, as a boot-time refusal.
+// ---------------------------------------------------------------------------
+
+// seatedPath is one runtime write path together with the thing that SEATS it.
+// The pair is a type because a refusal that names the path without naming the
+// key the operator has to edit leaves the reader to find it — and the key is
+// in a file this process cannot write.
+type seatedPath struct {
+	seat string
+	path string
+}
+
+// configuredWritePaths is the population requireInsideMutableHalf judges, and
+// its MEMBERSHIP is the whole of the design.
+//
+// ⛔ IT HOLDS ONLY THE PATHS THAT COME FROM OUTSIDE THIS BINARY. store_dir and
+// workspace are driver.json's — the OPERATOR's file, root:<operator-group>
+// 0664, which this process reads and must never write — and on every install
+// made before I6 they still say run/. Every other runtime writer in the tree
+// derives its path from one of these two (dag.Open, metrics.New,
+// session.MkdirAll(cfg.Workspace), handoff's two files, tools' sandbox and
+// notes.md) or from ident.MutableDir itself (var/lease.json, var/uspcs.lock,
+// and the three memory roots, built from MutableDir forty lines up).
+//
+// ⚠⚠ AND THE ident-DERIVED PATHS ARE LEFT OUT ON PURPOSE. filepath.Join(
+// MutableDir(root), …) is inside MutableDir(root) by arithmetic, so an arm over
+// them CANNOT FAIL — the class this file already names twenty lines further
+// down ("a guard that cannot fail is not a guard; it is a line that reads green
+// forever"). Two paths that can fail is a smaller population than five and it
+// is a population; five would have been a longer green over the same two.
+//
+// ⚠ REACH, STATED. It judges where a path is SEATED and nothing else. It cannot
+// see a writer that takes no path from cfg at all — an exec'd command with its
+// own working directory, for instance — and it cannot tell a var/store the
+// operator moved the data into from a var/store dag.Open created empty this
+// morning. Both are named in this run's STATUS.md rather than implied by a
+// green here.
+func configuredWritePaths(cfg *config.Config) []seatedPath {
+	return []seatedPath{
+		{"driver.json store_dir", cfg.StoreDir},
+		{"driver.json workspace", cfg.Workspace},
+	}
+}
+
+// requireInsideMutableHalf is ⓪ as a refusal: every configured runtime write
+// path is inside the one writable directory the installer creates, or this
+// daemon does not start.
+//
+// ★ WHY REFUSE RATHER THAN REPORT, when prepareMemoryRoots twenty lines up
+// deliberately does the opposite. That one reports because perm's own ruling
+// says a nonexistent root is the normal case at boot and a boundary conditioned
+// on the disk OPENS when a directory is removed. This one is not about the
+// disk: it is arithmetic on two strings, its answer cannot change between the
+// check and the write, and what it catches is a daemon about to CREATE a store
+// somewhere the installer never fenced. dag.Open creates what it is given, so a
+// report here would be a sentence in a log beside a store being written to the
+// wrong place.
+//
+// ⚠ THE ZERO DENOMINATOR IS AN ERROR, for the same reason it is at
+// checkMemoryRoots: a loop over an empty population passes while measuring
+// nothing, and the population here is a literal list one edit away from empty.
+func requireInsideMutableHalf(cfg *config.Config) error {
+	mutable := ident.MutableDir(cfg.Root)
+
+	paths := configuredWritePaths(cfg)
+	if len(paths) == 0 {
+		return fmt.Errorf("the mutable-half check ran over NO paths: %s would be a fence over "+
+			"nothing, and a green from it would say only that the list is empty", mutable)
+	}
+
+	var bad []string
+	for _, sp := range paths {
+		if !insideDir(mutable, sp.path) {
+			bad = append(bad, fmt.Sprintf("%s = %s", sp.seat, sp.path))
+		}
+	}
+	if len(bad) == 0 {
+		return nil
+	}
+	return fmt.Errorf("this daemon writes outside the mutable half: %s\n"+
+		"  the installer creates exactly ONE writable directory, %s (uspcs:<operator-group> 0710), "+
+		"and every path the substrate writes at runtime belongs inside it. The rest of the install "+
+		"root is root:root 0755, where this process can neither create nor unlink.\n"+
+		"  ⚠ IF THIS SAYS run/: that directory was RENAMED to var/ because everything under it "+
+		"PERSISTS — lease.json, secrets.txt, workspace/ and store/, the append-only DAG — while "+
+		"run/ means \"cleared at boot\" to systemd, tmpfiles.d and every backup glob. Moving the "+
+		"data and editing driver.json is the OPERATOR's, by hand; this process does not migrate an "+
+		"install and does not start on half of one",
+		strings.Join(bad, "; "), mutable)
+}
+
+// insideDir reports whether p is dir or a path beneath it.
+//
+// ★ filepath.Rel AND NOT strings.HasPrefix. "<root>/var-old/store" carries
+// "<root>/var" as a string prefix and is not inside it, and the fence that
+// admitted it would be admitting a directory with a different owner.
+func insideDir(dir, p string) bool {
+	rel, err := filepath.Rel(dir, p)
+	if err != nil {
+		return false
+	}
+	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 // checkMemoryRoots is C9's case ③ closed, and WHERE IT IS SEATED IS THE WHOLE

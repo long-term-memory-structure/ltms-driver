@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"driver/internal/ident"
 )
 
 type Thresholds struct {
@@ -165,10 +167,25 @@ type Config struct {
 
 func Default(root string) *Config {
 	return &Config{
-		Listen:                    "127.0.0.1:8178",
-		Root:                      root,
-		StoreDir:                  filepath.Join(root, "store"),
-		Workspace:                 filepath.Join(root, "workspace"),
+		Listen: "127.0.0.1:8178",
+		Root:   root,
+		// ⛔⛔ THE DEFAULTS ARE MutableDir-RELATIVE, AND THE PREVIOUS ONES
+		// DESCRIBED A TREE THE SUBSTRATE CANNOT BUILD. <root>/store and
+		// <root>/workspace sit at the TOP of the install root, which is
+		// root:root 0755 by cmd/driver-install's design ("the substrate can
+		// neither create nor unlink inside it"), so a daemon booted on those
+		// defaults dies at dag.Open. The only reason the system ran is that the
+		// Makefile's driver.json overrode both — a shipped default nobody can
+		// boot, kept alive by a fallback that happens to be present.
+		//
+		// ⚠ AND THE NAME IS IMPORTED, NOT SPELLED. ident.MutableDir is the one
+		// place the mutable half's on-disk name is written down. A
+		// filepath.Join(root, "var", …) here would be a second content-bearing
+		// copy of that name in a package with a different owner, and the two
+		// could disagree the day the directory is renamed again — which is
+		// exactly the failure the run/ → var/ rename was itself made to fix.
+		StoreDir:                  filepath.Join(ident.MutableDir(root), "store"),
+		Workspace:                 filepath.Join(ident.MutableDir(root), "workspace"),
 		Model:                     "deepseek:deepseek-chat",
 		WindowOverride:            24000,
 		MaxOutput:                 1500,
@@ -234,13 +251,23 @@ func (c *Config) abs(p string) string {
 	return filepath.Join(c.Root, p)
 }
 
-func (c *Config) Save() error {
-	b, err := json.MarshalIndent(c, "", "  ")
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(filepath.Join(c.Root, "driver.json"), append(b, '\n'), 0o600)
-}
+// ⛔⛔ Save() IS DELETED, AND ITS ABSENCE IS THE FIX. It wrote
+// filepath.Join(c.Root, "driver.json") at mode 0600 — the TOP of the install
+// root, which is root:root 0755, so it could not succeed on any root
+// cmd/driver-install built; and if it ever did succeed it would take the
+// operator's root:<operator-group> 0664 file and make it substrate-owned 0600.
+//
+// ★ IT WAS NOT RE-BASED, AND THAT IS THE DECISION RATHER THAN THE EASIER HALF
+// OF IT. driver.json is the OPERATOR'S file — the second party at the seam,
+// deliberately owned by somebody the substrate is not — and Load reads it at
+// filepath.Join(root, "driver.json") and nowhere else. Re-basing the write into
+// the mutable half would have produced a file the substrate writes and NOTHING
+// READS: the same trap one directory over, wearing the invariant's own name.
+// Deleting the writer is the only option that leaves the file with one author.
+//
+// Its sole caller was internal/config's own TestTheDefaultSurvivesSaveAndLoad,
+// which asserted the Duration codec's round trip through driver.json. That test
+// keeps both of its arms and marshals the bytes itself — see config_test.go.
 
 // SystemPrompt returns the main agent's system prompt, or "" if none is set.
 func (c *Config) SystemPrompt() (string, error) {

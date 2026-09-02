@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -130,12 +129,12 @@ func TestStoreLeaseWritesAtomicallyAt0600(t *testing.T) {
 		t.Fatalf("stat: %v", err)
 	}
 	if perm := fi.Mode().Perm(); perm != 0o600 {
-		t.Errorf("run/lease.json is mode %04o, want 0600", perm)
+		t.Errorf("var/lease.json is mode %04o, want 0600", perm)
 	}
 
-	entries, err := os.ReadDir(filepath.Join(root, "run"))
+	entries, err := os.ReadDir(MutableDir(root))
 	if err != nil {
-		t.Fatalf("reading run/: %v", err)
+		t.Fatalf("reading var/: %v", err)
 	}
 	for _, e := range entries {
 		if strings.HasSuffix(e.Name(), ".tmp") {
@@ -158,8 +157,8 @@ func TestStoreLeaseWritesAtomicallyAt0600(t *testing.T) {
 	}
 }
 
-// ⛔ storeLease does not create run/. A directory this process created would be
-// owned by this process, and run/ is uspcs:<operator-group> 0710 precisely so
+// ⛔ storeLease does not create var/. A directory this process created would be
+// owned by this process, and var/ is uspcs:<operator-group> 0710 precisely so
 // the kernel refuses connect() to any uid outside the group.
 func TestStoreLeaseDoesNotCreateTheDirectoryItWritesInto(t *testing.T) {
 	root := t.TempDir()
@@ -167,7 +166,7 @@ func TestStoreLeaseDoesNotCreateTheDirectoryItWritesInto(t *testing.T) {
 	if !errors.Is(err, ErrLeaseNotPersisted) {
 		t.Fatalf("storeLease error = %v, want ErrLeaseNotPersisted", err)
 	}
-	if exists(t, filepath.Join(root, "run")) {
-		t.Error("storeLease created run/, and it would be owned by this process")
+	if exists(t, MutableDir(root)) {
+		t.Error("storeLease created var/, and it would be owned by this process")
 	}
 }

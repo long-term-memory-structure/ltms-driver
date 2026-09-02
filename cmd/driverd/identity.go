@@ -107,5 +107,5 @@ func identityBanner(w io.Writer, id ident.Identity, claim ident.Claim) {
 		rec.Principal.Name, rec.Principal.ID, rec.IssuedBy,
 		info.Ref, verdict, info.Lease.ExpiresAt.Format(time.RFC3339),
 		info.Lease.ExpiresAt.Sub(info.Lease.CheckedAt),
-		ident.RunDir(rec.Root), pid, since.Format(time.RFC3339))
+		ident.MutableDir(rec.Root), pid, since.Format(time.RFC3339))
 }

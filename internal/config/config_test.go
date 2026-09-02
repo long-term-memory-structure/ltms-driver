@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"driver/internal/ident"
 )
 
 // ⛔⛔ THE IDENTITY BLOCK'S DEFAULTS, WHICH ARE NOT ONE RULE FOR THREE FIELDS.
@@ -158,14 +160,27 @@ func TestABareNumberIsStillRefusedAndDoesNotFallBackToTheDefault(t *testing.T) {
 	}
 }
 
-// The default round-trips through the file the substrate writes. Save marshals
-// the Duration back as a string, so a config written out and read in again does
-// not turn an hour into a nanosecond count.
-func TestTheDefaultSurvivesSaveAndLoad(t *testing.T) {
+// The default round-trips through the file. The Duration marshals back as a
+// STRING, so a config written out and read in again does not turn an hour into
+// a nanosecond count.
+//
+// ⚠ IT USED TO CALL Config.Save() AND THAT FUNCTION IS GONE — I6 deleted it
+// (see config.go, where the reason is written down: a writer aimed at the
+// immutable half, at a file with a different owner, with no production caller).
+// BOTH ARMS ARE UNCHANGED: lease_ttl is still asserted to be the string
+// "1h0m0s" ON DISK, and Load must still read it back as an hour. What changed
+// is only WHO produced the bytes — this test now marshals the same
+// json.MarshalIndent output Save produced and writes it itself, because the
+// property under test is the CODEC's, never the writer's.
+func TestTheDefaultSurvivesAWriteAndLoad(t *testing.T) {
 	root := t.TempDir()
 	cfg := Default(root)
-	if err := cfg.Save(); err != nil {
-		t.Fatalf("Save: %v", err)
+	out, err := json.MarshalIndent(cfg, "", "  ")
+	if err != nil {
+		t.Fatalf("marshalling the default: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "driver.json"), append(out, '\n'), 0o600); err != nil {
+		t.Fatalf("writing it: %v", err)
 	}
 
 	b, err := os.ReadFile(filepath.Join(root, "driver.json"))
@@ -190,5 +205,83 @@ func TestTheDefaultSurvivesSaveAndLoad(t *testing.T) {
 	}
 	if got, want := time.Duration(back.Identity.LeaseTTL), time.Hour; got != want {
 		t.Errorf("after a round trip identity.lease_ttl = %v, want %v", got, want)
+	}
+}
+
+// ---------------------------------------------------------------------------
+// ⓪ THE SEAM INVARIANT, THIS PACKAGE'S HALF.
+// ---------------------------------------------------------------------------
+
+// TestTheDefaultsAreBuildable is CONTRACT §⑥⑦, and it is a test about a
+// LAYOUT rather than about two strings.
+//
+// ⛔ WHAT IT REPLACES IS THE POINT. Default() used to return <root>/store and
+// <root>/workspace — A2 §2.3's tree, at the top of a root that is root:root
+// 0755, which the substrate can neither create in nor unlink in. Those defaults
+// COULD NOT BE BOOTED, and nothing said so: every real start overrode both from
+// driver.json, so the failure had no population and no test could acquire one.
+// This is that population, manufactured by asking the question the boot never
+// gets to ask.
+//
+// ★ AND IT COMPARES AGAINST ident.MutableDir RATHER THAN AGAINST "var".
+// A literal here would pass against a Default() that had drifted to its own
+// second copy of the name; comparing against the address the INSTALLER uses is
+// what makes this an agreement between two parties instead of this file
+// agreeing with itself.
+func TestTheDefaultsAreBuildable(t *testing.T) {
+	const root = "/opt/driver/dev"
+	mutable := ident.MutableDir(root)
+	cfg := Default(root)
+
+	for _, c := range []struct {
+		field string
+		got   string
+	}{
+		{"StoreDir", cfg.StoreDir},
+		{"Workspace", cfg.Workspace},
+	} {
+		rel, err := filepath.Rel(mutable, c.got)
+		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			t.Errorf("Default(%q).%s = %q, which is NOT under the mutable half %q (rel=%q err=%v)\n"+
+				"  — the installer creates exactly one writable directory and this is a path the "+
+				"substrate writes to at runtime, so a default outside it is a shipped configuration "+
+				"that cannot boot", root, c.field, c.got, mutable, rel, err)
+		}
+	}
+
+	// ⚠ AND THE OLD SEATING IS NAMED, so that a revert is caught by this arm
+	// rather than by an operator. filepath.Join(root, "store") is exactly what
+	// this function returned before I6.
+	if cfg.StoreDir == filepath.Join(root, "store") || cfg.Workspace == filepath.Join(root, "workspace") {
+		t.Errorf("the defaults are back at the top of the install root (%q, %q) — that is A2 §2.3's "+
+			"tree, and cmd/driver-install owns that directory root:root 0755", cfg.StoreDir, cfg.Workspace)
+	}
+}
+
+// TestLoadKeepsARelativeConfigPathRelativeToTheRoot is the other half, and it
+// is why the guard in cmd/driverd exists at all: driver.json's store_dir is the
+// OPERATOR's string, Load resolves it against the install root, and NOTHING in
+// this package refuses one that lands outside the mutable half.
+//
+// ⛔ It asserts the CURRENT, deliberate behaviour rather than a wish. Load is
+// not the place to refuse — a config package that refused a path would be a
+// second, stricter verdict on the far side of a seam from the boot that owns
+// it — so this test pins the fact that an un-migrated "run/store" still loads
+// cleanly, which is precisely the state requireInsideMutableHalf is for.
+func TestLoadKeepsARelativeConfigPathRelativeToTheRoot(t *testing.T) {
+	root := writeConfig(t, `{"store_dir": "run/store", "workspace": "run/workspace"}`)
+	cfg, err := Load(root)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if got, want := cfg.StoreDir, filepath.Join(root, "run", "store"); got != want {
+		t.Errorf("store_dir resolved to %q, want %q", got, want)
+	}
+	if got, want := cfg.Workspace, filepath.Join(root, "run", "workspace"); got != want {
+		t.Errorf("workspace resolved to %q, want %q", got, want)
+	}
+	// The finding stated as an assertion: this package accepts it.
+	if !strings.HasPrefix(cfg.StoreDir, filepath.Join(root, "run")) {
+		t.Fatal("the fixture no longer produces the un-migrated state this test is about")
 	}
 }

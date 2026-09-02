@@ -93,17 +93,17 @@ func TestSeamRefusesToBootWithoutAnIssuedIdentity(t *testing.T) {
 		wants []string
 	}{
 		{
-			name: "no identity/ and no run/",
+			name: "no identity/ and no var/",
 			make: func(*testing.T, string) {},
-			// requireInstalledDir is the first gate: run/ is the INSTALLER's to
+			// requireInstalledDir is the first gate: var/ is the INSTALLER's to
 			// create, and a directory this process made would be owned by this
 			// process.
 			wants: []string{ident.ErrInstallRootIncomplete.Error(), "ELEVATED INSTALLER"},
 		},
 		{
-			name: "run/ present, no install record",
+			name: "var/ present, no install record",
 			make: func(t *testing.T, root string) {
-				if err := os.MkdirAll(ident.RunDir(root), 0o700); err != nil {
+				if err := os.MkdirAll(ident.MutableDir(root), 0o700); err != nil {
 					t.Fatal(err)
 				}
 			},
@@ -137,10 +137,21 @@ func TestSeamRefusesToBootWithoutAnIssuedIdentity(t *testing.T) {
 				}
 			}
 			// A POSITIVE CONTROL ON THE REASON. Nothing downstream of the seam
-			// may have run: dag.Open creates store/ unconditionally, so its
+			// may have run: dag.Open creates the store unconditionally, so its
 			// absence is evidence the boot stopped where it was supposed to.
-			if _, err := os.Stat(filepath.Join(root, "store")); err == nil {
-				t.Errorf("store/ exists, so boot ran PAST the seam and stopped somewhere else")
+			//
+			// ⚠⚠ IT WAS STAT'ING A PATH NOTHING EVER CREATES, AND THAT IS
+			// MEASURED, NOT SUSPECTED. This fixture's driver.json sets
+			// store_dir, so config.Load resolves it to <root>/<mutable>/store —
+			// while the control looked at <root>/store, which no boot of this
+			// daemon writes at any point in its life. The arm could not fire in
+			// either state: it was a green over a population of zero inside the
+			// negative test it was the control for. It now stats the store this
+			// fixture actually configures, derived from the SAME constant the
+			// config is written with rather than spelled a second time here.
+			store := filepath.Join(ident.MutableDir(root), "store")
+			if _, err := os.Stat(store); err == nil {
+				t.Errorf("%s exists, so boot ran PAST the seam and stopped somewhere else", store)
 			}
 			t.Logf("refused, exit %d", r.code)
 		})
@@ -175,7 +186,7 @@ func TestSeamHoldsAnIssuedIdentityForTheProcessLifetime(t *testing.T) {
 
 	// ② THE CLAIM IS HELD. Polled rather than slept on: a fixed sleep is a
 	// deadline dressed as a measurement.
-	lock := filepath.Join(ident.RunDir(root), "uspcs.lock")
+	lock := filepath.Join(ident.MutableDir(root), "uspcs.lock")
 	waitFor(t, 30*time.Second, "the claim to appear at "+lock, func() bool {
 		_, err := os.Stat(lock)
 		return err == nil
@@ -191,8 +202,8 @@ func TestSeamHoldsAnIssuedIdentityForTheProcessLifetime(t *testing.T) {
 	}
 
 	// The lease is Open's third step, and nothing but Open writes it.
-	if _, err := os.Stat(filepath.Join(ident.RunDir(root), "lease.json")); err != nil {
-		t.Errorf("run/lease.json is absent, so the verdict was never minted: %v", err)
+	if _, err := os.Stat(filepath.Join(ident.MutableDir(root), "lease.json")); err != nil {
+		t.Errorf("var/lease.json is absent, so the verdict was never minted: %v", err)
 	}
 
 	// ③ A SECOND driverd MUST REFUSE. This is the contract's own suggested
@@ -247,7 +258,7 @@ func TestSeamRefusesWhenDriverJSONDisagreesWithTheRecord(t *testing.T) {
 	if !strings.Contains(r.output, ident.ErrExpectationDisagrees.Error()) {
 		t.Errorf("it refused for some other reason than the disagreement\n%s", r.output)
 	}
-	if _, err := os.Stat(filepath.Join(ident.RunDir(root), "uspcs.lock")); err == nil {
+	if _, err := os.Stat(filepath.Join(ident.MutableDir(root), "uspcs.lock")); err == nil {
 		t.Errorf("the claim survived a refused start, so the root is now unopenable")
 	}
 	t.Logf("refused, exit %d", r.code)
@@ -261,14 +272,21 @@ type identityBlock struct{ principalName, issuer, leaseTTL string }
 
 // substrateConfig is the driver.json an installed root carries.
 //
-// ⚠ store_dir, workspace and secrets_file are REDIRECTED INTO run/, and that is
-// forced by the split root rather than chosen: the root is root:root 0755 and
-// the substrate can neither create nor unlink at its top level, so a store at
-// <root>/store cannot be made by the daemon. run/ is the mutable half.
+// ⚠ store_dir, workspace and secrets_file are REDIRECTED INTO the mutable half,
+// and that is forced by the split root rather than chosen: the root is
+// root:root 0755 and the substrate can neither create nor unlink at its top
+// level, so a store at <root>/store cannot be made by the daemon.
+//
+// ★ THE DIRECTORY NAME COMES FROM ident.MutableDir AND IS NOT SPELLED HERE.
+// This file writes a driver.json that the daemon under test then has to agree
+// with; a literal "var/store" here would be this test and that daemon holding
+// two copies of one name, which is the defect the rename exists to remove — and
+// it would keep passing for one release after the directory was renamed again.
 func substrateConfig(secretsFile string, id identityBlock) []byte {
+	mutable := ident.MutableDir("")
 	cfg := map[string]any{
-		"store_dir":          "run/store",
-		"workspace":          "run/workspace",
+		"store_dir":          filepath.Join(mutable, "store"),
+		"workspace":          filepath.Join(mutable, "workspace"),
 		"secrets_file":       secretsFile,
 		"system_prompt_file": "",
 		"model":              seamModel,
@@ -288,10 +306,10 @@ func substrateConfig(secretsFile string, id identityBlock) []byte {
 // writeSubstrateConfig writes driver.json into a root THIS PROCESS OWNS — the
 // unprivileged arm's temporary root, which has no installer behind it.
 //
-// ⚠ THE SECRETS FILE GOES AT THE TOP OF THIS ROOT AND NOT IN run/, and the
-// reason is a defect this file had for one run: the first version created run/
-// here so it had somewhere to put the key, which quietly satisfied
-// requireInstalledDir and made the "no run/" subcase refuse for the NEXT reason
+// ⚠ THE SECRETS FILE GOES AT THE TOP OF THIS ROOT AND NOT IN var/, and the
+// reason is a defect this file had for one run: the first version created the
+// mutable half here so it had somewhere to put the key, which quietly satisfied
+// requireInstalledDir and made the "no var/" subcase refuse for the NEXT reason
 // down instead. The helper had become a second mechanism producing the arm's
 // own outcome. Measured, not reasoned about: that subcase failed on the text of
 // the refusal it got.
@@ -325,20 +343,20 @@ func installSubstrateConfig(t *testing.T, root string, id identityBlock) {
 	}
 
 	tmp := filepath.Join(t.TempDir(), "driver.json")
-	if err := os.WriteFile(tmp, substrateConfig("run/secrets.txt", id), 0o644); err != nil {
+	if err := os.WriteFile(tmp, substrateConfig(filepath.Join(ident.MutableDir(""), "secrets.txt"), id), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	sudo(t, "cp", tmp, live)
 	sudo(t, "chmod", "0644", live)
 
-	// run/ is the substrate's, so this half needs no privilege.
-	if err := os.WriteFile(filepath.Join(ident.RunDir(root), "secrets.txt"), []byte(seamSecret), 0o600); err != nil {
+	// var/ is the substrate's, so this half needs no privilege.
+	if err := os.WriteFile(filepath.Join(ident.MutableDir(root), "secrets.txt"), []byte(seamSecret), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	// A refused start earlier in this test binary may have left nothing behind,
 	// but a KILLED one would have. The claim is the subject of these tests, so
 	// it is cleared here rather than assumed absent.
-	_ = os.Remove(filepath.Join(ident.RunDir(root), "uspcs.lock"))
+	_ = os.Remove(filepath.Join(ident.MutableDir(root), "uspcs.lock"))
 }
 
 // ---------------------------------------------------------------------------

@@ -17,8 +17,8 @@ type Claim interface {
 	Release() error
 }
 
-// claimPath is the ONE place run/uspcs.lock's location is spelled.
-func claimPath(root string) string { return filepath.Join(RunDir(root), "uspcs.lock") }
+// claimPath is the ONE place var/uspcs.lock's location is spelled.
+func claimPath(root string) string { return filepath.Join(MutableDir(root), "uspcs.lock") }
 
 // claimHolder is what the lock file carries. It is DIAGNOSTIC: it exists so a
 // refusal can name who is holding the root, not so anything can decide whether

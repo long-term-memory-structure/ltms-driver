@@ -117,10 +117,10 @@ func issuerRef(a AuthorityKind) (string, error) {
 	}
 }
 
-// leasePath is the ONE place run/lease.json's location is spelled.
-func leasePath(root string) string { return filepath.Join(RunDir(root), "lease.json") }
+// leasePath is the ONE place var/lease.json's location is spelled.
+func leasePath(root string) string { return filepath.Join(MutableDir(root), "lease.json") }
 
-// storeLease persists the minted lease at run/lease.json, 0600.
+// storeLease persists the minted lease at var/lease.json, 0600.
 //
 // The write is temp-file-then-rename so a crash cannot leave a half-written
 // record where a whole one is expected. That matters less here than it would
@@ -128,11 +128,11 @@ func leasePath(root string) string { return filepath.Join(RunDir(root), "lease.j
 // but a torn file is still a file some later reader has to have a rule for,
 // and not producing one is cheaper than writing the rule.
 //
-// ⛔ It does not create run/. That directory is uspcs:<operator-group> 0710 and
+// ⛔ It does not create var/. That directory is uspcs:<operator-group> 0710 and
 // the INSTALLER makes it: a directory this process created would be owned by
 // this process, and the fence that directory is would be pointed at nobody.
 func storeLease(root string, l Lease) error {
-	dir := RunDir(root)
+	dir := MutableDir(root)
 	f, err := os.CreateTemp(dir, "lease-*.json.tmp")
 	if err != nil {
 		return fmt.Errorf("%w: creating a temporary file in %s: %v", ErrLeaseNotPersisted, dir, err)

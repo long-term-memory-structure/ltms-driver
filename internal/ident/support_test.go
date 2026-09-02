@@ -84,13 +84,13 @@ func testExpectation() Expectation {
 }
 
 // newRoot lays out an install root the way the elevated installer would:
-// identity/ and run/ already present, install.json already written. Open
+// identity/ and var/ already present, install.json already written. Open
 // creates neither directory, so a fixture that omitted them would be testing
 // requireInstalledDir instead of whatever it meant to test.
 func newRoot(t *testing.T, rec InstallRecord) string {
 	t.Helper()
 	root := t.TempDir()
-	for _, d := range []string{"identity", "run"} {
+	for _, d := range []string{identityDirName, mutableDirName} {
 		if err := os.Mkdir(filepath.Join(root, d), 0o755); err != nil {
 			t.Fatalf("laying out %s: %v", d, err)
 		}
@@ -104,7 +104,7 @@ func newRoot(t *testing.T, rec InstallRecord) string {
 func newRootNoRecord(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
-	for _, d := range []string{"identity", "run"} {
+	for _, d := range []string{identityDirName, mutableDirName} {
 		if err := os.Mkdir(filepath.Join(root, d), 0o755); err != nil {
 			t.Fatalf("laying out %s: %v", d, err)
 		}

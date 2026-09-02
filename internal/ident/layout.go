@@ -15,7 +15,7 @@ import "path/filepath"
 // duplicate string but a file one of them cannot find.
 //
 // ⛔ THE MODES ARE DELIBERATELY NOT HERE. `identity/` 0755, `install.json` 0644
-// and `run/` 0710 are the INSTALLER's knowledge: this package requires run/ to
+// and `var/` 0710 are the INSTALLER's knowledge: this package requires var/ to
 // EXIST and never asks what mode it has, so a mode constant here would be a
 // value with one producer, one consumer and no reader in this package at all —
 // a fact filed under the wrong owner. They live in cmd/driver-install.
@@ -30,7 +30,16 @@ import "path/filepath"
 const (
 	identityDirName   = "identity"
 	installRecordName = "install.json"
-	runDirName        = "run"
+
+	// ⚠⚠ THE ON-DISK NAME IS `var` AND IT WAS `run`, AND THE RENAME IS AN OPS
+	// FACT RATHER THAN A TASTE. Everything under this directory PERSISTS —
+	// lease.json, secrets.txt, workspace/ and store/, which is the append-only
+	// DAG. Under the FHS `run/` means runtime state cleared at boot and `var/`
+	// means variable data that persists, and the name is what a systemd
+	// RuntimeDirectory=, a tmpfiles.d rule, a backup glob excluding */run/* or
+	// an ops cleanup script reads BEFORE it acts. A directory named run/ that
+	// holds the store is a name that invites its own deletion.
+	mutableDirName = "var"
 )
 
 // IdentityDir is the IMMUTABLE HALF of the split root: root:root, and the
@@ -52,15 +61,24 @@ func InstallRecordPath(root string) string {
 	return filepath.Join(IdentityDir(root), installRecordName)
 }
 
-// RunDir is the MUTABLE HALF: uspcs:<operator-group> 0710, the only place the
-// substrate's runtime state lives.
+// MutableDir is the MUTABLE HALF: uspcs:<operator-group> 0710, the only place
+// the substrate's persistent state lives, and the ONE writable directory the
+// installer creates.
+//
+// ★ THE SYMBOL NAMES THE GEOMETRY AND THE CONSTANT NAMES THE SPELLING, and they
+// are decoupled on purpose. `var` speaks to the OPS READER in their own
+// convention; `MutableDir` speaks to the code reader in this system's — the
+// half of the split root the substrate owns, against IdentityDir's immutable
+// half. It is deliberately NOT `VarDir`: the directory can be renamed again
+// without a symbol rename, and the comment above this file's constant is then
+// the only place the on-disk spelling is argued.
 //
 // ⛔ This package never creates it. Open refuses to start when it is absent
 // (requireInstalledDir), because a directory this process created would be
 // owned by this process — the fence built out of the material it is fencing.
 // The elevated installer creates it; this function is how both of them agree on
 // which directory that is.
-func RunDir(root string) string { return filepath.Join(root, runDirName) }
+func MutableDir(root string) string { return filepath.Join(root, mutableDirName) }
 
 // PrincipalIDSeparator is the separator in Principal.ID's POSIX form,
 // "uid:gid" (v3 spec :306).

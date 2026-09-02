@@ -8,7 +8,7 @@ BIN := bin
 #
 # `driverd` now holds an ISSUED identity for its process lifetime or it does not
 # start, and the identity lives in an install root that is root:root 0755 with
-# identity/ and run/ inside it — a tree the substrate can traverse but cannot
+# identity/ and var/ inside it — a tree the substrate can traverse but cannot
 # create, unlink or rename in. THIS REPOSITORY IS A WORKING TREE OWNED BY THE
 # DEVELOPER, so it cannot be that root. `driverd -root .` would refuse to start,
 # correctly, because there is no identity/install.json in it.
@@ -37,13 +37,25 @@ build:
 # own configuration into the root it made.
 #
 # ⚠ driver.json is written HERE and not by cmd/driver-install, because the
-# installer's plan carries identity/, run/ and the disposition and nothing else:
+# installer's plan carries identity/, var/ and the disposition and nothing else:
 # the record is the installer's, the configuration is the operator's, and they
 # are two files with two owners on purpose.
 #
-# store_dir, workspace and secrets_file all point INSIDE run/. That is forced by
+# store_dir, workspace and secrets_file all point INSIDE var/. That is forced by
 # the split root rather than chosen — the top of the root is root:root 0755 and
 # the daemon cannot make a store there.
+#
+# ⚠⚠ IT WAS run/ AND IT IS NOW var/ (I6). Everything under this directory
+# PERSISTS: lease.json, secrets.txt, workspace/ and store/, the append-only DAG.
+# Under the FHS run/ means runtime state CLEARED AT BOOT, and that name is what a
+# systemd RuntimeDirectory=, a tmpfiles.d rule, a backup glob excluding */run/*
+# or an ops cleanup reads before it acts.
+#
+# ⛔ AN EXISTING INSTALL IS NOT MIGRATED BY THIS TARGET. `make install` on a root
+# that already carries run/ creates var/ beside it and leaves the DAG where it
+# is; the daemon then refuses to start, naming store_dir, because I6 wired
+# requireInsideMutableHalf into cmd/driverd's boot. Moving the data is a
+# deliberate act by the operator, and it stays one.
 install: build
 	sudo $(BIN)/driver-install \
 	  -root $(ROOT) \
@@ -55,9 +67,9 @@ install: build
 	printf '%s\n' \
 	  '{' \
 	  '  "listen": "127.0.0.1:8178",' \
-	  '  "store_dir": "run/store",' \
-	  '  "workspace": "run/workspace",' \
-	  '  "secrets_file": "run/secrets.txt",' \
+	  '  "store_dir": "var/store",' \
+	  '  "workspace": "var/workspace",' \
+	  '  "secrets_file": "var/secrets.txt",' \
 	  '  "system_prompt_file": "identity/prompts/main.md",' \
 	  '  "model": "$(MODEL)",' \
 	  '  "identity": {' \
@@ -68,9 +80,9 @@ install: build
 	  '}' | sudo tee $(ROOT)/driver.json > /dev/null
 	sudo chown root:$(OPERATOR_GROUP) $(ROOT)/driver.json
 	sudo chmod 0664 $(ROOT)/driver.json
-	@if [ -f secrets.txt ] && [ ! -f $(ROOT)/run/secrets.txt ]; then \
-	  cp secrets.txt $(ROOT)/run/secrets.txt && chmod 0600 $(ROOT)/run/secrets.txt; \
-	  echo "copied secrets.txt -> $(ROOT)/run/secrets.txt"; \
+	@if [ -f secrets.txt ] && [ ! -f $(ROOT)/var/secrets.txt ]; then \
+	  cp secrets.txt $(ROOT)/var/secrets.txt && chmod 0600 $(ROOT)/var/secrets.txt; \
+	  echo "copied secrets.txt -> $(ROOT)/var/secrets.txt"; \
 	fi
 	@echo
 	@echo "installed. now: make run ROOT=$(ROOT)"

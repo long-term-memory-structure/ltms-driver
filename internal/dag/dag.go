@@ -339,9 +339,12 @@ func (s *Store) PutBlob(b []byte) (string, error) {
 	return hash, os.WriteFile(p, b, 0o644)
 }
 
+// GetBlob reads the blob whose id is hash. The id comes from the MODEL (the read_blob tool), so it is held to what
+// PutBlob writes, the 64 lowercase hex digits of the content's SHA-256, before any path is built from it: an id that
+// held "../" walked out of the store and read any file the daemon's account could read.
 func (s *Store) GetBlob(hash string) ([]byte, error) {
-	if len(hash) < 2 {
-		return nil, fmt.Errorf("bad blob id %q", hash)
+	if !isBlobID(hash) {
+		return nil, fmt.Errorf("bad blob id %q: a blob id is the 64 lowercase hex digits of its SHA-256", hash)
 	}
 	return os.ReadFile(filepath.Join(s.dir, "blobs", hash[:2], hash))
 }
@@ -414,4 +417,18 @@ func (s *Store) Verify() (VerifyReport, error) {
 	sort.Strings(r.HashMismatch)
 	sort.Strings(r.DanglingEdge)
 	return r, nil
+}
+
+// isBlobID: exactly the form PutBlob writes, hex.EncodeToString of a SHA-256.
+func isBlobID(h string) bool {
+	if len(h) != 64 {
+		return false
+	}
+	for i := 0; i < len(h); i++ {
+		c := h[i]
+		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
+			return false
+		}
+	}
+	return true
 }

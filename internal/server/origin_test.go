@@ -221,6 +221,7 @@ func newServer(t *testing.T, id ident.Identity) *Server {
 func probe(t *testing.T, s *Server, method, target, origin string) *http.Response {
 	t.Helper()
 	r := httptest.NewRequest(method, target, nil)
+	r.Host = daemonHost // the daemon's own address, as every legitimate caller sends it (httptest's default is example.com)
 	if origin != "" {
 		r.Header.Set(hdrOrigin, origin)
 	}
@@ -287,6 +288,7 @@ func TestListedOriginPassesThePreflight(t *testing.T) {
 	s := newServer(t, &fakeIdentity{origins: []string{listedOrigin}})
 
 	r := httptest.NewRequest(http.MethodOptions, "/api/message", nil)
+	r.Host = daemonHost // a real preflight names the daemon's address; httptest's default (example.com) is refused by guard
 	r.Header.Set(hdrOrigin, listedOrigin)
 	r.Header.Set(hdrRequestMethod, http.MethodPost)
 	r.Header.Set(hdrRequestHeaders, "content-type")
@@ -481,6 +483,7 @@ func TestNoResponseEverCarriesTheWildcard(t *testing.T) {
 				// pass: it short-circuits before the mux and could carry
 				// headers the sweep above never sees.
 				r := httptest.NewRequest(http.MethodOptions, "/api/message", nil)
+				r.Host = daemonHost // a real preflight names the daemon's address; httptest's default (example.com) is refused by guard
 				if origin != "" {
 					r.Header.Set(hdrOrigin, origin)
 				}

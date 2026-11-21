@@ -60,8 +60,9 @@ func New(cfg *config.Config, id ident.Identity, eng *session.Engine, store *dag.
 	}
 	s := &Server{cfg: cfg, id: id, eng: eng, store: store, rec: rec, mux: http.NewServeMux(), Booted: time.Now()}
 	s.routes()
-	// The origin policy wraps EVERY route, static assets included — see cors.
-	s.handler = s.cors(s.mux)
+	// The origin policy wraps EVERY route, static assets included — see cors;
+	// and in front of it the guard, which refuses what CORS cannot: see guard.
+	s.handler = s.guard(s.cors(s.mux))
 	return s
 }
 

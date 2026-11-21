@@ -1,7 +1,11 @@
 package server
 
 import (
+	"fmt"
+	"mime"
+	"net"
 	"net/http"
+	"strings"
 )
 
 // THE CLOSED CORS ALLOW-LIST.
@@ -163,9 +167,11 @@ func (s *Server) allowedOrigin(origin string) (string, bool) {
 // a claim about every response this server can produce, and a claim scoped to
 // one subtree would be a smaller claim wearing the same words.
 //
-// ⚠ A DENIED ORIGIN IS NOT A 403. The request is served exactly as it would be
-// with no Origin at all, and the response simply carries no
-// Access-Control-Allow-Origin. That is A1's stated behaviour and A5's I-16
+// ⚠ A DENIED ORIGIN IS NOT A 403 — FOR A READ. A GET or HEAD is served exactly as
+// it would be with no Origin at all, and the response simply carries no
+// Access-Control-Allow-Origin. A STATE-CHANGING request from a denied origin
+// never gets here: guard refuses it first (403), because the browser does not
+// protect the server from a request it sends, only the page from the reply. That is A1's stated behaviour and A5's I-16
 // asserts it as "no header — NOT a 403": the browser is the party that enforces
 // CORS, and a 403 here would additionally break same-origin and non-browser
 // callers, which carry no Origin and are not the party this fence is about.
@@ -216,4 +222,104 @@ func (s *Server) cors(next http.Handler) http.Handler {
 
 		next.ServeHTTP(w, r)
 	})
+}
+
+// THE GUARD: what CORS cannot refuse, refused before anything is served.
+//
+// CORS is enforced by the BROWSER, and only on what a page may READ. A
+// cross-origin POST that is "simple" (text/plain, a form, multipart, no custom
+// header) is sent WITHOUT a preflight, so cors() above never sees it as one; and
+// every handler decoded its JSON whatever the Content-Type. So a page the
+// operator merely visited could open a lineage, queue an operator line and reach
+// the provider through this daemon (measured in-process on the
+// public candidate, 2026-11-21). Three refusals close it, in this order:
+//
+//  1. THE HOST (421). A request must name this daemon's own address: an IP
+//     literal, "localhost", or the host part of the configured listen address.
+//     A page on a DNS name that resolves to the loopback address (DNS
+//     rebinding) is same-origin with ITSELF, so the browser lets it read and
+//     post freely, and its Origin looks like its own Host; only the Host it
+//     names gives it away. This applies to reads too: the transcript and the
+//     system prompt are what such a page would take.
+//  2. THE ORIGIN, on a state-changing method (403). An Origin header that is
+//     present must be a listed origin (allowedOrigin, the one read of the list)
+//     or this daemon's own (its scheme and the Host already checked in 1). A
+//     header present and empty, or "null" (a sandboxed frame, a file:// page),
+//     is neither. No header at all is a non-browser caller (the driver CLI, the
+//     soak tester), which a web page cannot impersonate.
+//  3. THE BODY, on a state-changing method (415). It must be application/json.
+//     A browser never sends that cross-origin without a preflight, and the
+//     preflight succeeds only for a listed origin; so even a client that sends
+//     no Origin cannot make this daemon act on a simple request.
+//
+// Reads (GET, HEAD) and the preflight (OPTIONS) pass 2 and 3 untouched.
+func (s *Server) guard(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !s.hostIsOurs(r.Host) {
+			fail(w, http.StatusMisdirectedRequest, fmt.Errorf("the Host %q is not this daemon's address "+
+				"(an IP address, localhost, or the listen address's host)", r.Host))
+			return
+		}
+		if changesState(r.Method) {
+			if vals, present := r.Header[hdrOrigin]; present {
+				origin := ""
+				if len(vals) > 0 {
+					origin = vals[0]
+				}
+				_, listed := s.allowedOrigin(origin)
+				if !listed && !strings.EqualFold(origin, ownOrigin(r)) {
+					fail(w, http.StatusForbidden, fmt.Errorf("the origin %q may not change state here: "+
+						"it is neither in the install record's origins nor this daemon's own", origin))
+					return
+				}
+			}
+			if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mt != "application/json" {
+				fail(w, http.StatusUnsupportedMediaType, fmt.Errorf("a %s here takes a body of "+
+					"Content-Type application/json; this one was %q", r.Method, r.Header.Get("Content-Type")))
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// changesState: every method but the reads and the preflight.
+func changesState(method string) bool {
+	switch method {
+	case http.MethodGet, http.MethodHead, http.MethodOptions:
+		return false
+	}
+	return true
+}
+
+// ownOrigin is the origin of a page this daemon served at the address the
+// request names. It is trusted only because hostIsOurs has already refused
+// every Host that is not this daemon's own address.
+func ownOrigin(r *http.Request) string {
+	scheme := "http"
+	if r.TLS != nil {
+		scheme = "https"
+	}
+	return scheme + "://" + r.Host
+}
+
+// hostIsOurs: the host part of a Host header is an IP literal, "localhost", or
+// the configured listen address's host. A DNS name a rebinding page controls
+// is none of these. An empty Host names nothing and is refused.
+func (s *Server) hostIsOurs(hostport string) bool {
+	h := hostport
+	if hh, _, err := net.SplitHostPort(hostport); err == nil {
+		h = hh
+	}
+	h = strings.TrimSuffix(strings.TrimPrefix(h, "["), "]")
+	if h == "" {
+		return false
+	}
+	if net.ParseIP(h) != nil || strings.EqualFold(h, "localhost") {
+		return true
+	}
+	if lh, _, err := net.SplitHostPort(s.cfg.Listen); err == nil && lh != "" && strings.EqualFold(lh, h) {
+		return true
+	}
+	return false
 }

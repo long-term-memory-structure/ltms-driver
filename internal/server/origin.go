@@ -296,6 +296,28 @@ func (s *Server) guard(next http.Handler) http.Handler {
 	})
 }
 
+// noFraming: NO PAGE MAY SHOW THIS DAEMON INSIDE ITSELF.
+//
+// A page that frames the web UI can lay a decoy over it and take the
+// operator's clicks, and what those clicks send comes from the daemon's own
+// origin, which guard lets through by design. In the browser review of
+// 2026-11-21 (F4, Firefox 160) a click on a decoy landed on the new-lineage
+// button inside a cross-site frame and opened a lineage; the UI sent neither
+// header below. frame-ancestors 'none' is the rule a current browser applies;
+// X-Frame-Options DENY says the same to one that predates it.
+//
+// It is set on EVERY response the handler writes, outermost, so guard's own
+// refusals carry it as well (TestEveryResponseRefusesToBeFramed sweeps them).
+// A response net/http writes before any handler runs (a malformed request)
+// cannot carry it.
+func noFraming(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Security-Policy", "frame-ancestors 'none'")
+		w.Header().Set("X-Frame-Options", "DENY")
+		next.ServeHTTP(w, r)
+	})
+}
+
 // changesState: every method but the reads and the preflight.
 func changesState(method string) bool {
 	switch method {

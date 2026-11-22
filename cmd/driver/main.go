@@ -567,10 +567,12 @@ func verify() error {
 			code, len(rep.HashMismatch), len(rep.MissingObj), len(rep.DanglingEdge))
 	}
 	// ⛔ ONLY WHAT WAS CHECKED. The daemon reads the nodes log.jsonl lists and nothing else: a log cut short, a
-	// removed log, a node file the log does not list and a node rewritten under a new name with its log line all
-	// pass. This line used to say that the log was appended to, not rewritten.
-	fmt.Printf("%severy node the log lists hashes to its name, and every parent they name is one of them; "+
-		"this does not show that the log is complete or unchanged%s\n", dim, off)
+	// removed log, a node file the log does not list and a node rewritten under a new name with its log line, its
+	// file keeping its old name in its own name field, all pass. This line used to say that the log was appended to,
+	// not rewritten. Nor may it say that every parent they name is one of them: over a node rewritten that way with a
+	// child, the child names the old name, which the log no longer lists, and only the rewritten file carries it.
+	fmt.Printf("%severy node the log lists hashes to the name the log gives it, and every parent they name is the "+
+		"name one of their files carries; this does not show that the log is complete or unchanged%s\n", dim, off)
 	return nil
 }
 

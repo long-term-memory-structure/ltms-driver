@@ -15,10 +15,10 @@ import (
 // mechanical by design: the party the lease constrains is the party that would
 // otherwise decide when it ran out.
 //
-// It gets json tags and NO codec, because it crosses run/lease.json, which is
-// uspcs:uspcs 0600 and read by nothing but this process: Status may stay an
-// integer on that file. install.json is the file that needs text forms, and it
-// is not this one.
+// It gets json tags and NO codec, because it crosses var/lease.json, which the
+// daemon writes as <account>:<the account's primary group> 0600 (storeLease) and
+// nothing but this process reads: Status may stay an integer on that file.
+// install.json is the file that needs text forms, and it is not this one.
 type Lease struct {
 	Status    Status    `json:"status"`
 	CheckedAt time.Time `json:"checked_at"`

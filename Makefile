@@ -81,7 +81,7 @@ install: build
 	sudo chown root:$(OPERATOR_GROUP) $(ROOT)/driver.json
 	sudo chmod 0664 $(ROOT)/driver.json
 	@if [ -f secrets.txt ] && [ ! -f $(ROOT)/var/secrets.txt ]; then \
-	  cp secrets.txt $(ROOT)/var/secrets.txt && chmod 0600 $(ROOT)/var/secrets.txt; \
+	  install -m 0600 secrets.txt $(ROOT)/var/secrets.txt; \
 	  echo "copied secrets.txt -> $(ROOT)/var/secrets.txt"; \
 	fi
 	@echo
@@ -140,8 +140,10 @@ race-unprivileged:
 	$(GO) test -race -count=1 -skip '$(SEAM_TESTS)' ./...
 
 # counts runs the unprivileged set with -json into bin/test.json and prints how
-# many tests passed, failed and skipped, top-level tests and subtests together.
-# It exits with go test's status, so a failing run fails the target.
+# many tests passed, failed and skipped, top-level tests and subtests together,
+# and go test's exit status. The recipe exits with that status, so a failing run
+# fails the target, and make then exits 2 (make's own status for a failed
+# recipe), not go test's 1.
 counts:
 	@mkdir -p $(BIN)
 	@$(GO) test -count=1 -json -skip '$(SEAM_TESTS)' ./... > $(BIN)/test.json; rc=$$?; \

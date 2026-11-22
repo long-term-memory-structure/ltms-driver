@@ -20,6 +20,7 @@ import (
 	"driver/internal/llm"
 	"driver/internal/metrics"
 	"driver/internal/session"
+	"driver/internal/version"
 )
 
 //go:embed web
@@ -118,6 +119,7 @@ func fail(w http.ResponseWriter, code int, err error) {
 
 func (s *Server) status(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{
+		"version":    version.Version,
 		"status":     s.eng.Status(),
 		"uptime_sec": int(time.Since(s.Booted).Seconds()),
 		"now":        time.Now().Format(time.RFC3339),

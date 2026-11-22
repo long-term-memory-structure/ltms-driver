@@ -1,4 +1,4 @@
-// go-driver 0.2 web UI — vanilla, no build step.
+// go-driver web UI — vanilla, no build step.
 //
 // Served unminified straight from the Go binary's embedded FS, so browser
 // devtools debug THIS file: no source maps needed, breakpoints land on the
@@ -21,8 +21,13 @@ const state = { pressure: [], busy: false, lastSession: null };
 
 async function refreshStatus() {
   try {
-    const { status } = await api("/api/status");
+    const { status, version } = await api("/api/status");
     paintStatus(status);
+    // The release number comes from the daemon (version.Version); the page types none.
+    if (version) {
+      $("version").textContent = version;
+      document.title = "go-driver " + version + " — context lifecycle";
+    }
   } catch (e) {
     $("footnote").textContent = "daemon unreachable — " + e.message;
   }

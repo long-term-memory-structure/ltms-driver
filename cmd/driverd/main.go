@@ -32,6 +32,7 @@ import (
 	"driver/internal/perm"
 	"driver/internal/server"
 	"driver/internal/session"
+	"driver/internal/version"
 )
 
 func main() {
@@ -555,7 +556,7 @@ func logRequests(h http.Handler) http.Handler {
 
 func banner(cfg *config.Config, s *session.Session, info llm.ModelInfo) {
 	fmt.Printf(`
-go-driver 0.2 — context window lifecycle over raw REST
+go-driver %s — context window lifecycle over raw REST
 
   listen      http://%s
   lineage     %s
@@ -571,7 +572,7 @@ go-driver 0.2 — context window lifecycle over raw REST
   cost:       driver cost        verify:    driver verify
 
 `,
-		cfg.Listen, s.Lineage, s.ID, s.Ordinal, s.ModelKey, info.Provider,
+		version.Version, cfg.Listen, s.Lineage, s.ID, s.Ordinal, s.ModelKey, info.Provider,
 		s.Window, overrideNote(cfg, info), s.Thresholds.Notice*100, s.Thresholds.Warn*100,
 		s.Thresholds.Handoff*100, cfg.StoreDir, cfg.Workspace, info.PricedAt, info.Confidence)
 }

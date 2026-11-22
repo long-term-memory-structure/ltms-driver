@@ -161,6 +161,52 @@ func TestVerifyCatchesRewrittenHistory(t *testing.T) {
 	}
 }
 
+// VERIFY CHECKS EVERY PARENT AGAINST THE NAME EACH NODE FILE CARRIES. A node file holds a copy of its own name, the
+// hash field, which is not part of the hashed bytes. Verify records each node it read under that copy and checks
+// every parent against those, so a node with a child whose copy was changed leaves the child's edge dangling, while
+// its fields still hash to its name. Keyed on the name the log gives each node instead, the same store passed.
+func TestVerifyChecksParentsAgainstTheNameEachFileCarries(t *testing.T) {
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	nodes := chain(t, s)
+	victim, child := nodes[1], nodes[2] // the user turn, and the assistant turn that names it as its parent
+	if len(child.Parents) != 1 || child.Parents[0] != victim.Hash {
+		t.Fatalf("the chain's third node does not name the second as its parent: %v", child.Parents)
+	}
+	path := s.objectPath(victim.Hash)
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := strings.Repeat("ab", 32)
+	changed := strings.Replace(string(raw), `"hash":"`+victim.Hash+`"`, `"hash":"`+other+`"`, 1)
+	if changed == string(raw) {
+		t.Fatal("the node file's copy of its own name was not found: the test cannot change it")
+	}
+	if err := os.WriteFile(path, []byte(changed), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	rep, err := s.Verify()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.OK() {
+		t.Fatalf("verify passed while the file of a node with a child carries another name (%s): the parent check is "+
+			"not keyed on the name each file carries: %+v", other, rep)
+	}
+	want := child.Hash + " -> " + victim.Hash
+	if len(rep.DanglingEdge) != 1 || rep.DanglingEdge[0] != want {
+		t.Errorf("dangling edges %v, want exactly [%s]", rep.DanglingEdge, want)
+	}
+	if len(rep.HashMismatch) != 0 || len(rep.MissingObj) != 0 {
+		t.Errorf("the node's fields still hash to its name and its file parses, but verify reports a mismatch %v or a "+
+			"missing object %v", rep.HashMismatch, rep.MissingObj)
+	}
+}
+
 func TestBlobsAreContentAddressedAndIdempotent(t *testing.T) {
 	s, err := Open(t.TempDir())
 	if err != nil {

@@ -82,6 +82,35 @@ func TestTheArmsRefuseARootWhoseClaimIsHeld(t *testing.T) {
 	}
 }
 
+// AN UNREADABLE CLAIM IS REFUSED, NOT TAKEN. An arm takes a root it did not build only when the root's claim file
+// does not exist. A claim file that exists and cannot be read names no holder the arm can see, so the arm cannot
+// tell that nothing holds the root, and it refuses as it does over a claim it can read. The claim here is a
+// directory, which exists and cannot be read as a file whoever runs the test (root reads a file of mode 0000).
+func TestTheArmsRefuseARootWhoseClaimCannotBeRead(t *testing.T) {
+	root := t.TempDir()
+	lock := filepath.Join(ident.MutableDir(root), "uspcs.lock")
+	if err := os.MkdirAll(lock, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.ReadFile(lock); err == nil {
+		t.Fatalf("%s reads as a file, so this test measures nothing", lock)
+	}
+
+	err := refuseAHeldClaim(root, "")
+	if err == nil {
+		t.Fatalf("an arm accepted the root %s while its claim %s exists and cannot be read: it would boot a second "+
+			"daemon on a root whose holder it could not see", root, lock)
+	}
+	for _, says := range []string{lock, "could not be read"} {
+		if !strings.Contains(err.Error(), says) {
+			t.Errorf("the refusal does not say %q: %v", says, err)
+		}
+	}
+	if fi, serr := os.Stat(lock); serr != nil || !fi.IsDir() {
+		t.Errorf("the arm changed or removed the claim it refused over (%v)", serr)
+	}
+}
+
 func TestAnArmReleasesOnlyTheClaimOfTheDaemonItKilled(t *testing.T) {
 	root := t.TempDir()
 	lock, held := plantClaim(t, root, 4242)

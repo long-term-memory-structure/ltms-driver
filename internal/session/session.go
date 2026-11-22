@@ -610,6 +610,22 @@ func (e *Engine) BalanceCheck(ctx context.Context) (BalanceCheck, error) {
 // decimal places. It is the reason a small run cannot calibrate anything.
 const balanceResolutionUSD = 0.01
 
+// thresholdsFor is the configured thresholds as a window of this size can use
+// them. The handoff must itself fit in the window it is closing: the request
+// that asks for it carries the whole history plus room for the document. Pull
+// the threshold down if the configured one would not leave that room.
+//
+// ⚠ IT IS A FUNCTION OF THE WINDOW, so every place that sets a window sets the
+// thresholds from it: openWindow, and SwitchModel, which used to recompute the
+// window and keep the threshold computed for the old one.
+func (e *Engine) thresholdsFor(window int) config.Thresholds {
+	th := e.cfg.Thresholds
+	if ceiling := 1.0 - float64(e.cfg.HandoffMaxTokens+768)/float64(window); th.Handoff > ceiling {
+		th.Handoff = ceiling
+	}
+	return th
+}
+
 // openWindow creates a session. handoffDoc and parent are empty for a genesis
 // window and set when the window is a successor.
 func (e *Engine) openWindow(ctx context.Context, modelKey, handoffDoc, parent, reason string) (*Session, error) {
@@ -661,13 +677,7 @@ func (e *Engine) openWindow(ctx context.Context, modelKey, handoffDoc, parent, r
 		maxOut = info.MaxOutput
 	}
 
-	th := e.cfg.Thresholds
-	// The handoff must itself fit in the window it is closing: the request that
-	// asks for it carries the whole history plus room for the document. Pull the
-	// threshold down if the configured one would not leave that room.
-	if ceiling := 1.0 - float64(e.cfg.HandoffMaxTokens+768)/float64(window); th.Handoff > ceiling {
-		th.Handoff = ceiling
-	}
+	th := e.thresholdsFor(window)
 
 	s := &Session{
 		ID:         newID("s"),
@@ -1188,13 +1198,15 @@ func (e *Engine) SwitchModel(ctx context.Context, modelKey string) error {
 	if o := e.cfg.WindowOverride; o > 0 && o < window {
 		window = o
 	}
-	payload, _ := json.Marshal(map[string]any{"from": old, "to": modelKey, "window": window})
+	th := e.thresholdsFor(window)
+	payload, _ := json.Marshal(map[string]any{"from": old, "to": modelKey, "window": window, "thresholds": th})
 	if err := e.appendNode(dag.TypeModelSwitch, payload); err != nil {
 		return err
 	}
 	e.cur.ModelKey = modelKey
 	e.cur.Info = info
 	e.cur.Window = window
+	e.cur.Thresholds = th
 	if info.MaxOutput > 0 && e.cfg.MaxOutput > info.MaxOutput {
 		e.cur.MaxOutput = info.MaxOutput
 	} else {

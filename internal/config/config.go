@@ -164,6 +164,10 @@ type Config struct {
 	SecretsFile string            `json:"secrets_file"`
 	Secrets     map[string]string `json:"-"` // provider -> key, never serialized
 
+	// storeDirAsGiven and workspaceAsGiven are store_dir and workspace as driver.json gives them, before Load makes
+	// them absolute, so a refusal can echo what the operator wrote.
+	storeDirAsGiven, workspaceAsGiven string
+
 	// Identity is the one block in this file the substrate does not get the
 	// last word on: ident.Open holds every field of it to root-owned
 	// identity/install.json and the record wins. See Identity above.
@@ -238,6 +242,7 @@ func Load(root string) (*Config, error) {
 		return nil, err
 	}
 
+	cfg.storeDirAsGiven, cfg.workspaceAsGiven = cfg.StoreDir, cfg.Workspace
 	cfg.StoreDir = cfg.abs(cfg.StoreDir)
 	cfg.Workspace = cfg.abs(cfg.Workspace)
 
@@ -419,6 +424,85 @@ func (c *Config) SystemPrompt() (string, error) {
 		return "", err
 	}
 	return string(b), nil
+}
+
+// CheckStoreAndWorkspace refuses a store_dir or a workspace that is var/ itself, or that holds the secrets file, the
+// lease (var/lease.json) or the claim file (var/uspcs.lock), every path with its symlinks evaluated (a path that does
+// not exist yet, through its deepest existing directory). The daemon calls it at start, after it holds its claim.
+//
+// ⛔ THE AGENT'S FILE TOOLS REACH EVERYTHING IN THE WORKSPACE, and every local user can drive the agent through the
+// API. Measured before this check: workspace set to "var" started the daemon, and a user in no group of the install
+// had the agent read_file var/secrets.txt, var/lease.json and var/uspcs.lock; their content reached that user's
+// GET /api/log and GET /api/transcript, and the provider. The store is not reached by read_file, but var/ itself and a
+// directory holding those files are refused for store_dir too: it is where the daemon writes what the API serves.
+func (c *Config) CheckStoreAndWorkspace() error {
+	rootReal, err := filepath.EvalSymlinks(c.Root)
+	if err != nil {
+		return err
+	}
+	mutable := resolveExisting(ident.MutableDir(rootReal))
+	secrets := ""
+	if c.SecretsFile != "" {
+		secrets = resolveExisting(c.abs(c.SecretsFile))
+	}
+	kept := []struct{ what, path string }{
+		{fmt.Sprintf("the secrets file (secrets_file = %q)", c.SecretsFile), secrets},
+		{"the lease", resolveExisting(ident.LeasePath(rootReal))},
+		{"the claim file", resolveExisting(ident.ClaimPath(rootReal))},
+	}
+	path := filepath.Join(c.Root, "driver.json")
+	for _, d := range []struct{ key, given, dir, fix string }{
+		{"store_dir", c.storeDirAsGiven, c.StoreDir, "var/store"},
+		{"workspace", c.workspaceAsGiven, c.Workspace, "var/workspace"},
+	} {
+		if d.dir == "" {
+			continue
+		}
+		real := resolveExisting(d.dir)
+		var why []string
+		if real == mutable {
+			why = append(why, "is var/ itself")
+		}
+		for _, k := range kept {
+			if k.path != "" && insideDir(real, k.path) {
+				why = append(why, "holds "+k.what+" "+k.path)
+			}
+		}
+		if len(why) == 0 {
+			continue
+		}
+		given := d.given
+		if given == "" {
+			given = d.dir
+		}
+		return &ConfinementError{Key: d.key, Value: given, Resolved: real,
+			Why: strings.Join(why, ", and ") + ". The agent's file tools reach everything in the workspace and every " +
+				"local user can drive the agent through the API, and the store is what the API serves: neither may hold " +
+				"the files var/ keeps for the daemon alone.",
+			Next: fmt.Sprintf("set %q to %q (sudoedit %s), then start driverd -root %s again", d.key, d.fix, path, c.Root)}
+	}
+	return nil
+}
+
+// resolveExisting evaluates every symlink in p, or, when p does not exist yet, in its deepest existing ancestor, with
+// the rest of p joined on: where p is, or would be created.
+func resolveExisting(p string) string {
+	p = filepath.Clean(p)
+	probe := p
+	for {
+		if real, err := filepath.EvalSymlinks(probe); err == nil {
+			rest, err := filepath.Rel(probe, p)
+			if err != nil {
+				return p
+			}
+			return filepath.Join(real, rest)
+		}
+		parent := filepath.Dir(probe)
+		if parent == probe {
+			return p
+		}
+		probe = parent
+	}
 }
 
 // ConfinementError is a file driver.json names that the daemon refuses to read:

@@ -80,6 +80,14 @@ func InstallRecordPath(root string) string {
 // which directory that is.
 func MutableDir(root string) string { return filepath.Join(root, mutableDirName) }
 
+// LeasePath is var/lease.json and ClaimPath is var/uspcs.lock, the daemon's own files in the mutable half. They are
+// exported for the start check that keeps store_dir and workspace from holding them (internal/config), and they are
+// the values of the unexported spellings this package uses.
+func LeasePath(root string) string { return leasePath(root) }
+
+// ClaimPath: see LeasePath.
+func ClaimPath(root string) string { return claimPath(root) }
+
 // PrincipalIDSeparator is the separator in Principal.ID's POSIX form,
 // "uid:gid" (v3 spec :306).
 //

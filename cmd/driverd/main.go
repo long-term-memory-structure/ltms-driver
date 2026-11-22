@@ -127,6 +127,10 @@ func main() {
 	// and prepareMemoryRoots CREATE what they are given.
 	mustHoldingClaim(requireInsideMutableHalf(cfg))
 
+	// Neither store_dir nor the workspace may be var/ itself or hold the secrets file, the lease or the claim file:
+	// the agent's file tools reach everything in the workspace, and every local user can drive the agent.
+	mustHoldingClaim(cfg.CheckStoreAndWorkspace())
+
 	// The address the API listens on is its only fence: it has no authentication. The daemon judges the address it
 	// will listen on, after -listen has overridden driver.json's, and names where that value came from. A name is
 	// resolved there, and the server listens on the address that was checked, not on the name.

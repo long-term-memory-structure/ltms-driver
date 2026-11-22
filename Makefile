@@ -91,7 +91,9 @@ install: build
 # A pre-check in this file would be a SECOND mechanism producing the refusal the
 # daemon already produces — two guards, one observable outcome, and a seam that
 # had been deleted would still look like it was working from in here. The daemon
-# refuses, in its own words, naming the installer.
+# refuses, in its own words, naming the installer: a root with no driver.json
+# identity block (one `make install` never made) names `make install`; a root
+# with one and no var/ or no identity/install.json names the elevated installer.
 run: build
 	$(BIN)/driverd -root $(ROOT)
 

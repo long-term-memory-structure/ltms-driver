@@ -43,6 +43,16 @@ import (
 // read twice in one expression; there is nowhere for the two to drift apart.
 func openIdentity(cfg *config.Config) (ident.Identity, ident.Claim, error) {
 	iss, err := ident.NewIssuer(cfg.Identity.Issuer)
+	if err != nil && cfg.Identity.Issuer == "" {
+		// ★ NO ISSUER AT ALL IS A ROOT THE INSTALLER NEVER MADE: `make install`
+		// writes driver.json's identity block, so a root without one is the
+		// source tree, an empty directory, or a root before its install. The
+		// refusal names the step that was skipped.
+		return nil, nil, fmt.Errorf("driver.json identity.issuer: %w. %s has no driver.json with an "+
+			"identity block, so it is not an install root: `make install ROOT=<root>` makes one (it runs "+
+			"cmd/driver-install with sudo and writes driver.json), then start driverd -root <root>",
+			err, cfg.Root)
+	}
 	if err != nil {
 		return nil, nil, fmt.Errorf("driver.json identity.issuer: %w", err)
 	}

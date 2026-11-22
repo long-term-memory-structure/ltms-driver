@@ -2,9 +2,13 @@
 // the model providers over raw REST, and serves the API, the SSE stream and the
 // web UI.
 //
-//	driverd                      # defaults, from ./driver.json
-//	driverd -listen :9000 -open  # different port, open the UI
-//	driverd -model anthropic:claude-haiku-4-5 -window 8000
+//	driverd -root /opt/driver/dev                # an install root `make install` made
+//	driverd -root /opt/driver/dev -listen :9000 -open
+//	driverd -root /opt/driver/dev -model anthropic:claude-haiku-4-5 -window 8000
+//
+// -root defaults to the current directory, and driverd refuses to start in a
+// directory the installer did not make, the source tree among them: the
+// refusal names `make install`.
 package main
 
 import (

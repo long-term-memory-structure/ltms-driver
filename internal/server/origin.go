@@ -54,6 +54,11 @@ const (
 	// wildcard is written down once, here, so that the two places that REFUSE
 	// it refuse the same string. It is never written into a response.
 	wildcard = "*"
+
+	// opaqueOrigin is what a browser sends as the Origin of an OPAQUE origin:
+	// every sandboxed frame, data: URL and file:// page, on every site. It names
+	// no one, so it is refused as a request's origin exactly as wildcard is.
+	opaqueOrigin = "null"
 )
 
 // allowedOrigin is the ONE decision this policy makes, and the only place the
@@ -98,7 +103,15 @@ func (s *Server) allowedOrigin(origin string) (string, bool) {
 	//     It grants nothing, so the list that names only it is a list that
 	//     allows nobody — which is the correct reading of an allow-list that
 	//     cannot be widened into an allow-all by anyone, root included.
-	if origin == wildcard {
+	//
+	// ⛔ AND "null" WITH IT, found by the browser review (2026-11-21, F3) after
+	// the paragraph above was written: an entry of "null" widens the list the
+	// same way, because every sandboxed frame, data: URL and file:// page on
+	// every site sends Origin: null. A record listing it let a sandboxed frame on
+	// another page pass the preflight, queue an operator line and read the system
+	// prompt (Firefox 160). Refused on the request side, a "null" entry can match
+	// nothing, as a "*" entry cannot: TestANullOrWildcardEntryInTheRecordGrantsNothing.
+	if origin == wildcard || origin == opaqueOrigin {
 		return "", false
 	}
 	for _, allowed := range s.id.Record().Origins {

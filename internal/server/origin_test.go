@@ -544,6 +544,69 @@ func TestAWildcardInTheRecordGrantsNothing(t *testing.T) {
 	}
 }
 
+// TestANullOrWildcardEntryInTheRecordGrantsNothing is the arm behind a defect
+// the browser review FOUND (2026-11-21, F3): the code refused an entry of "*"
+// and not an entry of "null", which widens the list the same way.
+//
+// "null" is not the origin of anything. It is how a browser serialises an
+// OPAQUE origin, so every sandboxed frame, every data: URL and every file://
+// page, on every site, sends exactly that string. A record listing it lists
+// all of them: in Firefox 160 a sandboxed frame on another page passed the
+// preflight, queued an operator line and read the system prompt, with
+// credentials. The installer writes any -origin string it is given.
+//
+// ⟹ Like "*", "null" in the record grants nothing, at all three places a
+// listed origin shows: the preflight, the state change (guard's 403) and the
+// read's Access-Control-Allow-Origin. The control is the listed origin beside
+// it, which keeps all three.
+func TestANullOrWildcardEntryInTheRecordGrantsNothing(t *testing.T) {
+	for _, entry := range []string{"null", wildcard} {
+		t.Run("record ["+entry+" "+listedOrigin+"]", func(t *testing.T) {
+			s := newServer(t, &fakeIdentity{origins: []string{entry, listedOrigin}})
+			preflight := func(origin string) *http.Response {
+				r := httptest.NewRequest(http.MethodOptions, "/api/inject", nil)
+				r.Host = daemonHost
+				r.Header.Set(hdrOrigin, origin)
+				r.Header.Set(hdrRequestMethod, http.MethodPost)
+				r.Header.Set(hdrRequestHeaders, "content-type")
+				w := httptest.NewRecorder()
+				s.Handler().ServeHTTP(w, r)
+				return w.Result()
+			}
+
+			// THE CONTROL FIRST: the listed origin beside the entry passes all three.
+			if got := preflight(listedOrigin).Header.Get(hdrAllowOrigin); got != listedOrigin {
+				t.Fatalf("the control failed: the listed origin's preflight got %s = %q", hdrAllowOrigin, got)
+			}
+			if resp, body := send(t, s, http.MethodPost, "/api/inject", daemonHost, true, listedOrigin, "application/json", `{"text":"x"}`); resp.StatusCode != http.StatusOK {
+				t.Fatalf("the control failed: the listed origin's POST got %d (%q)", resp.StatusCode, body)
+			}
+			if got := probe(t, s, http.MethodGet, "/api/system", listedOrigin).Header.Get(hdrAllowOrigin); got != listedOrigin {
+				t.Fatalf("the control failed: the listed origin's read got %s = %q", hdrAllowOrigin, got)
+			}
+
+			pf := preflight(entry)
+			for _, h := range []string{hdrAllowOrigin, hdrAllowCredentials, hdrAllowMethods, hdrAllowHeaders} {
+				if hasHeader(pf, h) {
+					t.Errorf("the preflight from Origin %q, with %q in the record, got %s: %q: every sandboxed frame, "+
+						"data: URL and file:// page on every site sends that origin", entry, entry, h, pf.Header.Get(h))
+				}
+			}
+			if resp, body := send(t, s, http.MethodPost, "/api/inject", daemonHost, true, entry, "application/json", `{"text":"x"}`); resp.StatusCode != http.StatusForbidden || strings.Contains(body, "queued") {
+				t.Errorf("POST /api/inject from Origin %q, with %q in the record: status %d (%q), want 403",
+					entry, entry, resp.StatusCode, body)
+			}
+			rd := probe(t, s, http.MethodGet, "/api/system", entry)
+			for _, h := range []string{hdrAllowOrigin, hdrAllowCredentials} {
+				if hasHeader(rd, h) {
+					t.Errorf("GET /api/system from Origin %q, with %q in the record, got %s: %q: the page reads "+
+						"the system prompt", entry, entry, h, rd.Header.Get(h))
+				}
+			}
+		})
+	}
+}
+
 // ---------------------------------------------------------------------------
 // THE MATCH IS EXACT — the property none of the four states above separates.
 // ---------------------------------------------------------------------------

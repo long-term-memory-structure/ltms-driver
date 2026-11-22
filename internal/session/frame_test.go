@@ -85,6 +85,37 @@ func TestRefreshBaseLeavesTheStandingPromptWhenTheFileGoesBad(t *testing.T) {
 	}
 }
 
+// A prompt file changed after start to lead out of the install root (here, replaced by a symlink to a file outside it)
+// is refused at the read a window opening makes: the standing frame stays, nothing of the outside file is taken, and
+// the refusal is published on the event stream rather than passing in silence.
+func TestRefreshBaseRefusesAPromptThatNowLeadsOutOfTheRoot(t *testing.T) {
+	e, path := engineWithPromptFile(t, "RULES: alpha")
+	outside := filepath.Join(t.TempDir(), "elsewhere.md")
+	if err := os.WriteFile(outside, []byte("R5-OUTSIDE-THE-ROOT"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, path); err != nil {
+		t.Fatal(err)
+	}
+	e.refreshBase()
+	got := e.composeSystem("", 2)
+	if strings.Contains(got, "R5-OUTSIDE-THE-ROOT") || !strings.Contains(got, "alpha") {
+		t.Errorf("the next window's frame took the file outside the root, or dropped the standing one: %q", got)
+	}
+	said := false
+	for _, ev := range e.Bus.Recent() {
+		if ev.Type == EvError && strings.Contains(ev.Text, "system_prompt_file") && strings.Contains(ev.Text, "outside the install root") {
+			said = true
+		}
+	}
+	if !said {
+		t.Errorf("the refusal was not published on the event stream: %+v", e.Bus.Recent())
+	}
+}
+
 func TestSystemHashIsTheDaemonsOwnWitness(t *testing.T) {
 	// Checked against constants from outside this program. sha256("") and
 	// sha256("abc") are published values; if the hash agreed only with itself it

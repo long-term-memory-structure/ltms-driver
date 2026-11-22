@@ -744,6 +744,14 @@ func systemHash(system string) string {
 // lineage is an event in the record rather than something inferred later.
 func (e *Engine) refreshBase() {
 	next, err := e.cfg.SystemPrompt()
+	var refused *config.ConfinementError
+	if errors.As(err, &refused) {
+		// A file the daemon refuses to read (outside the install root, inside var/, or the secrets file) leaves the
+		// base standing like any failed read, and says so on the event stream: a symlink changed after start is
+		// the case, and it must not pass in silence.
+		e.publish(EvError, "the base system prompt was not read again, and the one in use stands: "+refused.Error(), nil)
+		return
+	}
 	if err != nil || strings.TrimSpace(next) == "" {
 		return
 	}

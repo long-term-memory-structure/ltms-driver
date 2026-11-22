@@ -3,8 +3,10 @@ package config
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"os"
 	"path/filepath"
@@ -238,7 +240,19 @@ func Load(root string) (*Config, error) {
 	cfg.StoreDir = cfg.abs(cfg.StoreDir)
 	cfg.Workspace = cfg.abs(cfg.Workspace)
 
-	secrets, err := LoadSecrets(cfg.abs(cfg.SecretsFile))
+	// The two files driver.json names for the daemon to READ are held to the
+	// install root before either is read: the secrets file here, the system
+	// prompt here and again at every read (SystemPrompt). See confine.
+	secretsPath, err := cfg.confinedSecretsPath()
+	if err != nil {
+		return nil, err
+	}
+	if cfg.SystemPromptFile != "" {
+		if _, err := cfg.confinedPromptPath(); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, err
+		}
+	}
+	secrets, err := LoadSecrets(secretsPath)
 	if err != nil {
 		return nil, err
 	}
@@ -302,19 +316,171 @@ func CheckListen(seat, addr, next string) error {
 		"(127.0.0.0/8, ::1 or localhost).\n  next: %s", seat, addr, why, next)
 }
 
-// SystemPrompt returns the main agent's system prompt, or "" if none is set.
+// SystemPrompt returns the main agent's system prompt, or "" if none is set
+// or the file does not exist.
+//
+// ⛔ THE FILE IS HELD TO THE INSTALL ROOT AT EVERY READ, not only at start,
+// because the daemon reads it again each time a window opens and a symlink on
+// its path can be changed in between. Each read resolves system_prompt_file
+// with every symlink evaluated and refuses it outside the install root, inside
+// var/, or as the secrets file (confinedPromptPath); then it opens that path
+// through the install root's directory handle (os.Root), so a path changed
+// after the check cannot take the read outside the root; and it compares the
+// file it opened with the secrets file. What remains: a change made between the
+// check and the read could still point the read at another file inside var/.
+// On a root the installer built, every directory outside var/ is root's, so
+// only root can make that change.
 func (c *Config) SystemPrompt() (string, error) {
 	if c.SystemPromptFile == "" {
 		return "", nil
 	}
-	b, err := os.ReadFile(c.abs(c.SystemPromptFile))
+	p, err := c.confinedPromptPath()
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	rootReal, err := filepath.EvalSymlinks(c.Root)
+	if err != nil {
+		return "", err
+	}
+	rel, err := filepath.Rel(rootReal, p)
+	if err != nil {
+		return "", err
+	}
+	r, err := os.OpenRoot(rootReal)
+	if err != nil {
+		return "", err
+	}
+	defer r.Close()
+	f, err := r.Open(rel)
 	if os.IsNotExist(err) {
 		return "", nil
 	}
 	if err != nil {
 		return "", err
 	}
+	defer f.Close()
+	if fi, err := f.Stat(); err == nil && c.isSecretsFile(fi) {
+		return "", c.promptRefusal(p, c.isTheSecretsFile())
+	}
+	b, err := io.ReadAll(f)
+	if err != nil {
+		return "", err
+	}
 	return string(b), nil
+}
+
+// ConfinementError is a file driver.json names that the daemon refuses to read:
+// the secrets file or the system prompt outside the install root, or the system
+// prompt inside var/ or the secrets file itself. It names the key, its value as
+// driver.json gives it, the path it resolves to, why, and the next command.
+type ConfinementError struct {
+	Key, Value, Resolved, Why, Next string
+}
+
+func (e *ConfinementError) Error() string {
+	return fmt.Sprintf("driver.json %s = %q resolves to %s, which %s\n  next: %s", e.Key, e.Value, e.Resolved, e.Why, e.Next)
+}
+
+// confinedSecretsPath resolves secrets_file with every symlink evaluated and
+// returns that path when it lies inside the install root. A file that does not
+// exist is not refused here (the keys may come from the environment): its
+// lexical path is returned, and LoadSecrets finds no file there.
+func (c *Config) confinedSecretsPath() (string, error) {
+	if c.SecretsFile == "" {
+		return "", nil // no secrets file: LoadSecrets finds none, and the keys come from the environment
+	}
+	p := c.abs(c.SecretsFile)
+	real, rootReal, err := c.resolve(p)
+	if errors.Is(err, fs.ErrNotExist) {
+		return p, nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if !insideDir(rootReal, real) {
+		return "", &ConfinementError{Key: "secrets_file", Value: c.SecretsFile, Resolved: real,
+			Why: "is outside the install root " + rootReal + ". driverd reads its API keys only from a file inside " +
+				"the install root.",
+			Next: fmt.Sprintf("put the keys in %s (chmod 600) and set \"secrets_file\" to \"var/secrets.txt\" "+
+				"(sudoedit %s), or set them in the environment, then start driverd -root %s again",
+				filepath.Join(ident.MutableDir(rootReal), "secrets.txt"), filepath.Join(c.Root, "driver.json"), c.Root)}
+	}
+	return real, nil
+}
+
+// confinedPromptPath resolves system_prompt_file with every symlink evaluated
+// and returns that path when it lies inside the install root, outside var/, and
+// is not the secrets file. A file that does not exist returns an error that
+// errors.Is(fs.ErrNotExist) matches.
+func (c *Config) confinedPromptPath() (string, error) {
+	real, rootReal, err := c.resolve(c.abs(c.SystemPromptFile))
+	if err != nil {
+		return "", err
+	}
+	if !insideDir(rootReal, real) {
+		return "", c.promptRefusal(real, "is outside the install root "+rootReal+". The system prompt is served to "+
+			"every local user through GET /api/system and sent to the provider with every turn, so driverd reads it "+
+			"only from inside the install root.")
+	}
+	mutable := ident.MutableDir(rootReal)
+	if m, err := filepath.EvalSymlinks(mutable); err == nil {
+		mutable = m
+	}
+	if insideDir(mutable, real) {
+		return "", c.promptRefusal(real, "is inside "+mutable+", the daemon's own directory: the daemon and its agent "+
+			"write there, and the secrets file is there, so driverd never takes the system prompt from var/.")
+	}
+	if fi, err := os.Stat(real); err == nil && c.isSecretsFile(fi) {
+		return "", c.promptRefusal(real, c.isTheSecretsFile())
+	}
+	return real, nil
+}
+
+func (c *Config) promptRefusal(resolved, why string) error {
+	path := filepath.Join(c.Root, "driver.json")
+	return &ConfinementError{Key: "system_prompt_file", Value: c.SystemPromptFile, Resolved: resolved, Why: why,
+		Next: fmt.Sprintf("point \"system_prompt_file\" at a file inside %s and outside var/, such as "+
+			"identity/prompts/main.md, the prompt make install copied (sudoedit %s), then start driverd -root %s again",
+			c.Root, path, c.Root)}
+}
+
+// resolve evaluates every symlink in p and in the install root.
+func (c *Config) resolve(p string) (real, rootReal string, err error) {
+	rootReal, err = filepath.EvalSymlinks(c.Root)
+	if err != nil {
+		return "", "", err
+	}
+	real, err = filepath.EvalSymlinks(p)
+	return real, rootReal, err
+}
+
+// isSecretsFile reports whether fi is the file secrets_file names (the same
+// file, through any path or link).
+func (c *Config) isSecretsFile(fi os.FileInfo) bool {
+	if c.SecretsFile == "" {
+		return false
+	}
+	si, err := os.Stat(c.abs(c.SecretsFile))
+	return err == nil && os.SameFile(fi, si)
+}
+
+// insideDir reports whether p is dir or a path beneath it (filepath.Rel, not a
+// string prefix: <root>/var-old is not inside <root>/var).
+func insideDir(dir, p string) bool {
+	rel, err := filepath.Rel(dir, p)
+	if err != nil {
+		return false
+	}
+	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+// isTheSecretsFile is the reason given when the system prompt is the secrets file, by any path or link.
+func (c *Config) isTheSecretsFile() string {
+	return fmt.Sprintf("is the secrets file driver.json names (secrets_file = %q): the system prompt is served to every "+
+		"local user through GET /api/system and sent to the provider with every turn.", c.SecretsFile)
 }
 
 // LoadSecrets parses the "Provider: key" file. Environment variables win over

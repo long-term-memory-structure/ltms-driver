@@ -93,13 +93,13 @@ The Makefile variables, with their defaults: `ROOT` (`/opt/driver/dev`), `ACCOUN
 
 ## Configuration
 
-`driver.json` sits at the top of the install root, `root:<operator group>` 0644: change it with `sudo` (`sudoedit /opt/driver/dev/driver.json`), then restart the daemon. Relative paths in it are resolved against the install root. A key that is absent takes the default below; `make install` writes `listen`, `store_dir`, `workspace`, `secrets_file`, `system_prompt_file`, `model` and the `identity` block.
+`driver.json` sits at the top of the install root, `root:<operator group>` 0644: change it with `sudo` (`sudoedit /opt/driver/dev/driver.json`), then restart the daemon. The daemon refuses to start when its group or other users can write it. Relative paths in it are resolved against the install root. A key that is absent takes the default below; `make install` writes `listen`, `store_dir`, `workspace`, `secrets_file`, `system_prompt_file`, `model` and the `identity` block.
 
 | key | default | meaning |
 |---|---|---|
-| `listen` | `127.0.0.1:8178` | the HTTP address of the API, the event stream and the web UI; must be a loopback address (127.0.0.0/8, `::1` or `localhost`) |
-| `store_dir` | `var/store` | the DAG, its log, blobs, handoff files and metrics; must be inside `var/` |
-| `workspace` | `var/workspace` | the only directory the file tools can reach; must be inside `var/`, and `var/` itself is accepted, which puts the secrets file within their reach (see the known limits) |
+| `listen` | `127.0.0.1:8178` | the HTTP address of the API, the event stream and the web UI; must be a loopback address (an IP address in 127.0.0.0/8 or `::1`, or a host name every address of which is one of those: the daemon listens on the address it checked) |
+| `store_dir` | `var/store` | the DAG, its log, blobs, handoff files and metrics; must be inside `var/`, not `var/` itself, and not hold the secrets file, `var/lease.json` or the claim file |
+| `workspace` | `var/workspace` | the only directory the file tools can reach; must be inside `var/`, not `var/` itself, and not hold the secrets file, `var/lease.json` or the claim file |
 | `model` | `deepseek:deepseek-chat` | `provider:model`, a key of the catalog (`driver models`) |
 | `window_override` | `24000` | the window size in tokens, when smaller than the model's; 0 uses the model's window |
 | `max_output` | `1500` | the most output tokens asked for per response, lowered to fit the room left in the window |
@@ -118,7 +118,7 @@ The Makefile variables, with their defaults: `ROOT` (`/opt/driver/dev`), `ACCOUN
 | `identity.issuer` | none | `local`; must equal the record's authority |
 | `identity.lease_ttl` | `1h` | how long the authority's answer stands before it is asked again; a string such as `"12h"`, never a number |
 
-The daemon refuses to start when `identity` disagrees with `identity/install.json`, when it is not running as the record's account, or when `store_dir` or `workspace` is outside `var/`; and when `listen`, `secrets_file`, `system_prompt_file` or the secrets file's mode breaks the rules above. Each refusal names what it refused (the key and its value, or the secrets file and its mode) and the next command. A `models.json` in the install root adds models to the embedded catalog, or replaces entries with the same key.
+The daemon refuses to start when `identity` disagrees with `identity/install.json`, when it is not running as the record's account, or when `store_dir` or `workspace` is outside `var/`; and when `listen`, `store_dir`, `workspace`, `secrets_file`, `system_prompt_file`, the secrets file's mode or `driver.json`'s mode breaks the rules above. Each refusal names what it refused (the key and its value, or the file and its mode) and the next command. A `models.json` in the install root adds models to the embedded catalog, or replaces entries with the same key.
 
 The `driver.json` at the top of this repository shows the other keys with example values. It is not an install's configuration: it has no `identity` block, and its `store_dir` and `workspace` are not inside a `var/`.
 

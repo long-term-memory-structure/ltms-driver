@@ -22,7 +22,7 @@ After every response the driver knows how full the window is: the provider repor
 
 The base prompt is read again from `system_prompt_file` each time a window opens; a failed or empty read keeps the one in use. The agent can ask how full its window is at any time with the `context_status` tool, keep durable notes with `note`, and run a task in a separate window with `spawn_subagent`, which returns only the subagent's final text.
 
-The transcript is never rewritten. Each event is a DAG node whose name is the SHA-256 of its bytes, and those bytes name its parents; `driver verify` reports any node whose bytes no longer match its name and any parent that is missing. A handoff is an edge: the next window's first node names the previous window's handoff node as its parent.
+The transcript is never rewritten. Each event is a DAG node named by the SHA-256 of its fields (the node encoded with its own name left empty), and those fields name its parents. `driver verify` reads every node and reports any whose fields no longer hash to its name, any whose file is missing or no longer parses, and any parent that is missing. It checks the fields, not the file's bytes: whitespace added to a node file, a key that no node has, or a changed copy of its own name inside the file still verifies. A handoff is an edge: the next window's first node names the previous window's handoff node as its parent.
 
 ## Requirements
 
@@ -69,6 +69,8 @@ The root it builds:
 | `identity/prompts/main.md` | `root:root` | 0644 | the system prompt, copied from `PROMPT` |
 | `var/` | `<account>:<operator group>` | 0710 | the daemon's files: store, workspace, memory and transcripts, lease, claim file, secrets file |
 | `driver.json` | `root:<operator group>` | 0664 | the configuration, written by `make install` |
+
+The operator group can pass through `var/` but cannot list it or change its entries, and it reads what the daemon makes readable under it: with the usual umask 022, `var/store` (the user's turns included), `var/transcripts`, `var/memory` and `var/workspace`. `var/secrets.txt`, `var/lease.json` and `var/uspcs.lock` are the account's alone (0600), and a user outside the group reaches nothing under `var/`.
 
 The Makefile variables, with their defaults: `ROOT` (`/opt/driver/dev`), `ACCOUNT` (your user name), `PRINCIPAL` (`ACCOUNT`), `OPERATOR_GROUP` (your primary group), `ISSUER` (`local`, the only issuer that works), `PROMPT` (`prompts/main.md`), `LEASE_TTL` (`12h`) and `MODEL` (`deepseek:deepseek-v4-flash`). `driver-install` itself also takes `-origin` (repeatable) for the CORS allow-list and `-profile` and `-adopted-head`, which nothing reads yet. Write an `-origin` exactly as a browser sends it (`scheme://host[:port]`): the match is exact, and `null` and `*` grant nothing. The installer writes whatever string it is given.
 
@@ -182,15 +184,15 @@ go build -race -o bin/driverd-race ./cmd/driverd
 ```sh
 make test-unprivileged    # every test but the four install-root tests: no install root, no sudo
 make race-unprivileged    # the same under the race detector
-make counts    # the same with -json into bin/test.json, then the pass, fail and skip counts
+make counts    # the same with -json into bin/test.json, then the pass, fail and skip counts and go test's status
 make vet    # go vet ./...
 make test    # go test ./...: the full suite, the four install-root tests included
 make race    # go test -race -count=1 ./...
 ```
 
-`make test-unprivileged` needs no install root and no sudo, calls no sudo, and passes on any machine. The full suite (`make test`, `make race`) runs four tests more. Four tests in `cmd/driverd` need an install root and passwordless sudo: `TestSeamHoldsAnIssuedIdentityForTheProcessLifetime`, `TestSeamRefusesWhenDriverJSONDisagreesWithTheRecord`, `TestBootSeatsEveryRuntimeWritePathInsideTheMutableHalf` and `TestBootRefusesAnUnmigratedConfiguration`. Without both they fail rather than skip, by design, so on a machine without them `make test` and `make race` exit non-zero with exactly those four failing, and each failure says what it needs.
+`make test-unprivileged` needs no install root and no sudo, and calls no sudo. It passes when an ordinary user who owns the checkout runs it. As root, two installer tests fail, by design: under root they would measure nothing. As root or as another user on a checkout that user does not own, three more fail where they build the daemon or list its packages: git refuses to read a repository another user owns, and the build stops with `error obtaining VCS status`. The full suite (`make test`, `make race`) runs four tests more. Four tests in `cmd/driverd` need an install root and passwordless sudo: `TestSeamHoldsAnIssuedIdentityForTheProcessLifetime`, `TestSeamRefusesWhenDriverJSONDisagreesWithTheRecord`, `TestBootSeatsEveryRuntimeWritePathInsideTheMutableHalf` and `TestBootRefusesAnUnmigratedConfiguration`. Without both they fail rather than skip, by design, so on a machine without them `make test` and `make race` exit non-zero with exactly those four failing, and each failure says what it needs.
 
-**If passwordless sudo works on your machine, `make test` and `make race` use it, and they perform root operations.** With no `DRIVERD_SEAM_ROOT` the four tests build a throwaway install root under `$TMPDIR` with `sudo` and remove it afterwards with `sudo rm -rf`. With `DRIVERD_SEAM_ROOT=<root>` (or `make seam ROOT=<root>`, which runs the tests whose names contain `Seam`) they use that root, and they still need passwordless sudo: they replace its `driver.json` with `sudo` for each test and put back its content and its mode afterwards, keep their test key in `var/seam-test-secrets.txt` (never in `var/secrets.txt`) and remove it, and boot a daemon on that root. To run the suite without handing it root, run `make test-unprivileged`, or run it in a container as an ordinary user:
+**If passwordless sudo works on your machine, `make test` and `make race` use it, and they perform root operations.** With no `DRIVERD_SEAM_ROOT` the four tests build a throwaway install root under `$TMPDIR` with `sudo` and remove it afterwards with `sudo rm -rf`. With `DRIVERD_SEAM_ROOT=<root>` (or `make seam ROOT=<root>`, which runs the tests whose names contain `Seam`) they use that root, and they still need passwordless sudo: they replace its `driver.json` with `sudo` for each test and put back its content and its mode afterwards, keep their test key in `var/seam-test-secrets.txt` (never in `var/secrets.txt`) and remove it, and boot a daemon on that root. They refuse a root whose claim file, `var/uspcs.lock`, exists: stop the root's daemon first (SIGINT or SIGTERM releases the claim), and if it was killed, remove the file yourself. They used to remove it, which took the root from its running daemon and booted a second daemon on its store. To run the suite without handing it root, run `make test-unprivileged`, or run it in a container as an ordinary user:
 
 ```sh
 docker run --rm -v "$PWD":/src -w /src golang:1.26 sh -c \
@@ -198,9 +200,9 @@ docker run --rm -v "$PWD":/src -w /src golang:1.26 sh -c \
    runuser -u builder -- env HOME=/home/builder PATH="$PATH" make test-unprivileged'
 ```
 
-The image runs as root by default, and as root two installer tests fail, by design. `docker run --user 1000` alone fails sooner: `HOME` is `/`, and the Go build cache cannot be made there. The recipe makes a user with a home directory and the uid that owns your checkout, so that it can write `bin/`.
+The image runs as root by default, and as root on your checkout 5 tests fail (see above). `docker run --user 1000` alone fails sooner: `HOME` is `/`, and the Go build cache cannot be made there. The recipe makes a user with a home directory and the uid that owns your checkout, so that it can write `bin/`.
 
-To count a run: `go test -json ./... > test.json`, then `grep -c '"Action":"pass","Package":"[^"]*","Test":' test.json`, and the same with `fail` and `skip`. That counts top-level tests and subtests together, as the CHANGELOG does; `make counts` does it for the unprivileged set. `TestTheLayoutRenders` skips without `/usr/bin/tree`. `make race` runs one more test, which builds only under the race detector. Run the suite as an ordinary user: two installer tests fail as root. A run removes the daemon binary it builds under `$TMPDIR`. CHANGELOG.md has the counts.
+To count a run: `out=$(mktemp -d)/test.json`, then `go test -json ./... > "$out"`, then `grep -c '"Action":"pass","Package":"[^"]*","Test":' "$out"`, and the same with `fail` and `skip`. The file goes under a new temporary directory, not into the checkout. That counts top-level tests and subtests together, as the CHANGELOG does; `make counts` does it for the unprivileged set. `TestTheLayoutRenders` skips without `/usr/bin/tree`. `make race` runs one more test, which builds only under the race detector. A run removes the daemon binary it builds under `$TMPDIR`. CHANGELOG.md has the counts.
 
 ## License
 

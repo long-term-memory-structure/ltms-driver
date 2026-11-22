@@ -192,29 +192,59 @@ func (e *Engine) mechanicalHandoff(s *Session, cause error) string {
 	b.WriteString("## State\n")
 	fmt.Fprintf(&b, "- window #%d ran %d iterations, %d messages, peak pressure %.0f%%\n",
 		s.Ordinal, s.Iter, len(s.Messages), s.Peak*100)
-	fmt.Fprintf(&b, "- full transcript: session %s in the DAG (driver log --session %s)\n", s.ID, s.ID)
+	// The client takes the session as an argument: `driver log <session>`. A flag form here printed "null".
+	fmt.Fprintf(&b, "- full transcript: session %s in the DAG (driver log %s)\n", s.ID, s.ID)
 	b.WriteString("\n## Files and notes\n")
 	b.WriteString("- notes.md in your workspace — the durable notebook, read it first\n")
 
 	b.WriteString("\n## Last user turns\n")
+	turns, err := e.lastUserTurns(s, 3)
+	if err != nil {
+		fmt.Fprintf(&b, "- (they could not be read from the DAG: %v)\n", err)
+	}
+	for _, t := range turns {
+		fmt.Fprintf(&b, "- %s\n", t)
+	}
+	return b.String()
+}
+
+// lastUserTurns is the last n turns the user sent in window s, oldest first, in the user's own words: the "text" of
+// the window's user nodes in the DAG, where runIteration records it apart from the injection.
+//
+// ⛔ NOT s.Messages. There the driver's injection is PREPENDED to the user's text (injected + a blank line + text),
+// so the filter that used to stand here — skip a message that starts with "[driver]" — dropped every turn that
+// carried an injection, the first turn of every window among them, and the section came out empty. Splitting the
+// message at its first blank line would not be exact either: an operator's injected line may contain one, and a
+// user's own text may itself start with "[driver]".
+func (e *Engine) lastUserTurns(s *Session, n int) ([]string, error) {
+	nodes, err := e.store.Walk(s.ID)
+	if err != nil {
+		return nil, err
+	}
 	var turns []string
-	for i := len(s.Messages) - 1; i >= 0 && len(turns) < 3; i-- {
-		if s.Messages[i].Role != llm.RoleUser {
+	for _, nd := range nodes {
+		if nd.Type != dag.TypeUser {
 			continue
 		}
-		t := strings.TrimSpace(s.Messages[i].TextOf())
-		if t == "" || strings.HasPrefix(t, "[driver]") {
+		var p struct {
+			Text string `json:"text"`
+		}
+		if err := json.Unmarshal(nd.Payload, &p); err != nil {
+			return turns, fmt.Errorf("user node %s: %w", nd.Hash, err)
+		}
+		t := strings.TrimSpace(p.Text)
+		if t == "" {
 			continue
 		}
 		if len(t) > 300 {
 			t = t[:300] + "…"
 		}
-		turns = append(turns, t)
+		turns = append(turns, strings.ReplaceAll(t, "\n", " "))
 	}
-	for i := len(turns) - 1; i >= 0; i-- {
-		fmt.Fprintf(&b, "- %s\n", strings.ReplaceAll(turns[i], "\n", " "))
+	if len(turns) > n {
+		turns = turns[len(turns)-n:]
 	}
-	return b.String()
+	return turns, nil
 }
 
 // writeHandoffFile puts the document where both a human and the next window can

@@ -293,9 +293,9 @@ func countByType(t *testing.T, s *dag.Store) map[string]int {
 // authority at every boundary and would still refuse all the same cases. Only a
 // count that DOES NOT MOVE denies both.
 //
-// A1 v5 states the rule twice and both times conditionally — "where Live(now)
-// is FALSE the engine calls Verify" (spec.md:455) and "written back through the
-// same Issuer WHEN Live(now) IS FALSE" (spec.md:867). The free read happens at
+// The rule is conditional both times it is stated: where Live(now) is FALSE the
+// engine calls Verify, and the new lease is written back through the same Issuer
+// WHEN Live(now) IS FALSE. The free read happens at
 // every boundary; the network call happens only when the lease is not live. The
 // TTL is therefore the re-ask interval, and that is what a TTL is for.
 //
@@ -331,8 +331,8 @@ func TestALiveLeaseCrossesTheBoundaryWithoutAskingTheAuthority(t *testing.T) {
 
 	if got := id.calls(); got != before {
 		t.Errorf("crossing a window boundary on a LIVE lease moved the authority call count from %d to %d.\n"+
-			"This is the eager design, and it is not the one in the spec: A1 v5 says the engine calls "+
-			"Verify WHERE Live(now) IS FALSE (spec.md:455, :867). Under the eager rule the TTL prices "+
+			"This is the eager design, and it is not this tree's rule: the engine calls "+
+			"Verify only WHERE Live(now) IS FALSE. Under the eager rule the TTL prices "+
 			"nothing — a reachable authority is re-asked once per WINDOW instead of once per TTL — and "+
 			"every window boundary carries a network call.", before, got)
 	}

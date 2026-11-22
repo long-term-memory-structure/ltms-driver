@@ -22,10 +22,10 @@ import (
 // ⛔⛔ THE REFRESH IS LAZY, AND THAT IS THE DESIGN AND NOT AN OPTIMISATION.
 // The lease is read FREE at every boundary — Issuer() is an accessor and makes
 // no call — and Reverify() is reached ONLY where Live(now) is already false.
-// A1 v5 states the rule twice and both times it is conditional: "the refresh
-// site is internal/session, at the window boundary — WHERE Live(now) IS FALSE
-// the engine calls Verify" (spec.md:455) and "the re-minted Lease written back
-// through the same Issuer WHEN Live(now) IS FALSE" (spec.md:867).
+// The rule is conditional both times it is stated: the refresh site is
+// internal/session, at the window boundary, and WHERE Live(now) IS FALSE the
+// engine calls Verify; the re-minted Lease is written back through the same
+// Issuer WHEN Live(now) IS FALSE.
 //
 // ⟹ the TTL is the re-ask interval, and that is what a TTL is for. An eager
 // design — Verify on every boundary — would make the TTL price nothing and put
@@ -344,9 +344,9 @@ func (e *Engine) refuseBoundary(info ident.IssuerInfo, reason string, rerr error
 // reads Seq (it is written to the index at dag.go and rendered, never keyed on),
 // so this is a lie in waiting rather than a live defect — and it is the SAME
 // defect as the one this change repairs, one field over: Seq is an address
-// component and a position claim at once. Recorded as refusal-ledger row L2 in
-// this activation's STATUS.md with its trigger, not fixed here: dag.Node's field
-// set is A2's (frozen, §5.3: "no field added, none removed, none re-typed").
+// component and a position claim at once. Left open on purpose, with the
+// trigger that would close it, not fixed here: dag.Node's field set is frozen
+// (no field added, none removed, none re-typed).
 func (e *Engine) recordRefusal(l ident.Lease, reason, name string, rerr error) error {
 	if e.store == nil {
 		return errors.New("the engine holds no DAG store")

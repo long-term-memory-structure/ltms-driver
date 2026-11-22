@@ -107,7 +107,7 @@ func (f fixture) install(t *testing.T) *plan {
 }
 
 // ---------------------------------------------------------------------------
-// ① THE LAYOUT — v3 spec.md:1198-1240, invariant I2.
+// ① THE LAYOUT: the modes and owners of the split root.
 // ---------------------------------------------------------------------------
 
 // ★ THE EXPECTATIONS BELOW ARE WRITTEN OUT AS DIGITS ON PURPOSE, and this is
@@ -117,11 +117,11 @@ func (f fixture) install(t *testing.T) *plan {
 // because a value written twice can disagree with itself. But a test that
 // derived its expectations from the constants under test would assert only that
 // the code equals itself — the tautology, not the specification. These four
-// numbers come from v3's own stated verification, which is a document this
-// package does not contain:
+// numbers are the design's own stated verification, written down before the
+// code and kept here as digits:
 //
 //	stat -c '%n %U %a' <root> <root>/identity <root>/identity/install.json <root>/identity/prompts
-//	  ->  root 755 · root 755 · root 644 · root 755         (v3 spec.md:1414-1418)
+//	  ->  root 755 · root 755 · root 644 · root 755
 //
 // plus var/ at uspcs:<operator-group> 0710 from the layout block. So this table
 // is the INDEPENDENT witness, and a change to modeImmutableDir turns it red,

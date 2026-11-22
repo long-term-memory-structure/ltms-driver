@@ -310,7 +310,7 @@ func TestTheCloseRitualSealsTheTranscriptItWrites(t *testing.T) {
 	// assert that Verify names the damage. They are the detector run over a
 	// REAL population rather than a manufactured one — which is the only thing
 	// this file can add to I5's proof of the detector itself. The arms that go
-	// RED when the RITUAL breaks are the two mutants in STATUS.md's matrix.
+	// RED when the RITUAL breaks are two mutants a mutation run measured.
 	t.Run("direction A — remove the body and the seal is left naming nothing", func(t *testing.T) {
 		path, err := f.mem.TranscriptPath(s.StartedAt, s.ID)
 		if err != nil {
@@ -563,9 +563,9 @@ func TestEveryPathOutOfAWindowWritesExactlyOneSessionEnd(t *testing.T) {
 // close ritual writes transcripts/<Y>/<M>/<D>/<session>.jsonl with O_EXCL, so
 // the second window of a colliding pair cannot seal its transcript at all.
 // ⛔ NOT REPAIRED HERE. The id's format is A2 §2.6's and its regex already
-// carries a P1 (PHASE_B_ENTRY, finding 20); an integrator re-minting an address
-// would be inventing the remedy rather than implementing one. Reported in
-// STATUS.md with the measurement. The CONSEQUENCE is covered, by
+// carries a known first-priority finding; an integrator re-minting an address
+// would be inventing the remedy rather than implementing one. Reported with the
+// measurement, and not repaired. The CONSEQUENCE is covered, by
 // TestAnUnsealableTranscriptIsLeftOnDiskAndSaidToBeUnsealed: a taken address is
 // reported, never overwritten and never silently skipped.
 func TestAHandoffEndsOneWindowAndOpensTheNext(t *testing.T) {

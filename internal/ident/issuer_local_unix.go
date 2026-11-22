@@ -211,8 +211,8 @@ func localPrincipal(u *user.User, groups []string) (Principal, error) {
 		Authority: AuthorityLocal,
 		Name:      u.Username,
 		ID:        u.Uid + principalIDSeparator + u.Gid,
-		// GUID is EMPTY on the local track — v5 C-2, spec.md:507, "AD
-		// objectGUID". There is no local analogue and inventing one would be a
+		// GUID is EMPTY on the local track: it is the AD objectGUID, and
+		// there is no local analogue. Inventing one would be a
 		// self-issued identifier in the struct whose whole value is that this
 		// process did not author it.
 		GUID:   "",

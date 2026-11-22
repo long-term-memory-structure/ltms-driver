@@ -108,7 +108,7 @@ func TestNewIssuerLocalResolvesTheAccountThisProcessRunsAs(t *testing.T) {
 		t.Errorf("the resolved name %q belongs to uid %s, and this process is uid %d", p.Name, back.Uid, os.Getuid())
 	}
 
-	// v5 C-2, spec.md:507 — "AD objectGUID; EMPTY on the local track."
+	// GUID is the AD objectGUID, and it is EMPTY on the local track.
 	if p.GUID != "" {
 		t.Errorf("GUID = %q; it is the AD objectGUID and it is EMPTY on the local track", p.GUID)
 	}
@@ -194,9 +194,9 @@ func TestResolveAndVerifyAgreeOnTheRunningAccount(t *testing.T) {
 // and really does answer UnknownUserIdError. What it does NOT construct is THE
 // TRANSITION — an account valid when Open ran and revoked while the substrate
 // is running — because that needs the account the test process is running as to
-// be deleted, and it cannot delete itself. That arm is v3 spec.md:1590-1593,
-// I9 check A′: stage LIVE, local authority, `usermod`/`userdel` against a real
-// service account. It is named, not faked.
+// be deleted, and it cannot delete itself. That arm is a live-stage check with
+// the local authority: `usermod`/`userdel` against a real service account.
+// It is named, not faked.
 func TestVerifyIsRevokedWhenTheAuthorityDoesNotKnowThePrincipal(t *testing.T) {
 	uid := uidNoAccountHolds(t)
 	p := Principal{
@@ -421,8 +421,8 @@ func TestNoVerifyPathReturnsStatusUnsetWithANilError(t *testing.T) {
 // systemd-homed — that is down. So the decision is taken as a pure function
 // over the lookup's result and every arm of it is executed here.
 //
-// v3 spec.md:132-137 is what this table is holding the code to: "a network
-// partition is not a revocation." Revoked is fatal at Open; Unreachable is a
+// The rule this table holds the code to: a network partition is not a
+// revocation. Revoked is fatal at Open; Unreachable is a
 // lease the TTL runs out on. The whole difference is one errors.As.
 func TestLocalVerdictIsThreeValuedOnTheRightAxis(t *testing.T) {
 	p := Principal{Authority: AuthorityLocal, Name: "driver-uspcs", ID: "1000:1000"}

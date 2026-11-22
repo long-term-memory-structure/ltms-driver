@@ -24,8 +24,8 @@ package server
 //
 // ⚠ THE EMPTY AND NIL ARMS ARE SEPARATE TESTS AND NOT ONE TABLE ROW WITH TWO
 // INPUTS. A single arm covering "no origins" cannot tell you which spelling it
-// exercised, and the kill matrix in out/NOTES.md carries the mutant that proves
-// it: `origins == nil ⟹ allow` kills the nil arm alone and leaves the empty arm
+// exercised, and a mutation run measured the mutant that proves it:
+// `origins == nil ⟹ allow` kills the nil arm alone and leaves the empty arm
 // green. Two arms, two measurements.
 //
 // ★★ EVERY ARM ASSERTS AT THE ENTRY POINT — Handler(), through httptest,

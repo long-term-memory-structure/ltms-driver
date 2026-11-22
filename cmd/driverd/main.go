@@ -418,8 +418,7 @@ type seatedPath struct {
 // see a writer that takes no path from cfg at all — an exec'd command with its
 // own working directory, for instance — and it cannot tell a var/store the
 // operator moved the data into from a var/store dag.Open created empty this
-// morning. Both are named in this run's STATUS.md rather than implied by a
-// green here.
+// morning. Both are stated here rather than implied by a green.
 func configuredWritePaths(cfg *config.Config) []seatedPath {
 	return []seatedPath{
 		{"driver.json store_dir", cfg.StoreDir},

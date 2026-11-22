@@ -49,8 +49,8 @@
 //   - NO LIFECYCLE TRIGGER. It says WHERE a consolidation writes and never
 //     WHEN it runs. That is internal/session's, per A2 R4 N2.
 //   - NO SELECTOR FOR WHAT IS WORTH REMEMBERING. No compaction, no
-//     summarisation, no ranking of insights. brief.md 13(a) puts dispositional
-//     decision-making in-substrate categorically; A2 R4 N6 refuses it here.
+//     summarisation, no ranking of insights. Deciding what is worth keeping
+//     belongs to the substrate's own judgement, and this package refuses it.
 //   - NO SEARCH, EMBEDDING OR RETRIEVAL INDEX (N7). Retrieval is tree, grep,
 //     the path, and the sitemap projection.
 //   - NO DELETION OR OVERWRITE OF A MEMORY NODE (A2 R-5). WriteNode opens

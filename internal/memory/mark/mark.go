@@ -125,9 +125,8 @@ type turn struct {
 // carries `URI memory.URI` — so the specified signature can only ever produce
 // Marks whose URI is the zero value, and a zero URI is refused by ParseURI and
 // by memory.Root.Resolve alike. Every value it could return would be
-// inadmissible. The subject is therefore a parameter. This is recorded as a
-// defect against the frozen spec in the activation's NOTES.md, not corrected
-// silently.
+// inadmissible. The subject is therefore a parameter: a departure from the
+// specified signature, made on purpose and said here rather than silently.
 //
 // The rule, and it is the whole rule: a transcript is one JSON object per line
 // (§2.5); a line whose object carries "mark": true is marked; a MAXIMAL RUN of

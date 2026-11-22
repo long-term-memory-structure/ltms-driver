@@ -4,7 +4,7 @@ GO ?= go
 BIN := bin
 
 # ─────────────────────────────────────────────────────────────────────────────
-# ⚠⚠ D16 — THE INSTALL ROOT IS NOT THE SOURCE TREE, AND `-root .` IS GONE.
+# ⚠⚠ THE INSTALL ROOT IS NOT THE SOURCE TREE, AND `-root .` IS GONE.
 #
 # `driverd` now holds an ISSUED identity for its process lifetime or it does not
 # start, and the identity lives in an install root that is root:root 0755 with
@@ -45,7 +45,7 @@ build:
 # the split root rather than chosen — the top of the root is root:root 0755 and
 # the daemon cannot make a store there.
 #
-# ⚠⚠ IT WAS run/ AND IT IS NOW var/ (I6). Everything under this directory
+# ⚠⚠ IT WAS run/ AND IT IS NOW var/. Everything under this directory
 # PERSISTS: lease.json, secrets.txt, workspace/ and store/, the append-only DAG.
 # Under the FHS run/ means runtime state CLEARED AT BOOT, and that name is what a
 # systemd RuntimeDirectory=, a tmpfiles.d rule, a backup glob excluding */run/*
@@ -53,8 +53,8 @@ build:
 #
 # ⛔ AN EXISTING INSTALL IS NOT MIGRATED BY THIS TARGET. `make install` on a root
 # that already carries run/ creates var/ beside it and leaves the DAG where it
-# is; the daemon then refuses to start, naming store_dir, because I6 wired
-# requireInsideMutableHalf into cmd/driverd's boot. Moving the data is a
+# is; the daemon then refuses to start, naming store_dir, because its boot
+# checks that store_dir and workspace are inside var/ (requireInsideMutableHalf). Moving the data is a
 # deliberate act by the operator, and it stays one.
 install: build
 	sudo $(BIN)/driver-install \
@@ -105,8 +105,8 @@ tiny: build
 test:
 	$(GO) test ./...
 
-# ⚠⚠ race IS NOT `test` WITH A FLAG, AND IT IS HERE BECAUSE D17 GAVE THIS TREE
-# ITS FIRST MUTABLE IDENTITY.
+# ⚠⚠ race IS NOT `test` WITH A FLAG, AND IT IS HERE BECAUSE Identity.Reverify
+# GAVE THIS TREE ITS FIRST MUTABLE IDENTITY.
 #
 # ident.Identity used to be filled once at Open and never written again, so
 # every reader in the process was reading a value nothing could change and the

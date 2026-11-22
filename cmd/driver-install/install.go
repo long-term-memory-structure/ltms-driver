@@ -15,7 +15,8 @@ import (
 	"driver/internal/ident"
 )
 
-// ⛔ THE MODES AND OWNERS OF THE SPLIT ROOT — v3 spec.md:1198-1240, invariant I2.
+// ⛔ THE MODES AND OWNERS OF THE SPLIT ROOT: the root, identity/ and what is in
+// it root:root and not writable by the substrate; var/ the substrate's.
 //
 // They are the INSTALLER's knowledge and they live here rather than in
 // internal/ident, which requires var/ to EXIST and never asks what mode it has.
@@ -199,7 +200,7 @@ func requireElevated(euid int) error {
 // ident.Resolve answers "who am I running as" and must therefore never take a
 // name from anywhere (a lookup BY NAME answers about whatever name it was
 // given, and user.Current() reaches os.Getenv("USER") inside the standard
-// library with a nil error whenever cgo is off — PHASE_B_ENTRY ②). This
+// library with a nil error whenever cgo is off, which was measured). This
 // function answers "who is the substrate", about an account this process is
 // deliberately not, so a name is the only possible key and user.Lookup is the
 // right call.

@@ -118,8 +118,8 @@ func (e *Engine) endWindow(s *Session, reason string, handoffWritten bool) error
 //	is lost at close today, and freezing it invents nothing.
 //
 //	seal.Node — a memory node is a CONSOLIDATION, and consolidation is a
-//	judgement about what was worth remembering. brief.md 13(a) puts that
-//	in-substrate categorically, A2 R4 N6 refuses it in internal/memory, and
+//	judgement about what was worth remembering. That judgement is the
+//	substrate's own, internal/memory refuses it, and
 //	A3's close loop authors it by ASKING THE MODEL — which is the close-phase
 //	machinery this activation is forbidden to build. ⟹ this ritual writes NO
 //	memory node, and none is manufactured in order to have something to seal.

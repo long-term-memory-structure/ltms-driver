@@ -239,8 +239,8 @@ func TestNodePathAndResolveCannotDrift(t *testing.T) {
 // and against "s-20260901T175405.000Z" it finds "2026", "09", "01" and then
 // requires "/" or end-of-string, where the string has "T". Backtracking to two
 // groups or one does not help: the next byte is a digit either way. So the
-// integration arm reads GREEN over a directory the unit arm refuses. Recorded
-// in the activation's NOTES.md; the constructor here refuses all four.
+// integration arm reads GREEN over a directory the unit arm refuses. Stated
+// here; the constructor here refuses all four.
 func TestTaskDirRefusesADateSegment(t *testing.T) {
 	r, _ := testRoot(t)
 	for _, bad := range []string{

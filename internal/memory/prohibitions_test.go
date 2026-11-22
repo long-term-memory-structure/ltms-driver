@@ -20,8 +20,8 @@ import (
 //
 // ★ THE INSTRUMENT IS THE FINDING. A2 §9.2 recorded that three times in one
 // document a `grep -c` over a Go symbol counted a COMMENT as code, entered it
-// as a class, and amended §4's probes — and PHASE_B_ENTRY's row ③ measured
-// that the sweep reached §4 and stopped. R4's own instruments are still bare
+// as a class, and amended §4's probes — and a later measurement found that
+// the sweep reached §4 and stopped. R4's own instruments are still bare
 // name-greps over this package's files:
 //
 //	N2: /usr/bin/grep -c 'S1.close\|consolidat' internal/memory/*.go   must be 0

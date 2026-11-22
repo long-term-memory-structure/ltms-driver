@@ -15,10 +15,10 @@
 //   - NOT internal/dag. dag must not learn A2's geography — it has no URI type,
 //     no install id and no notion of a memory root, and giving it one would make
 //     the store's layout a function of the address book's.
-//   - NOT cmd/driverd. A2's writer is internal/session's close ritual and A2's
-//     reader is `driver memory verify` in cmd/driver. A package main cannot be
-//     imported by either, so a seal seated there is a seal exactly one binary
-//     can ever use.
+//   - NOT cmd/driverd. The writer is internal/session's close ritual and the
+//     reader is meant to be a `driver memory verify` command in cmd/driver,
+//     which is not built. A package main cannot be imported by either, so a
+//     seal seated there is a seal exactly one binary can ever use.
 //
 // ⟹ a LEAF OVER BOTH. This package imports internal/memory and internal/dag;
 // neither imports it. That is the only placement under which I7 stays true in
@@ -32,8 +32,8 @@
 //     says at which lifecycle moment. That is internal/session's (A2 R4 N2,
 //     A3's close ritual).
 //   - NOT WHAT IS WORTH REMEMBERING. body arrives from the caller and is written
-//     unexamined, exactly as internal/memory's WriteNode does. brief.md 13(a)
-//     puts selection in-substrate categorically.
+//     unexamined, exactly as internal/memory's WriteNode does. Selecting what
+//     is worth keeping is the substrate's own judgement.
 //   - NOT THE SEAL NODE'S ADDRESS. Lineage, session, parents and seq come in on
 //     an envelope the caller supplies. Only the party that continued the work
 //     knows where in the graph the seal belongs — the same ruling that made
@@ -41,8 +41,8 @@
 //   - NOT I6b. "No transcript text in a memory node's body" is a claim about
 //     bytes a caller hands in. A seal carries a DIGEST and never the body, so
 //     nothing here can be a second home for that text; but nothing here can
-//     inspect the body either. Owner unchanged: `driver memory verify`, and
-//     C8/STATUS.md not_done 1 says so.
+//     inspect the body either. Owner unchanged: the `driver memory verify`
+//     command, which is not built.
 package seal
 
 import (
@@ -324,8 +324,9 @@ func (rep Report) String() string {
 // Direction A — every seal names a body that exists and still hashes to what the
 // seal says. Direction B — every body on disk is named by some seal.
 //
-// ⚠ ITS READER IS `driver memory verify` (cmd/driver), which C8/STATUS.md
-// not_done 1 and 4 name as the owner of the live stage. It is deliberately NOT
+// ⚠ ITS READER IS MEANT TO BE A `driver memory verify` COMMAND in cmd/driver,
+// the owner of the live stage, and it is NOT BUILT: nothing in the tree calls
+// Verify outside the tests. It is deliberately NOT
 // called at daemon boot: dag.Store.Walk reads every object file in the store, so
 // a boot-time sweep is O(all nodes) of disk reads before the first window opens.
 // The check is cheap to run and expensive to run at the wrong moment.

@@ -234,9 +234,9 @@ func (s *Store) Get(hash string) (Node, error) {
 //
 // ⚠ AND HEAD CANNOT TELL A CALLER WHICH POPULATION IT IS ANSWERING FROM.
 // ("", nil) means "no writer exists" and "no such session" and "session opened
-// but never appended to", identically. That is a real gap and it is entered in
-// out/STATUS.md as refusal-ledger row L1 with its trigger, rather than closed
-// here by inventing a sentinel for a call site that does not exist: there are
+// but never appended to", identically. That is a real gap, left open on purpose
+// with the trigger that would close it, rather than closed here by inventing a
+// sentinel for a call site that does not exist: there are
 // ZERO non-test callers of this method today, so a distinction added now would
 // be a distinction nothing can consume. The trigger is the first one.
 //

@@ -7,9 +7,9 @@ package ident
 // EVERY platform so that its absence can never be the silent reason a selector
 // stopped working, and it refuses rather than answering.
 //
-// ⚠ WHY THE BUILD TAG IS unix/!unix AND NOT THREE PLATFORM FILES. v5 C-1
-// (spec.md:437) writes the mapping as "local" -> issuer_{linux,windows,darwin}.go.
-// This activation's contract supersedes it with the pair, and the pair is the
+// ⚠ WHY THE BUILD TAG IS unix/!unix AND NOT THREE PLATFORM FILES. An earlier
+// design wrote the mapping as "local" -> issuer_{linux,windows,darwin}.go.
+// The pair superseded it, and the pair is the
 // house pattern already in this package (ownership_unix.go / ownership_other.go)
 // using the standard library's OWN tag rather than a fourth one invented here.
 // The unix tag covers linux, darwin and the BSDs, which share one account API —

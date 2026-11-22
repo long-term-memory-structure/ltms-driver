@@ -181,7 +181,7 @@ func (r Root) URITranscript(day time.Time, session string, lines LineSpan) (URI,
 // explicitly names — because the date is followed by "T" rather than by "/" or
 // end-of-string. isDateShaped below matches a date-shaped RUN anywhere in a
 // segment, so all four of I8's named cases are refused. The discrepancy is
-// recorded in the activation's NOTES.md rather than fixed silently.
+// stated here rather than fixed silently.
 func (r Root) TaskDir(name ...string) (string, error) {
 	if len(name) == 0 {
 		return "", fmt.Errorf("%w: empty task name", ErrNotASegment)

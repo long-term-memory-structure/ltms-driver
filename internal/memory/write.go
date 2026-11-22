@@ -36,10 +36,12 @@ const (
 //	"a txt:// body is never rewritten" is enforced here against a SECOND
 //	WRITER and is NOT enforced against the FIRST writer's own handle.
 //
-// The remaining half is I5's — driver memory verify re-hashing every
-// transcript against its dag.TypeTranscript seal, at live stage, in a package
-// that is allowed to read the DAG. Stating this rather than letting the O_EXCL
-// stand for the whole claim is the difference between a fence and a promise.
+// The remaining half is re-hashing every transcript against its
+// dag.TypeTranscript seal, at live stage, in a package that is allowed to read
+// the DAG: seal.Verify does it, and the command meant to run it,
+// `driver memory verify`, is not built. Stating this rather than letting the
+// O_EXCL stand for the whole claim is the difference between a fence and a
+// promise.
 //
 // The caller closes the file.
 func (r Root) CreateTranscript(day time.Time, session string) (*os.File, error) {
@@ -73,9 +75,8 @@ func (r Root) CreateTranscript(day time.Time, session string) (*os.File, error) 
 //
 // ⛔ IT DOES NOT DECIDE WHAT THE BODY SAYS. body arrives from the caller and is
 // written unexamined. No summarisation, no compaction, no selection of what is
-// worth remembering: brief.md 13(a) puts that in-substrate categorically and
-// A2 R4 N6 refuses it here. This function's whole judgement is about the
-// ADDRESS.
+// worth remembering: that judgement is the substrate's own, and this package
+// refuses it. This function's whole judgement is about the ADDRESS.
 //
 // It returns the path written.
 func (r Root) WriteNode(day time.Time, session string, ord int, slug string, body []byte) (string, error) {

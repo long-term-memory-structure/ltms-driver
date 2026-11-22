@@ -4,6 +4,7 @@ package config
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -321,9 +322,17 @@ func (c *Config) SystemPrompt() (string, error) {
 //
 // The file is the only place keys live on disk; it is git-ignored, and no key
 // is ever written into the transcript, the DAG or the metrics stream.
+//
+// ⛔ A FILE ITS GROUP OR OTHER USERS HAVE ANY PERMISSION ON IS REFUSED, as ssh
+// refuses a private key others can read: the keys spend the account's credit.
+// Measured before this check: a var/secrets.txt made by hand under umask 022
+// was 0644, the daemon ran on it, and a member of the operator group read it
+// (var/ lets the group reach its entries by name). The mode is read from the
+// file that was opened, then the keys from the same descriptor. No file is not
+// an error: the keys may all come from the environment.
 func LoadSecrets(path string) (map[string]string, error) {
 	out := map[string]string{}
-	b, err := os.ReadFile(path)
+	b, err := readOwnerOnly(path)
 	if err != nil && !os.IsNotExist(err) {
 		return nil, err
 	}
@@ -362,6 +371,27 @@ func LoadSecrets(path string) (map[string]string, error) {
 		}
 	}
 	return out, nil
+}
+
+// readOwnerOnly reads the file at path after checking, on the open file, that
+// neither its group nor other users have any permission on it. A file that does
+// not exist returns the open's own error, so os.IsNotExist still answers.
+func readOwnerOnly(path string) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if perm := fi.Mode().Perm(); perm&0o077 != 0 {
+		return nil, fmt.Errorf("the secrets file %s has mode %04o: its group or other users have permissions on it, "+
+			"and it holds the API keys. driverd refuses a secrets file anyone but its owner can open, as ssh refuses "+
+			"a private key others can read.\n  next: chmod 600 %s, then start driverd again", path, uint32(perm), path)
+	}
+	return io.ReadAll(f)
 }
 
 // Redact renders a key as a fingerprint safe to log: enough to tell two keys

@@ -3,6 +3,14 @@
 // Served unminified straight from the Go binary's embedded FS, so browser
 // devtools debug THIS file: no source maps needed, breakpoints land on the
 // lines you are reading. That is the whole reason there is no bundler here.
+//
+// ⛔ NOTHING THE DAEMON SENDS IS PARSED AS HTML. This page is served from the
+// daemon's own origin, which the guard lets through by design, so a string this
+// file turned into markup would run as the daemon's own script: a model chooses
+// tool names, and one named <img src=x onerror=...> did exactly that (the browser
+// review of 2026-11-21). Every element is built with createElement and every
+// string is set with textContent; a box is cleared with textContent = "".
+// internal/server/webui_test.go refuses the HTML-parsing spellings in this file.
 
 const $ = (id) => document.getElementById(id);
 const api = (path, opts) => fetch(path, opts).then((r) => r.json());
@@ -115,7 +123,7 @@ function drawSpark() {
 async function loadTranscript() {
   const msgs = await api("/api/transcript");
   const box = $("convo");
-  box.innerHTML = "";
+  box.textContent = "";
   (msgs || []).forEach((m) => (m.blocks || []).forEach((b) => renderBlock(box, m.role, b)));
   $("msgcount").textContent = (msgs || []).length + " messages in this window";
   box.scrollTop = box.scrollHeight;
@@ -135,21 +143,21 @@ function renderBlock(box, role, b) {
       box.appendChild(i);
       if (!rest) return;
       d.className = "msg " + role;
-      d.innerHTML = `<div class="who">${role}</div>`;
+      d.appendChild(whoDiv(role));
       d.appendChild(bodyDiv(rest));
       box.appendChild(d);
       return;
     }
     d.className = "msg " + role;
-    d.innerHTML = `<div class="who">${role}</div>`;
+    d.appendChild(whoDiv(role));
     d.appendChild(bodyDiv(text));
   } else if (b.type === "tool_call") {
     d.className = "msg tool";
-    d.innerHTML = `<div class="who">→ ${b.name}</div>`;
+    d.appendChild(whoDiv(`→ ${b.name}`));
     d.appendChild(bodyDiv(b.input || ""));
   } else if (b.type === "tool_result") {
     d.className = "msg tool";
-    d.innerHTML = `<div class="who">← ${b.name || "result"}${b.is_error ? " (error)" : ""}</div>`;
+    d.appendChild(whoDiv(`← ${b.name || "result"}${b.is_error ? " (error)" : ""}`));
     d.appendChild(bodyDiv(b.text || ""));
   } else {
     return; // opaque provider blocks are not shown
@@ -157,10 +165,26 @@ function renderBlock(box, role, b) {
   box.appendChild(d);
 }
 
+// whoDiv is the speaker line: a role, or a tool name the model chose. It is
+// text, whatever it contains.
+function whoDiv(text) {
+  const el = document.createElement("div");
+  el.className = "who";
+  el.textContent = `${text}`;
+  return el;
+}
+
 function bodyDiv(text) {
   const el = document.createElement("div");
   el.className = "body";
   el.textContent = text;
+  return el;
+}
+
+function span(cls, text) {
+  const el = document.createElement("span");
+  el.className = cls;
+  el.textContent = `${text}`;
   return el;
 }
 
@@ -187,8 +211,9 @@ function addEvent(ev) {
     msg = `${Math.round((b.pressure || 0) * 100)}% · prompt ${b.last_prompt_tokens} · out ${b.last_output_tokens} · $${(ev.data.cost_usd || 0).toFixed(5)} · ${ev.data.latency_ms}ms`;
   }
   if (msg.length > 400) msg = msg.slice(0, 400) + "…";
-  el.innerHTML = `<span class="t">${t}</span><span class="k">${ev.type}</span><span class="m"></span>`;
-  el.querySelector(".m").textContent = msg;
+  el.appendChild(span("t", t));
+  el.appendChild(span("k", ev.type));
+  el.appendChild(span("m", msg));
   box.appendChild(el);
   while (box.children.length > 400) box.removeChild(box.firstChild);
   box.scrollTop = box.scrollHeight;
@@ -260,7 +285,7 @@ async function send(text) {
 async function loadModels() {
   const models = await api("/api/models");
   const sel = $("model");
-  sel.innerHTML = "";
+  sel.textContent = "";
   models.forEach((m) => {
     const o = document.createElement("option");
     o.value = m.key;

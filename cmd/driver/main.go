@@ -610,7 +610,9 @@ func balance() error {
 		BelowRes      bool     `json:"below_resolution"`
 		Note          string   `json:"note"`
 	}
-	if err := get("/api/balance", &b); err != nil {
+	// A POST: the daemon calls the provider with the API key for it, so it does
+	// not answer a GET, which any web page could make it send.
+	if err := post("/api/balance", struct{}{}, &b); err != nil {
 		return err
 	}
 	if !b.Supported {

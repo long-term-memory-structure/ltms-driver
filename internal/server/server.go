@@ -80,7 +80,13 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/system", s.systemPrompt)
 	s.mux.HandleFunc("GET /api/metrics", s.metricsHandler)
 	s.mux.HandleFunc("GET /api/cost", s.cost)
-	s.mux.HandleFunc("GET /api/balance", s.balance)
+	// ⛔ POST, THOUGH IT CHANGES NOTHING HERE: it calls the provider with the
+	// operator's API key, and a GET is what any web page can make this daemon
+	// send without asking (an <img>, a no-cors fetch, a HEAD), with no Origin for
+	// guard to read. As a POST it is guard's: JSON only, and from a browser only
+	// after a preflight that only a listed origin passes. provider_test.go sweeps
+	// every GET route for a provider call.
+	s.mux.HandleFunc("POST /api/balance", s.balance)
 	s.mux.HandleFunc("GET /api/models", s.models)
 	s.mux.HandleFunc("GET /api/verify", s.verify)
 	s.mux.HandleFunc("GET /api/log", s.log)

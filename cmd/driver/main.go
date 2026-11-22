@@ -115,6 +115,7 @@ func usage() {
   driver balance                 calibrate the price table against the invoice
   driver verify                  recompute every hash in the DAG
   driver log [session]           raw DAG nodes
+  driver sessions                every session in the DAG, with its lineage
   driver transcript              the current window's messages
   driver open                    open the web UI
 

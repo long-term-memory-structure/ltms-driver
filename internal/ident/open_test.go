@@ -350,7 +350,7 @@ func TestOpenRejectsANilIssuer(t *testing.T) {
 	}
 }
 
-// ⛔ Open does not CREATE run/. That directory is uspcs:<operator-group> 0710
+// ⛔ Open does not CREATE var/. That directory is <account>:<operator-group> 0710
 // and the installer makes it: one this process created would be owned by this
 // process, and the fence would be built out of the material it fences.
 func TestOpenRefusesAnIncompleteInstallRootRatherThanBuildingOne(t *testing.T) {

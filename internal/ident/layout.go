@@ -61,7 +61,7 @@ func InstallRecordPath(root string) string {
 	return filepath.Join(IdentityDir(root), installRecordName)
 }
 
-// MutableDir is the MUTABLE HALF: uspcs:<operator-group> 0710, the only place
+// MutableDir is the MUTABLE HALF: <account>:<operator-group> 0710, the only place
 // the substrate's persistent state lives, and the ONE writable directory the
 // installer creates.
 //

@@ -124,7 +124,7 @@ func (f fixture) install(t *testing.T) *plan {
 //	stat -c '%n %U %a' <root> <root>/identity <root>/identity/install.json <root>/identity/prompts
 //	  ->  root 755 · root 755 · root 644 · root 755
 //
-// plus var/ at uspcs:<operator-group> 0710 from the layout block. So this table
+// plus var/ at <account>:<operator-group> 0710 from the layout block. So this table
 // is the INDEPENDENT witness, and a change to modeImmutableDir turns it red,
 // which is what it is for.
 func TestTheLayoutCarriesTheOwnersAndModesV3States(t *testing.T) {

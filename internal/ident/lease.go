@@ -128,7 +128,7 @@ func leasePath(root string) string { return filepath.Join(MutableDir(root), "lea
 // but a torn file is still a file some later reader has to have a rule for,
 // and not producing one is cheaper than writing the rule.
 //
-// ⛔ It does not create var/. That directory is uspcs:<operator-group> 0710 and
+// ⛔ It does not create var/. That directory is <account>:<operator-group> 0710 and
 // the INSTALLER makes it: a directory this process created would be owned by
 // this process, and the fence that directory is would be pointed at nobody.
 func storeLease(root string, l Lease) error {

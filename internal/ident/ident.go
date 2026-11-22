@@ -110,7 +110,7 @@ var (
 	ErrMalformedRecord = errors.New("ident: the install record is not usable")
 
 	// ErrInstallRootIncomplete is a directory the elevated installer owns and
-	// this process must not create. run/ is uspcs:<operator-group> 0710, and a
+	// this process must not create. var/ is <account>:<operator-group> 0710, and a
 	// directory this process created would be owned by this process.
 	ErrInstallRootIncomplete = errors.New("ident: the install root is incomplete")
 

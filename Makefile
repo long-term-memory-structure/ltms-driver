@@ -149,7 +149,9 @@ counts:
 # seam runs the seam test alone, verbosely, against a root you already have.
 # Without DRIVERD_SEAM_ROOT the test installs its own throwaway root with sudo.
 # With it, the arms still need passwordless sudo: they replace the root's
-# driver.json (root's file) for each arm and put it back.
+# driver.json (root's file) for each arm and put it back. They refuse a root
+# whose claim file, var/uspcs.lock, exists (its daemon runs, or was killed):
+# stop the root's daemon first.
 seam:
 	DRIVERD_SEAM_ROOT=$(ROOT) $(GO) test -count=1 -v -run Seam ./cmd/driverd
 

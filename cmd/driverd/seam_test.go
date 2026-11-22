@@ -30,6 +30,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"os/user"
@@ -398,10 +399,71 @@ func installSubstrateConfig(t *testing.T, root string, id identityBlock) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Remove(secrets) })
-	// A refused start earlier in this test binary may have left nothing behind,
-	// but a KILLED one would have. The claim is the subject of these tests, so
-	// it is cleared here rather than assumed absent.
-	_ = os.Remove(filepath.Join(ident.MutableDir(root), "uspcs.lock"))
+}
+
+// refuseAHeldClaim is the check every arm makes on its root before it touches it (installedRoot calls it), and it
+// is why an arm no longer removes the root's claim.
+//
+// ⛔ A CLAIM ON A ROOT THIS BINARY DID NOT BUILD IS NOT THE ARM'S TO REMOVE. DRIVERD_SEAM_ROOT may name the
+// operator's own root, and its claim (var/uspcs.lock) exists while that root's daemon runs, or after one was
+// killed. The arms used to remove it before each boot, whoever held it, which took the root from a running daemon:
+// the arm booted a second daemon on the same store, and the operator's daemon ran on with no claim. Nothing here
+// decides whether the holder is alive (ident's claimHolder: the pid is a message, not an identity), so the arm
+// refuses and the operator, who knows, stops the daemon or removes a dead one's claim.
+//
+// ★ THE ROOT THIS BINARY BUILT (built, which is builtRoot) is a throwaway under $TMPDIR that only this binary's
+// daemons have run on, so a claim there is the test's own and it is cleared.
+func refuseAHeldClaim(root, built string) error {
+	lock := filepath.Join(ident.MutableDir(root), "uspcs.lock")
+	if built != "" && root == built {
+		if err := os.Remove(lock); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("clearing the claim on the root this test built, %s: %v", lock, err)
+		}
+		return nil
+	}
+	b, err := os.ReadFile(lock)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	holder := "its holder could not be read: " + fmt.Sprint(err)
+	if err == nil {
+		var h struct {
+			InstallID string    `json:"install_id"`
+			PID       int       `json:"pid"`
+			Since     time.Time `json:"since"`
+		}
+		if jerr := json.Unmarshal(b, &h); jerr != nil {
+			holder = "its holder could not be parsed: " + jerr.Error()
+		} else {
+			holder = fmt.Sprintf("install %s, pid %d, since %s", h.InstallID, h.PID, h.Since.Format(time.RFC3339))
+		}
+	}
+	return fmt.Errorf("%s exists (%s): a daemon holds the root %s, or one was killed and left its claim. "+
+		"These tests boot daemons of their own on the root they are given, and they do not remove a claim they did "+
+		"not make: removing it would take the root from a running daemon and let a second daemon write the same "+
+		"store. Stop that root's daemon (SIGINT or SIGTERM releases the claim); if it was killed, remove %s yourself; "+
+		"then run them again", lock, holder, root, lock)
+}
+
+// releaseOwnClaim removes root's claim when it names pid, a daemon this test started and has killed. A killed
+// daemon cannot release its claim, and on the operator's root (where refuseAHeldClaim no longer clears one) it would
+// leave the root unopenable and every later arm refused. A claim naming any other pid is left where it is.
+//
+// It is called only after the arm killed the daemon and reaped it, so the claim can name that pid only if that
+// daemon wrote it: while it lived, no other process had its pid, and its claim file kept any other daemon from
+// writing one (ident takes the claim by exclusive create).
+func releaseOwnClaim(root string, pid int) {
+	lock := filepath.Join(ident.MutableDir(root), "uspcs.lock")
+	b, err := os.ReadFile(lock)
+	if err != nil {
+		return
+	}
+	var h struct {
+		PID int `json:"pid"`
+	}
+	if json.Unmarshal(b, &h) == nil && h.PID == pid {
+		_ = os.Remove(lock)
+	}
 }
 
 // ---------------------------------------------------------------------------
@@ -429,6 +491,10 @@ func runDriverd(t *testing.T, root string, wait time.Duration) runResult {
 
 	err := cmd.Run()
 	if ctx.Err() != nil {
+		// The deadline killed it, and a killed daemon cannot release its claim.
+		if cmd.Process != nil {
+			releaseOwnClaim(root, cmd.Process.Pid)
+		}
 		return runResult{exited: false, code: -1, output: buf.String()}
 	}
 	if err == nil {
@@ -462,6 +528,8 @@ func startDriverd(t *testing.T, root string) *daemon {
 			_ = cmd.Process.Kill()
 			_ = cmd.Wait()
 		}
+		// After the arm's own checks: a daemon that was killed, or that exited without releasing, leaves its claim.
+		releaseOwnClaim(root, cmd.Process.Pid)
 	})
 	return &daemon{cmd: cmd, buf: buf}
 }
@@ -569,6 +637,10 @@ func installedRoot(t *testing.T) string {
 			"they use that root, replacing its driver.json with sudo for each arm and putting it back. "+
 			"%s alone is not enough.",
 			err, seamRootEnv, seamRootEnv)
+	}
+	// Before the arm writes anything in the root: a root whose daemon holds it is refused.
+	if err := refuseAHeldClaim(root, builtRoot); err != nil {
+		t.Fatalf("this arm measured NOTHING: %v", err)
 	}
 	return root
 }

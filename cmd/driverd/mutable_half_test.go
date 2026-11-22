@@ -334,7 +334,6 @@ func TestBootRefusesAnUnmigratedConfiguration(t *testing.T) {
 	}
 
 	replaceInstalledConfig(t, root, append(body, '\n'))
-	_ = os.Remove(filepath.Join(ident.MutableDir(root), "uspcs.lock"))
 
 	r := runDriverd(t, root, 30*time.Second)
 	if !r.exited || r.code == 0 {

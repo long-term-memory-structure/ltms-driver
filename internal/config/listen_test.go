@@ -61,9 +61,11 @@ func TestCheckListenAcceptsOnlyALoopbackAddress(t *testing.T) {
 	}
 }
 
-// A NAME IS RESOLVED, AND EVERY ADDRESS IT RESOLVES TO MUST BE LOOPBACK. The name localhost used to be accepted as it
-// stood: with /etc/hosts mapping localhost to 0.0.0.0 (root's file), the daemon listened on every address (measured in
-// a container). The address returned is the one the daemon listens on, so the name is not resolved again.
+// LOCALHOST IS RESOLVED, AND EVERY ADDRESS IT RESOLVES TO MUST BE LOOPBACK. The name used to be accepted as it stood:
+// with /etc/hosts mapping localhost to 0.0.0.0 (root's file), the daemon listened on every address (measured in a
+// container). The address returned is the one the daemon listens on, so the name is not resolved again. localhost is
+// the only name the check resolves: every other name is refused before it is resolved
+// (TestCheckListenRefusesEveryNameButLocalhost).
 func TestCheckListenResolvesANameAndReturnsTheAddressItChecked(t *testing.T) {
 	cases := []struct {
 		name, addr string
@@ -73,16 +75,16 @@ func TestCheckListenResolvesANameAndReturnsTheAddressItChecked(t *testing.T) {
 	}{
 		{"localhost as usual", "localhost:8178", map[string][]string{"localhost": {"127.0.0.1", "::1"}}, "127.0.0.1:8178", nil},
 		{"localhost, IPv6 listed first", "localhost:8178", map[string][]string{"localhost": {"::1", "127.0.0.1"}}, "127.0.0.1:8178", nil},
-		{"a name that resolves only to ::1", "lo6:9000", map[string][]string{"lo6": {"::1"}}, "[::1]:9000", nil},
-		{"a name in 127.0.0.0/8", "LoName:8178", map[string][]string{"loname": {"127.0.0.3"}}, "127.0.0.3:8178", nil},
+		{"localhost that resolves only to ::1", "localhost:9000", map[string][]string{"localhost": {"::1"}}, "[::1]:9000", nil},
+		{"LOCALHOST in 127.0.0.0/8", "LOCALHOST:8178", map[string][]string{"localhost": {"127.0.0.3"}}, "127.0.0.3:8178", nil},
 		{"localhost mapped to 0.0.0.0", "localhost:8178", map[string][]string{"localhost": {"0.0.0.0"}}, "",
 			[]string{`"localhost:8178"`, "resolves to 0.0.0.0", "0.0.0.0 is not a loopback address"}},
 		{"localhost mapped to :: as well", "localhost:8178", map[string][]string{"localhost": {"127.0.0.1", "::"}}, "",
 			[]string{"resolves to 127.0.0.1, ::", ":: is not a loopback address"}},
-		{"a name with one address outside loopback", "mixed:8178", map[string][]string{"mixed": {"127.0.0.1", "10.9.8.7"}}, "",
+		{"localhost with one address outside loopback", "localhost:8178", map[string][]string{"localhost": {"127.0.0.1", "10.9.8.7"}}, "",
 			[]string{"resolves to 127.0.0.1, 10.9.8.7", "10.9.8.7 is not a loopback address"}},
-		{"a name that does not resolve", "nowhere:8178", map[string][]string{}, "", []string{"did not resolve", "no such host"}},
-		{"a name that resolves to nothing", "empty:8178", map[string][]string{"empty": {}}, "", []string{"resolved to no address"}},
+		{"localhost that does not resolve", "localhost:8178", map[string][]string{}, "", []string{"did not resolve", "no such host"}},
+		{"localhost that resolves to nothing", "localhost:8178", map[string][]string{"localhost": {}}, "", []string{"resolved to no address"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -106,5 +108,65 @@ func TestCheckListenResolvesANameAndReturnsTheAddressItChecked(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// EVERY NAME BUT LOCALHOST IS REFUSED, WHATEVER IT RESOLVES TO. The API's guard (internal/server, hostIsOurs and
+// ownOrigin) accepts a request whose Host is the listen address's host, and "http://" + that Host as the daemon's own
+// origin. Measured before this rule, in a container whose /etc/hosts mapped r6d-public.example to 127.0.0.1: the daemon
+// started with listen = r6d-public.example:8178, and requests carrying that Host and Origin, as a page served from that
+// name sends once DNS rebinding points the name at this machine, read the transcript and sent a turn to the provider.
+// A name an attacker can rebind resolves to loopback whenever the attacker wants it to, so the resolver cannot be the
+// judge: a name other than localhost is refused before it is resolved. The stand-in resolver here answers 127.0.0.1
+// for every name, so each case below would start if the check asked it.
+func TestCheckListenRefusesEveryNameButLocalhost(t *testing.T) {
+	lookups := 0
+	prev := lookupListenHost
+	lookupListenHost = func(_ context.Context, host string) ([]net.IPAddr, error) {
+		lookups++
+		return []net.IPAddr{{IP: net.ParseIP("127.0.0.1")}}, nil
+	}
+	t.Cleanup(func() { lookupListenHost = prev })
+	for _, tc := range []struct{ addr, host string }{
+		{"r6d-public.example:8178", "r6d-public.example"},
+		{"lo6:9000", "lo6"},
+		{"LoName:8178", "LoName"},
+		{"localhost.:8178", "localhost."},
+		{"localhost.localdomain:8178", "localhost.localdomain"},
+		{"ip6-localhost:8178", "ip6-localhost"},
+		{"localhost.example.com:8178", "localhost.example.com"},
+		{"127.0.0.1.attacker.example:8178", "127.0.0.1.attacker.example"},
+		{"[::1%lo]:8178", "::1%lo"},
+	} {
+		t.Run(tc.addr, func(t *testing.T) {
+			lookups = 0
+			got, err := CheckListen("driver.json listen", tc.addr, `set "listen" to "127.0.0.1:8178"`)
+			if err == nil {
+				t.Fatalf("CheckListen accepted %q, to listen on %q: every address it resolves to is loopback, and it is not localhost", tc.addr, got)
+			}
+			if got != "" {
+				t.Errorf("CheckListen refused %q and still returned %q to listen on", tc.addr, got)
+			}
+			for _, says := range []string{`driver.json listen = "` + tc.addr + `"`, `has the host "` + tc.host + `"`,
+				"must be an IP literal with no zone, such as 127.0.0.1 or ::1, or localhost", "DNS rebinding",
+				"no authentication", `next: set "listen" to "127.0.0.1:8178"`} {
+				if !strings.Contains(err.Error(), says) {
+					t.Errorf("the refusal of %q does not say %q: %v", tc.addr, says, err)
+				}
+			}
+			if lookups != 0 {
+				t.Errorf("CheckListen resolved %q (%d lookups) before refusing it: the refusal must not depend on what the name resolves to", tc.addr, lookups)
+			}
+		})
+	}
+	// The flag is held to the same rule, and its refusal names the flag.
+	got, err := CheckListen("the -listen flag", "r6d-public.example:8178", "start driverd with -listen 127.0.0.1:8178")
+	if err == nil || got != "" {
+		t.Fatalf("-listen r6d-public.example:8178 gave %q, %v; want it refused", got, err)
+	}
+	for _, says := range []string{`the -listen flag = "r6d-public.example:8178"`, "or localhost", "next: start driverd with -listen 127.0.0.1:8178"} {
+		if !strings.Contains(err.Error(), says) {
+			t.Errorf("the refusal of -listen does not say %q: %v", says, err)
+		}
 	}
 }

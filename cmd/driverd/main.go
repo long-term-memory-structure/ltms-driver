@@ -132,7 +132,8 @@ func main() {
 	mustHoldingClaim(cfg.CheckStoreAndWorkspace())
 
 	// The address the API listens on is its only fence: it has no authentication. The daemon judges the address it
-	// will listen on, after -listen has overridden driver.json's, and names where that value came from. A name is
+	// will listen on, after -listen has overridden driver.json's, and names where that value came from. Its host must
+	// be an IP address or localhost, because the API's guard takes the listen host as the daemon's own; localhost is
 	// resolved there, and the server listens on the address that was checked, not on the name.
 	listenAddr, err := checkListen(cfg, *listen != "")
 	mustHoldingClaim(err)
@@ -489,7 +490,8 @@ func requireInsideMutableHalf(cfg *config.Config) error {
 
 // checkListen is config.CheckListen on the address this daemon will listen on, with the seat and the fix named for
 // where that value came from: the -listen flag when it was given, else driver.json's listen. It returns the address to
-// listen on: cfg.Listen when its host is an IP address, else the loopback address its name resolved to.
+// listen on: cfg.Listen when its host is an IP address, else the loopback address localhost resolved to (any other
+// name is refused).
 func checkListen(cfg *config.Config, fromFlag bool) (string, error) {
 	if fromFlag {
 		return config.CheckListen("the -listen flag", cfg.Listen,

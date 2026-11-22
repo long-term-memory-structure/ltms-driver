@@ -320,12 +320,12 @@ func (c *Config) abs(p string) string {
 // keeps both of its arms and marshals the bytes itself — see config_test.go.
 
 // CheckListen refuses a listen address that is not a loopback address, and returns the address the daemon is to
-// listen on. A host that is an IP address must be in 127.0.0.0/8 or be ::1, and addr itself is returned. A host that is
-// a name, localhost included, is resolved: every address it resolves to must be a loopback address, and the first IPv4
-// address among them (else the first address) is returned with the port, as net.Listen would have picked it. The
-// daemon listens on that address and not on the name, so the name is not resolved a second time. seat names where the
-// value came from ("driver.json listen", "the -listen flag") and next is the command that fixes it; both go into the
-// refusal as given.
+// listen on. A host that is an IP address must be in 127.0.0.0/8 or be ::1, and addr itself is returned. The one name
+// accepted is localhost (in any case), and it is resolved: every address it resolves to must be a loopback address,
+// and the first IPv4 address among them (else the first address) is returned with the port, as net.Listen would have
+// picked it. The daemon listens on that address and not on the name, so the name is not resolved a second time. Every
+// other host is refused before anything is resolved. seat names where the value came from ("driver.json listen", "the
+// -listen flag") and next is the command that fixes it; both go into the refusal as given.
 //
 // ⛔ THE API HAS NO AUTHENTICATION, so the address it listens on is the whole of
 // its fence. Any program that can reach the address reads every turn, reply and
@@ -340,6 +340,19 @@ func (c *Config) abs(p string) string {
 // name localhost as it stood, and net.Listen bound whatever the resolver gave:
 // with /etc/hosts mapping localhost to 0.0.0.0 (root's file), the daemon
 // listened on [::]:8178, every address (measured in a container).
+//
+// ⛔ AND NO NAME BUT LOCALHOST, WHATEVER IT RESOLVES TO. The API's guard
+// (internal/server, hostIsOurs and ownOrigin) accepts a request whose Host is the
+// listen address's host, and "http://" + that Host as the daemon's own origin.
+// This check once accepted any name every address of which was loopback at
+// start, and then, with listen = r6d-public.example:8178 and /etc/hosts mapping
+// that name to 127.0.0.1 (a container standing in for DNS), requests carrying
+// that Host and Origin, as a page served from that name sends once DNS rebinding
+// points it at this machine, read the transcript and sent a turn to the provider
+// (measured). The owner of a name decides what it resolves to, and when, so the
+// resolver cannot judge it: any host that is neither an IP address nor localhost
+// is refused before it is resolved. The guard's own list (an IP address,
+// localhost) then holds every host it accepts.
 func CheckListen(seat, addr, next string) (string, error) {
 	host, port, err := net.SplitHostPort(addr)
 	why := "is not a loopback address"
@@ -353,6 +366,13 @@ func CheckListen(seat, addr, next string) (string, error) {
 			if ip.IsLoopback() {
 				return addr, nil
 			}
+			break
+		}
+		if !strings.EqualFold(host, "localhost") {
+			why = fmt.Sprintf("has the host %q: the listen host must be an IP literal with no zone, such as 127.0.0.1 "+
+				"or ::1, or localhost. The API's guard takes a request that names the listen host as one that names "+
+				"this daemon, and a page at that host as its own origin, so with any other name there a web page served "+
+				"from that name could pass the guard once the name resolved to this machine (DNS rebinding)", host)
 			break
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), listenLookupTimeout)
@@ -387,10 +407,11 @@ func CheckListen(seat, addr, next string) (string, error) {
 	}
 	return "", fmt.Errorf("%s = %q %s. The HTTP API has no authentication: any program that can reach this "+
 		"address can read every turn and drive the agent, so driverd listens only on a loopback address "+
-		"(127.0.0.0/8 or ::1, or a name every address of which is one of those).\n  next: %s", seat, addr, why, next)
+		"(127.0.0.0/8 or ::1, or localhost when every address it resolves to is one of those).\n  next: %s",
+		seat, addr, why, next)
 }
 
-// lookupListenHost resolves a listen host that is a name, through /etc/hosts and DNS. A test stands in for it.
+// lookupListenHost resolves the listen host localhost, through /etc/hosts and DNS. A test stands in for it.
 var lookupListenHost = func(ctx context.Context, host string) ([]net.IPAddr, error) {
 	return net.DefaultResolver.LookupIPAddr(ctx, host)
 }

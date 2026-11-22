@@ -254,6 +254,14 @@ func (s *Server) cors(next http.Handler) http.Handler {
 //     post freely, and its Origin looks like its own Host; only the Host it
 //     names gives it away. This applies to reads too: the transcript and the
 //     system prompt are what such a page would take.
+//     ⚠ THAT HOLDS ONLY WHILE THE LISTEN HOST IS NO SUCH NAME. The third arm
+//     trusts whatever host the listen address names, and with listen set to a
+//     DNS name that resolved to 127.0.0.1 at start, requests naming that Host
+//     and Origin read the transcript and drove the agent (measured). driverd
+//     therefore starts only on a listen host that is an IP address or
+//     localhost (config.CheckListen refuses every other name, before resolving
+//     it), so on a daemon driverd started the third arm accepts nothing the
+//     first two do not.
 //  2. THE ORIGIN, on a state-changing method (403). An Origin header that is
 //     present must be a listed origin (allowedOrigin, the one read of the list)
 //     or this daemon's own (its scheme and the Host already checked in 1). A
@@ -339,8 +347,12 @@ func ownOrigin(r *http.Request) string {
 }
 
 // hostIsOurs: the host part of a Host header is an IP literal, "localhost", or
-// the configured listen address's host. A DNS name a rebinding page controls
-// is none of these. An empty Host names nothing and is refused.
+// the configured listen address's host. An empty Host names nothing and is
+// refused. A DNS name a rebinding page controls is none of these on a daemon
+// driverd started, because driverd refuses at start a listen host that is
+// neither an IP address nor localhost (config.CheckListen). This function does
+// not check that itself: handed a configuration whose listen host is such a
+// name, it accepts that name as this daemon's own.
 func (s *Server) hostIsOurs(hostport string) bool {
 	h := hostport
 	if hh, _, err := net.SplitHostPort(hostport); err == nil {

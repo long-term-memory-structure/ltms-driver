@@ -24,6 +24,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"time"
 )
@@ -130,18 +131,50 @@ func envOr(k, def string) string {
 	return def
 }
 
+// get GETs path and decodes the daemon's JSON answer into out, or prints it when out is nil.
+//
+// ⛔ AN ANSWER OUTSIDE 2xx IS AN ERROR, and main turns it into a non-zero exit. This function used to decode the
+// body whatever the status said, so a refusal or a failure that came back as JSON read as an empty success: on a
+// 500, `driver verify` printed PASS over zero nodes and `driver cost` said no calls had been recorded, and every one
+// of these commands exited 0.
 func get(path string, out any) error {
+	_, err := fetch(path, out)
+	return err
+}
+
+// fetch is get for a route that answers a status outside 2xx WITH A REPORT: a status listed in reports is decoded
+// like a 2xx and returned, so the caller judges the report and the status together. /api/verify is that route
+// (409 and the report when the store fails its check).
+func fetch(path string, out any, reports ...int) (int, error) {
 	resp, err := http.Get(addr + path)
 	if err != nil {
-		return fmt.Errorf("%w (is driverd running?)", err)
+		return 0, fmt.Errorf("%w (is driverd running?)", err)
 	}
 	defer resp.Body.Close()
 	b, _ := io.ReadAll(resp.Body)
+	if !is2xx(resp.StatusCode) && !slices.Contains(reports, resp.StatusCode) {
+		return resp.StatusCode, answerError(resp.StatusCode, b)
+	}
 	if out == nil {
 		fmt.Println(string(b))
-		return nil
+		return resp.StatusCode, nil
 	}
-	return json.Unmarshal(b, out)
+	return resp.StatusCode, json.Unmarshal(b, out)
+}
+
+func is2xx(code int) bool { return code >= 200 && code <= 299 }
+
+// answerError is what an answer outside 2xx says: the daemon's own {"error": …} when it sent one, and otherwise the
+// status and the body.
+func answerError(code int, raw []byte) error {
+	var e struct {
+		Error string `json:"error"`
+	}
+	_ = json.Unmarshal(raw, &e)
+	if e.Error != "" {
+		return fmt.Errorf("%s", e.Error)
+	}
+	return fmt.Errorf("http %d: %s", code, bytes.TrimSpace(raw))
 }
 
 func post(path string, body, out any) error {
@@ -152,15 +185,8 @@ func post(path string, body, out any) error {
 	}
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(resp.Body)
-	if resp.StatusCode >= 400 {
-		var e struct {
-			Error string `json:"error"`
-		}
-		_ = json.Unmarshal(raw, &e)
-		if e.Error != "" {
-			return fmt.Errorf("%s", e.Error)
-		}
-		return fmt.Errorf("http %d: %s", resp.StatusCode, raw)
+	if !is2xx(resp.StatusCode) {
+		return answerError(resp.StatusCode, raw)
 	}
 	if out == nil {
 		return nil
@@ -359,19 +385,19 @@ func chat() error {
 		case line == "/quit" || line == "/exit":
 			return nil
 		case line == "/status":
-			_ = status()
+			replErr(status())
 			continue
 		case line == "/cost":
-			_ = cost()
+			replErr(cost())
 			continue
 		case strings.HasPrefix(line, "/handoff"):
-			_ = handoff(strings.TrimSpace(strings.TrimPrefix(line, "/handoff")))
+			replErr(handoff(strings.TrimSpace(strings.TrimPrefix(line, "/handoff"))))
 			continue
 		case strings.HasPrefix(line, "/model"):
-			_ = model(strings.Fields(strings.TrimPrefix(line, "/model")))
+			replErr(model(strings.Fields(strings.TrimPrefix(line, "/model"))))
 			continue
 		case strings.HasPrefix(line, "/inject"):
-			_ = inject(strings.TrimSpace(strings.TrimPrefix(line, "/inject")))
+			replErr(inject(strings.TrimSpace(strings.TrimPrefix(line, "/inject"))))
 			continue
 		}
 		var res iterResult
@@ -380,6 +406,13 @@ func chat() error {
 			continue
 		}
 		printResult(res)
+	}
+}
+
+// replErr prints a REPL command's error, which the REPL survives: the command printed nothing of its own.
+func replErr(err error) {
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "%s%v%s\n", red, err, off)
 	}
 }
 
@@ -392,6 +425,11 @@ func watch(stop <-chan struct{}) error {
 		return err
 	}
 	defer resp.Body.Close()
+	// An answer outside 2xx carries no event: scanning it would end at once and exit 0, as if the stream had run.
+	if !is2xx(resp.StatusCode) {
+		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<16))
+		return answerError(resp.StatusCode, raw)
+	}
 
 	sc := bufio.NewScanner(resp.Body)
 	sc.Buffer(make([]byte, 1024*1024), 1024*1024)
@@ -498,10 +536,15 @@ func verify() error {
 		MissingObj   []string `json:"missing_object"`
 		DanglingEdge []string `json:"dangling_edge"`
 	}
-	if err := get("/api/verify", &rep); err != nil {
+	// /api/verify answers 409 WITH the report when the store fails its check; any other status outside 2xx is the
+	// daemon's error and fetch returns it.
+	code, err := fetch("/api/verify", &rep, http.StatusConflict)
+	if err != nil {
 		return err
 	}
-	ok := len(rep.HashMismatch) == 0 && len(rep.MissingObj) == 0 && len(rep.DanglingEdge) == 0
+	// ⛔ THE REPORT AND THE STATUS BOTH DECIDE. A failing report is a FAIL whatever the status, and a 409 over a
+	// report with no failure in it is a disagreement, not a PASS.
+	ok := len(rep.HashMismatch) == 0 && len(rep.MissingObj) == 0 && len(rep.DanglingEdge) == 0 && is2xx(code)
 	mark, color := "PASS", green
 	if !ok {
 		mark, color = "FAIL", red
@@ -517,9 +560,12 @@ func verify() error {
 	for _, h := range rep.DanglingEdge {
 		fmt.Printf("  %sdangling edge%s %s\n", red, off, h)
 	}
-	if ok {
-		fmt.Printf("%severy node hashes to its own name and every parent resolves — the log was appended to, not rewritten%s\n", dim, off)
+	if !ok {
+		// main prints this and exits 1: a FAIL that exits 0 reads as a pass to anything that runs this command.
+		return fmt.Errorf("verify FAILED (http %d): %d hash mismatch(es), %d missing object(s), %d dangling edge(s)",
+			code, len(rep.HashMismatch), len(rep.MissingObj), len(rep.DanglingEdge))
 	}
+	fmt.Printf("%severy node hashes to its own name and every parent resolves — the log was appended to, not rewritten%s\n", dim, off)
 	return nil
 }
 

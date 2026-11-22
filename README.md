@@ -68,27 +68,27 @@ The root it builds:
 | `identity/install.json` | `root:root` | 0644 | the install record: install id, principal, operator group, CORS origins |
 | `identity/prompts/main.md` | `root:root` | 0644 | the system prompt, copied from `PROMPT` |
 | `var/` | `<account>:<operator group>` | 0710 | the daemon's files: store, workspace, memory and transcripts, lease, claim file, secrets file |
-| `driver.json` | `root:<operator group>` | 0664 | the configuration, written by `make install` |
+| `driver.json` | `root:<operator group>` | 0644 | the configuration, written by `make install`; root changes it (`sudoedit <root>/driver.json`) |
 
 Who can read and do what on an installed root, measured in a container under the usual umask 022 (the CHANGELOG's known limits have the details):
 
 | who | while the daemon runs | after it stops |
 |---|---|---|
 | the account | everything | everything |
-| a member of the operator group who is not the account | through the API: every turn, reply and node, the system prompt, the metrics and the cost; it can drive the agent, which spends the account's provider credit. On disk: `var/store`, `var/transcripts`, `var/memory` and `var/workspace`, not `var/secrets.txt`, `var/lease.json` or `var/uspcs.lock`; it can edit `driver.json` | on disk, the same |
+| a member of the operator group who is not the account | through the API: every turn, reply and node, the system prompt, the metrics and the cost; it can drive the agent, which spends the account's provider credit. On disk: nothing under `var/` (it can see an entry of `var/` by name), and it cannot change `driver.json` | on disk, the same |
 | any other local user | through the API, the same as the group; on disk, nothing under `var/` | nothing under `var/` |
 
-A member of the operator group can edit `driver.json` (0664): pointed at any file the account can read, the secrets file included, `system_prompt_file` makes the daemon serve that file through `GET /api/system` and send it to the provider from its next start, and `listen` can be pointed at a non-loopback address. Set to `var/` itself, `workspace` puts the secrets file, `var/lease.json` and the claim file within the agent's `read_file`, and every local user can have the agent read them through the API; set to `var/store`, it lets the agent's `write_file` overwrite the store. A secrets file made by hand under umask 022 is 0644, and the group reads it. Everyone reads `identity/install.json`, `identity/prompts/main.md` and `driver.json`.
+Everything the daemon writes under `var/` is 0700 (directories) or 0600 (files), whatever the umask. A secrets file made by hand under umask 022 is 0644: the daemon refuses to start with it, and until you `chmod 600` it the group can read it. Everyone reads `identity/install.json`, `identity/prompts/main.md` and `driver.json`.
 
 The Makefile variables, with their defaults: `ROOT` (`/opt/driver/dev`), `ACCOUNT` (your user name), `PRINCIPAL` (`ACCOUNT`), `OPERATOR_GROUP` (your primary group), `ISSUER` (`local`, the only issuer that works), `PROMPT` (`prompts/main.md`), `LEASE_TTL` (`12h`) and `MODEL` (`deepseek:deepseek-v4-flash`). `driver-install` itself also takes `-origin` (repeatable) for the CORS allow-list and `-profile` and `-adopted-head`, which nothing reads yet. Write an `-origin` exactly as a browser sends it (`scheme://host[:port]`): the match is exact, and `null` and `*` grant nothing. The installer writes whatever string it is given.
 
 ## Configuration
 
-`driver.json` sits at the top of the install root. Relative paths in it are resolved against the install root. A key that is absent takes the default below; `make install` writes `listen`, `store_dir`, `workspace`, `secrets_file`, `system_prompt_file`, `model` and the `identity` block.
+`driver.json` sits at the top of the install root, `root:<operator group>` 0644: change it with `sudo` (`sudoedit /opt/driver/dev/driver.json`), then restart the daemon. Relative paths in it are resolved against the install root. A key that is absent takes the default below; `make install` writes `listen`, `store_dir`, `workspace`, `secrets_file`, `system_prompt_file`, `model` and the `identity` block.
 
 | key | default | meaning |
 |---|---|---|
-| `listen` | `127.0.0.1:8178` | the HTTP address of the API, the event stream and the web UI |
+| `listen` | `127.0.0.1:8178` | the HTTP address of the API, the event stream and the web UI; must be a loopback address (127.0.0.0/8, `::1` or `localhost`) |
 | `store_dir` | `var/store` | the DAG, its log, blobs, handoff files and metrics; must be inside `var/` |
 | `workspace` | `var/workspace` | the only directory the file tools can reach; must be inside `var/`, and `var/` itself is accepted, which puts the secrets file within their reach (see the known limits) |
 | `model` | `deepseek:deepseek-chat` | `provider:model`, a key of the catalog (`driver models`) |
@@ -101,15 +101,15 @@ The Makefile variables, with their defaults: `ROOT` (`/opt/driver/dev`), `ACCOUN
 | `subagent_model` | `""` | the subagents' model; empty means the window's own model |
 | `subagent_window` | `12000` | a subagent's window in tokens, when smaller than the model's |
 | `subagent_max_steps` | `6` | a subagent's tool steps |
-| `system_prompt_file` | `prompts/main.md` | the base system prompt (an installed root uses `identity/prompts/main.md`) |
+| `system_prompt_file` | `prompts/main.md` | the base system prompt (an installed root uses `identity/prompts/main.md`); with every symlink evaluated, inside the install root, outside `var/`, and not the secrets file, checked at start and at every read |
 | `subscription_usd_per_month`, `subscription_hours_per_month` | `200`, `40` | a subscription seat to compare the API spend with, in `driver cost` |
 | `git_auto_commit` | `true` | when the install root is a git repository, commit the store and the workspace when the daemon stops |
-| `secrets_file` | `secrets.txt` | the API key file (an installed root uses `var/secrets.txt`) |
+| `secrets_file` | `secrets.txt` | the API key file (an installed root uses `var/secrets.txt`); with every symlink evaluated, inside the install root, and readable or writable by no one but its owner |
 | `identity.principal_name` | none | must equal the record's principal name |
 | `identity.issuer` | none | `local`; must equal the record's authority |
 | `identity.lease_ttl` | `1h` | how long the authority's answer stands before it is asked again; a string such as `"12h"`, never a number |
 
-The daemon refuses to start when `identity` disagrees with `identity/install.json`, when it is not running as the record's account, or when `store_dir` or `workspace` is outside `var/`. A `models.json` in the install root adds models to the embedded catalog, or replaces entries with the same key.
+The daemon refuses to start when `identity` disagrees with `identity/install.json`, when it is not running as the record's account, or when `store_dir` or `workspace` is outside `var/`; and when `listen`, `secrets_file`, `system_prompt_file` or the secrets file's mode breaks the rules above. Each refusal names what it refused (the key and its value, or the secrets file and its mode) and the next command. A `models.json` in the install root adds models to the embedded catalog, or replaces entries with the same key.
 
 The `driver.json` at the top of this repository shows the other keys with example values. It is not an install's configuration: it has no `identity` block, and its `store_dir` and `workspace` are not inside a `var/`.
 
@@ -124,7 +124,7 @@ Set one environment variable per provider:
 | xAI | `XAI_API_KEY` |
 | Google Gemini | `GEMINI_API_KEY` |
 
-Or put them in the secrets file, one `provider: key` line each (`anthropic`, `deepseek`, `xai`, `gemini`; `claude`, `grok` and `google` are accepted as aliases; lines starting with `#` are skipped). An environment variable wins over the file. The daemon exits at boot when the configured model's provider has no key. `secrets.txt` is git-ignored. A secrets file you make yourself takes your umask's mode, and nothing checks it: under umask 022 it is 0644, and the operator group can read it. Make it 0600 (`chmod 600 <root>/var/secrets.txt`).
+Or put them in the secrets file, one `provider: key` line each (`anthropic`, `deepseek`, `xai`, `gemini`; `claude`, `grok` and `google` are accepted as aliases; lines starting with `#` are skipped). An environment variable wins over the file. The daemon exits at boot when the configured model's provider has no key. `secrets.txt` is git-ignored. The daemon refuses a secrets file its group or other users can open, as ssh refuses such a key: a file you make yourself takes your umask's mode (0644 under umask 022), so make it 0600 (`chmod 600 <root>/var/secrets.txt`).
 
 ## Run
 
@@ -181,6 +181,7 @@ go build -race -o bin/driverd-race ./cmd/driverd
 | `internal/memory` | the `mem://`, `txt://` and `dag://` addresses and the directories under `var/` they resolve to |
 | `internal/memory/mark` | line-span citations into a frozen transcript (no caller at run time yet) |
 | `internal/metrics` | one record per API call, and the economics report |
+| `internal/owneronly` | creates the daemon's files and directories under `var/` as 0600 and 0700, whatever the umask |
 | `internal/perm` | the permission model as data: actors, roles, capabilities and scopes (at run time only its registry of memory roots is used) |
 | `internal/seal` | the seal that ties a file in the memory tree to its node in the DAG |
 | `internal/server` | the JSON API, the server-sent events stream and the embedded web UI |

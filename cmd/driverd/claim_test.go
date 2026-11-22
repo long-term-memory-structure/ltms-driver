@@ -138,3 +138,57 @@ func TestEveryArmChecksTheClaimBeforeItTouchesTheRoot(t *testing.T) {
 		t.Errorf("the claim was changed or removed: %q (%v), want %q", got, err, held)
 	}
 }
+
+// fakeDaemon stands in for the daemon under test: a script that takes the claim the way driverd does (var/uspcs.lock
+// naming its own pid; exec keeps the pid) and then runs until it is killed. It is swapped in for driverdBinary, so the
+// two kill paths run without an install root, without sudo and without building the daemon.
+func fakeDaemon(t *testing.T) {
+	t.Helper()
+	script := filepath.Join(t.TempDir(), "fake-driverd")
+	body := "#!/bin/sh\n# args: -root <root> -listen <addr>\nprintf '{\"pid\":%d}\\n' \"$$\" > \"$2/var/uspcs.lock\" || exit 3\nexec sleep 120\n"
+	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	prev := driverdBinary
+	driverdBinary = func() (string, error) { return script, nil }
+	t.Cleanup(func() { driverdBinary = prev })
+}
+
+// THE KILL PATHS RELEASE THEIR OWN DAEMON'S CLAIM. An arm kills its daemon in two places: runDriverd when the
+// deadline passes (the negative arms' finding is a daemon that keeps running), and startDriverd's cleanup when the
+// arm ended before stopping it. A killed daemon cannot release its claim, so each releases it.
+func TestTheKillPathsReleaseTheClaimOfTheDaemonTheyKilled(t *testing.T) {
+	fakeDaemon(t)
+	lockOf := func(root string) string { return filepath.Join(ident.MutableDir(root), "uspcs.lock") }
+	appeared := func(t *testing.T, lock string) {
+		t.Helper()
+		waitFor(t, 10*time.Second, "the fake daemon's claim at "+lock, func() bool { _, err := os.Stat(lock); return err == nil })
+	}
+
+	t.Run("runDriverd past its deadline", func(t *testing.T) {
+		root := t.TempDir()
+		if err := os.MkdirAll(ident.MutableDir(root), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		r := runDriverd(t, root, 2*time.Second)
+		if r.exited {
+			t.Fatalf("the fake daemon exited by itself (code %d), so the deadline path was not taken:\n%s", r.code, r.output)
+		}
+		if _, err := os.Stat(lockOf(root)); !os.IsNotExist(err) {
+			t.Errorf("runDriverd killed its daemon at the deadline and left its claim at %s (%v)", lockOf(root), err)
+		}
+	})
+
+	root := t.TempDir()
+	if err := os.MkdirAll(ident.MutableDir(root), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Run("startDriverd's cleanup", func(t *testing.T) {
+		startDriverd(t, root)
+		appeared(t, lockOf(root))
+		// The arm ends here without stopping its daemon; its cleanup kills it.
+	})
+	if _, err := os.Stat(lockOf(root)); !os.IsNotExist(err) {
+		t.Errorf("startDriverd's cleanup killed its daemon and left its claim at %s (%v)", lockOf(root), err)
+	}
+}

@@ -126,6 +126,10 @@ func main() {
 	// and prepareMemoryRoots CREATE what they are given.
 	mustHoldingClaim(requireInsideMutableHalf(cfg))
 
+	// The address the API listens on is its only fence: it has no authentication. The daemon judges the address it
+	// will listen on, after -listen has overridden driver.json's, and names where that value came from.
+	mustHoldingClaim(checkListen(cfg, *listen != ""))
+
 	// An operator-supplied catalog wins over the embedded one: prices drift and
 	// nobody should have to rebuild a binary to correct a number.
 	mustHoldingClaim(llm.LoadCatalogOverride(filepath.Join(absRoot, "models.json")))
@@ -471,6 +475,18 @@ func requireInsideMutableHalf(cfg *config.Config) error {
 		"data and editing driver.json is the OPERATOR's, by hand; this process does not migrate an "+
 		"install and does not start on half of one",
 		strings.Join(bad, "; "), mutable)
+}
+
+// checkListen is config.CheckListen on the address this daemon will listen on, with the seat and the fix named for
+// where that value came from: the -listen flag when it was given, else driver.json's listen.
+func checkListen(cfg *config.Config, fromFlag bool) error {
+	if fromFlag {
+		return config.CheckListen("the -listen flag", cfg.Listen,
+			"start driverd with -listen 127.0.0.1:8178, or without -listen to use driver.json's listen")
+	}
+	path := filepath.Join(cfg.Root, "driver.json")
+	return config.CheckListen("driver.json listen", cfg.Listen,
+		fmt.Sprintf("set \"listen\" to \"127.0.0.1:8178\" in %s (sudoedit %s), then start driverd -root %s again", path, path, cfg.Root))
 }
 
 // insideDir reports whether p is dir or a path beneath it.

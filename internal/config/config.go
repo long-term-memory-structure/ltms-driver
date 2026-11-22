@@ -4,6 +4,7 @@ package config
 import (
 	"encoding/json"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -268,6 +269,37 @@ func (c *Config) abs(p string) string {
 // Its sole caller was internal/config's own TestTheDefaultSurvivesSaveAndLoad,
 // which asserted the Duration codec's round trip through driver.json. That test
 // keeps both of its arms and marshals the bytes itself — see config_test.go.
+
+// CheckListen refuses a listen address that is not a loopback address: a host
+// in 127.0.0.0/8, ::1, or the name localhost, with a port. seat names where
+// the value came from ("driver.json listen", "the -listen flag") and next is
+// the command that fixes it; both go into the refusal as given.
+//
+// ⛔ THE API HAS NO AUTHENTICATION, so the address it listens on is the whole of
+// its fence. Any program that can reach the address reads every turn, reply and
+// node, the system prompt, the metrics and the cost, and can drive the agent on
+// the account's provider credit (measured as a local user in no group of the
+// install). On a loopback address that is every local user; on any other
+// address it would be every host that can route to it. The daemon judges the
+// address it will actually listen on, so its caller passes the value after any
+// flag has overridden driver.json's.
+func CheckListen(seat, addr, next string) error {
+	host, _, err := net.SplitHostPort(addr)
+	why := "is not a loopback address"
+	switch {
+	case err != nil:
+		why = fmt.Sprintf("is not a host:port address (%v)", err)
+	case strings.EqualFold(host, "localhost"):
+		return nil
+	default:
+		if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
+			return nil
+		}
+	}
+	return fmt.Errorf("%s = %q %s. The HTTP API has no authentication: any program that can reach this "+
+		"address can read every turn and drive the agent, so driverd listens only on a loopback address "+
+		"(127.0.0.0/8, ::1 or localhost).\n  next: %s", seat, addr, why, next)
+}
 
 // SystemPrompt returns the main agent's system prompt, or "" if none is set.
 func (c *Config) SystemPrompt() (string, error) {

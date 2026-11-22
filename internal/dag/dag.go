@@ -6,10 +6,14 @@
 //     ordered append-only index (log.jsonl) so a reader never has to walk the
 //     graph to replay a session in order;
 //   - the MERKLE property — each node's id is the SHA-256 of its own canonical
-//     bytes, and those bytes name its parents. Change any node and every node
-//     downstream of it changes id, so `driver verify` can tell rewriting from
-//     appending. That is the whole point: a transcript that can be appended to
-//     but not quietly edited.
+//     bytes, and those bytes name its parents. Change a node's fields and they
+//     no longer hash to its name; give it the new name and every node
+//     downstream of it must be renamed too. `driver verify` finds the first
+//     kind of edit and a parent the log does not list. It reads only what
+//     log.jsonl lists, so it cannot see a line removed from the log or a node
+//     file the log does not list, and a rewrite that renames every changed
+//     node and its log line with it passes: nothing outside the store anchors
+//     the record.
 //
 // A handoff is an EDGE, not a break: the successor session's first node names
 // the predecessor's handoff node as its parent, so one lineage is one connected
@@ -363,8 +367,18 @@ func (r VerifyReport) OK() bool {
 	return len(r.HashMismatch) == 0 && len(r.MissingObj) == 0 && len(r.DanglingEdge) == 0
 }
 
-// Verify recomputes every node's hash from its own bytes and checks that every
-// parent edge resolves. A pass proves the log was appended to, not rewritten.
+// Verify reads every node log.jsonl lists and checks that its fields, encoded
+// again with its own name left empty, hash to the name the log gives it, and
+// that every parent those nodes name is the name one of their files carries
+// (present is keyed on that copy, so a node with a child whose copy of its own
+// name was changed leaves the child's edge dangling).
+//
+// ⚠ A PASS IS NOT A PROOF THAT THE LOG WAS ONLY APPENDED TO, and this comment
+// used to say it was. Verify reads only what the log lists: a line removed from
+// the log, a removed log and a node file the log does not list are not seen,
+// and a node rewritten under a new name, with its log line (and every node
+// downstream of it) rewritten to match, passes. Checking the log against the
+// node files is not built.
 func (s *Store) Verify() (VerifyReport, error) {
 	var r VerifyReport
 	entries, err := s.index()

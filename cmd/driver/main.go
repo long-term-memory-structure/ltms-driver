@@ -7,7 +7,7 @@
 //	driver handoff [reason]      force a window transition
 //	driver model [provider:id]   show or switch the model
 //	driver cost                  the economics report
-//	driver verify                recompute every hash in the DAG
+//	driver verify                check every node the log lists against its name
 //	driver log [session]          dump the raw DAG
 //	driver open                  open the web UI
 //
@@ -113,7 +113,7 @@ func usage() {
   driver inject "text"           queue an operator line for the next turn
   driver cost                    economics: $/hour, API vs subscription
   driver balance                 calibrate the price table against the invoice
-  driver verify                  recompute every hash in the DAG
+  driver verify                  check every node the log lists against its name
   driver log [session]           raw DAG nodes
   driver sessions                every session in the DAG, with its lineage
   driver transcript              the current window's messages
@@ -566,7 +566,11 @@ func verify() error {
 		return fmt.Errorf("verify FAILED (http %d): %d hash mismatch(es), %d missing object(s), %d dangling edge(s)",
 			code, len(rep.HashMismatch), len(rep.MissingObj), len(rep.DanglingEdge))
 	}
-	fmt.Printf("%severy node hashes to its own name and every parent resolves — the log was appended to, not rewritten%s\n", dim, off)
+	// ⛔ ONLY WHAT WAS CHECKED. The daemon reads the nodes log.jsonl lists and nothing else: a log cut short, a
+	// removed log, a node file the log does not list and a node rewritten under a new name with its log line all
+	// pass. This line used to say that the log was appended to, not rewritten.
+	fmt.Printf("%severy node the log lists hashes to its name, and every parent they name is one of them; "+
+		"this does not show that the log is complete or unchanged%s\n", dim, off)
 	return nil
 }
 

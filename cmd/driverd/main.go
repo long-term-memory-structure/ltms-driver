@@ -373,8 +373,8 @@ func prepareMemoryRoots(mr memory.Root) {
 		if len(uncreatable) > 0 {
 			log.Printf("\u26a0 memory: and this boot could not create them: %s\n"+
 				"    these roots are built on the MUTABLE HALF (ident.MutableDir), which "+
-				"cmd/driver-install creates uspcs:<operator-group> 0710 \u2014 so a failure here is "+
-				"NOT the old A2 \u00a72.3 collision at the top of the root:root install root, and it "+
+				"cmd/driver-install creates <account>:<operator-group> 0710 \u2014 so a failure here is "+
+				"NOT the old one, when these roots were built at the top of the root:root install root, and it "+
 				"wants a look at that directory's owner and mode. The fence still holds \u2014 "+
 				"InScope is arithmetic on strings \u2014 but nothing can write a memory node here.",
 				strings.Join(uncreatable, "; "))
@@ -462,7 +462,7 @@ func requireInsideMutableHalf(cfg *config.Config) error {
 		return nil
 	}
 	return fmt.Errorf("this daemon writes outside the mutable half: %s\n"+
-		"  the installer creates exactly ONE writable directory, %s (uspcs:<operator-group> 0710), "+
+		"  the installer creates exactly ONE writable directory, %s (<account>:<operator-group> 0710), "+
 		"and every path the substrate writes at runtime belongs inside it. The rest of the install "+
 		"root is root:root 0755, where this process can neither create nor unlink.\n"+
 		"  ⚠ IF THIS SAYS run/: that directory was RENAMED to var/ because everything under it "+
@@ -515,7 +515,8 @@ func insideDir(dir, p string) bool {
 // reached this line with no roots registered has a 14(e) fence over nothing.
 func checkMemoryRoots(roots []string) error {
 	if len(roots) == 0 {
-		return errors.New("no memory root is registered: clause 14(e)'s boundary would be a fence over nothing, " +
+		return errors.New("no memory root is registered: the rule that only the substrate writes under an " +
+			"exclusive memory root would be a fence over nothing, " +
 			"and every InScope answer under it would be a pass that measured no root")
 	}
 	var bad []string

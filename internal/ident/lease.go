@@ -110,7 +110,7 @@ func issuerRef(a AuthorityKind) (string, error) {
 		return "local:" + host, nil
 	case AuthorityAD:
 		return "", fmt.Errorf("%w: the AD authority reference is \"ad:<domain FQDN>\" and no "+
-			"specification names where that FQDN comes from. It is A7's, with the AD issuer",
+			"specification names where that FQDN comes from. It comes with the AD issuer, which is not built yet",
 			ErrIssuerRefUnavailable)
 	default:
 		return "", fmt.Errorf("%w: AuthorityKind(%d) names no authority", ErrIssuerRefUnavailable, uint8(a))

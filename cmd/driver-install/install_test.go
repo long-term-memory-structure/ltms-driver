@@ -538,8 +538,9 @@ func TestTheADTrackIsANamedRefusal(t *testing.T) {
 	if !errors.Is(err, errNoAuthorityClient) {
 		t.Fatalf("resolve returned %v for the AD selector, want errNoAuthorityClient", err)
 	}
-	if !strings.Contains(err.Error(), "A7") {
-		t.Errorf("the refusal does not name who owns the missing client: %v", err)
+	// It says the client is missing in words, not by an internal label (it named "A7").
+	if !strings.Contains(err.Error(), "not built") || strings.Contains(err.Error(), "A7") {
+		t.Errorf("the refusal does not say in words that the AD client is not built: %v", err)
 	}
 }
 

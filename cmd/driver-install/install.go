@@ -257,7 +257,7 @@ func resolve(in inputs) (*plan, error) {
 			"principal.guid the DIRECTORY issues, and this tree has no client that can ask for them "+
 			"(internal/ident's ad issuer is a stub). Accepting them as flags would let an operator "+
 			"TYPE an identifier the authority is supposed to issue, which is self-issuance with an "+
-			"extra step. A7 owns the AD issuer and this branch lands with it",
+			"extra step. This track opens when the AD issuer is built, and it is not built yet",
 			errNoAuthorityClient, form)
 	}
 
@@ -287,8 +287,8 @@ func resolve(in inputs) (*plan, error) {
 	if len(disposition) == 0 {
 		return nil, fmt.Errorf("%w: -prompt %s is zero bytes. config.SystemPrompt() answers \"\" "+
 			"with a NIL ERROR for a prompt it cannot read, so an empty override is indistinguishable "+
-			"from no override at every call site — and I10 is that the disposition override is not "+
-			"substrate-writable OR REPLACEABLE, which says nothing about one that was never there",
+			"from no override at every call site — and the rule for the disposition override is that "+
+			"the substrate can neither write it NOR REPLACE it, which says nothing about one that was never there",
 			errEmptyDisposition, in.promptFile)
 	}
 
@@ -433,7 +433,7 @@ func localPrincipal(account, wantName string, u *user.User, groups []string) (id
 	if err != nil {
 		return ident.Principal{}, -1, fmt.Errorf("%w: the account %q has uid %q, which is not a "+
 			"number this platform's chown can take. This installer builds the POSIX split root; a "+
-			"SID belongs to the AD track, which A7 owns", errAccountLookup, account, u.Uid)
+			"SID belongs to the AD track, which is not built yet", errAccountLookup, account, u.Uid)
 	}
 	if _, err := strconv.Atoi(u.Gid); err != nil {
 		return ident.Principal{}, -1, fmt.Errorf("%w: the account %q has gid %q, which is not a "+

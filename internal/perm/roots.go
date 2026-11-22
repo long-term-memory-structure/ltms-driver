@@ -165,7 +165,7 @@ func RegisterMemoryRoot(p string, k RootKind) {
 		panic(fmt.Sprintf("%v: %q — a relative root matches no path InScope will ever be handed, so it fences nothing. Register memory.Root's own accessors, which are absolute.", ErrRootNotAbsolute, p))
 	}
 	if !k.valid() {
-		panic(fmt.Sprintf("%v: %q was registered with %v. A memory root's kind decides whether clause 14(e) fires under it, and there is no safe default: RootExclusive would lock a subagent out of its own task directory, RootDelegable would open memory/ to every actor whose Scope names it. Pass RootExclusive for memory/ and transcripts/, RootDelegable for workspace/tasks/.", ErrRootKindInvalid, clean, k))
+		panic(fmt.Sprintf("%v: %q was registered with %v. A memory root's kind decides whether the rule that only the substrate writes there fires under it, and there is no safe default: RootExclusive would lock a subagent out of its own task directory, RootDelegable would open memory/ to every actor whose Scope names it. Pass RootExclusive for memory/ and transcripts/, RootDelegable for workspace/tasks/.", ErrRootKindInvalid, clean, k))
 	}
 
 	rootsMu.Lock()

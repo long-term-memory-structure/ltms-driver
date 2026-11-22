@@ -20,6 +20,6 @@ import (
 // ownership_unix.go / ownership_other.go.
 func statOwner(fi os.FileInfo) (uid, gid int, err error) {
 	return -1, -1, fmt.Errorf("ownership cannot be read back on %s: this installer builds the "+
-		"POSIX split root, whose owners are uid:gid pairs. The %s track is the AD authority's and "+
-		"A7 owns it", runtime.GOOS, runtime.GOOS)
+		"POSIX split root, whose owners are uid:gid pairs. The %s track is the AD authority's, "+
+		"and it is not built yet", runtime.GOOS, runtime.GOOS)
 }

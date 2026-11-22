@@ -46,6 +46,7 @@ import (
 
 // seamRootEnv names a root an operator already installed (`make install`). When
 // it is set this test uses it; when it is not, the test builds one with sudo.
+// Either way the arms need passwordless sudo (see installedRoot).
 const seamRootEnv = "DRIVERD_SEAM_ROOT"
 
 // builtRoot is the temporary root THIS test binary installed, if it installed
@@ -548,19 +549,26 @@ func build(dir, name, pkg string) (string, error) {
 // own stated rule — cmd/driver-install/prohibitions_test.go: "A FAILURE, NOT A
 // SKIP. The instrument being unavailable is not evidence that the property
 // holds; a skipped arm is a green over a population of zero with a nicer name
-// on it." The cost is stated where it belongs: on a machine with neither an
-// installed root nor passwordless sudo, these arms are RED, and the message
-// says which of the two to supply.
+// on it." The cost is stated where it belongs: on a machine without
+// passwordless sudo these arms are RED, and the message says what they need.
+//
+// ⚠ PASSWORDLESS sudo IN EVERY CASE. With DRIVERD_SEAM_ROOT they use that root
+// instead of installing one, and they still replace its driver.json, which is
+// root's file, with sudo (replaceInstalledConfig). The message used to offer
+// the variable as an alternative to sudo, and with it alone all four arms
+// failed at their first `sudo -n cp`.
 var installed = sync.OnceValues(installRoot)
 
 func installedRoot(t *testing.T) string {
 	t.Helper()
 	root, err := installed()
 	if err != nil {
-		t.Fatalf("no install root, so this arm measured NOTHING: %v\n"+
-			"Give it one of the two: %s=<a root you installed with `make install`>, "+
-			"or passwordless sudo so this test can run cmd/driver-install itself.",
-			err, seamRootEnv)
+		t.Fatalf("no install root these arms can use, so this arm measured NOTHING: %v\n"+
+			"They need passwordless sudo (`sudo -n`) in every case: with it they install a throwaway "+
+			"root with cmd/driver-install and remove it, or, with %s=<a root you installed with `make install`>, "+
+			"they use that root, replacing its driver.json with sudo for each arm and putting it back. "+
+			"%s alone is not enough.",
+			err, seamRootEnv, seamRootEnv)
 	}
 	return root
 }
@@ -569,6 +577,9 @@ func installRoot() (string, error) {
 	if r := os.Getenv(seamRootEnv); r != "" {
 		if _, err := os.Stat(ident.InstallRecordPath(r)); err != nil {
 			return "", fmt.Errorf("%s=%s carries no install record: %v", seamRootEnv, r, err)
+		}
+		if err := exec.Command("sudo", "-n", "true").Run(); err != nil {
+			return "", fmt.Errorf("%s=%s is set, and `sudo -n` is unavailable: %v", seamRootEnv, r, err)
 		}
 		return r, nil
 	}

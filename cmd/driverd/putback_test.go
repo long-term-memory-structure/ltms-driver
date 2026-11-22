@@ -17,6 +17,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"driver/internal/ident"
 )
 
 func TestTheConfigReplacementPutsBackWhatItFound(t *testing.T) {
@@ -66,5 +68,67 @@ func TestTheConfigReplacementPutsBackWhatItFound(t *testing.T) {
 	if m := fi.Mode().Perm(); m != 0o664 {
 		t.Errorf("after the arm driver.json is mode %04o, and it was found at 0664: the content was put back and "+
 			"the mode was not, so the operator's group has lost write", m)
+	}
+}
+
+// THE ARMS NEVER WRITE THE OPERATOR'S SECRETS FILE.
+//
+// installSubstrateConfig used to write the arm's fake key into <root>/var/secrets.txt, which on the operator's own
+// root (DRIVERD_SEAM_ROOT, `make seam ROOT=<root>`) is the file holding the operator's API keys, and nothing put it
+// back: after make seam the operator's keys were gone. Measured in a throwaway container: var/secrets.txt went from
+// the planted operator key (45 bytes) to the arm's key (36 bytes).
+func TestTheArmsNeverWriteTheOperatorsSecretsFile(t *testing.T) {
+	prev := asRoot
+	asRoot = func(t *testing.T, args ...string) {
+		t.Helper()
+		if out, err := exec.Command(args[0], args[1:]...).CombinedOutput(); err != nil {
+			t.Fatalf("%s: %v\n%s", strings.Join(args, " "), err, out)
+		}
+	}
+	t.Cleanup(func() { asRoot = prev })
+
+	root := t.TempDir()
+	if err := os.MkdirAll(ident.MutableDir(root), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "driver.json"), []byte("{}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	operators := filepath.Join(ident.MutableDir(root), "secrets.txt")
+	keys := "deepseek: the operator's own key\n"
+	if err := os.WriteFile(operators, []byte(keys), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadDir(ident.MutableDir(root))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Run("an arm", func(t *testing.T) {
+		installSubstrateConfig(t, root, identityBlock{principalName: "seam", issuer: "local", leaseTTL: "12h"})
+		if got, _ := os.ReadFile(operators); string(got) != keys {
+			t.Errorf("during the arm the operator's %s holds %q, want the operator's keys untouched", operators, got)
+		}
+		var cfg struct {
+			SecretsFile string `json:"secrets_file"`
+		}
+		readJSON(t, filepath.Join(root, "driver.json"), &cfg)
+		b, err := os.ReadFile(filepath.Join(root, cfg.SecretsFile))
+		if err != nil || string(b) != seamSecret {
+			t.Errorf("the arm's driver.json names secrets_file %q, which holds %q (%v), want the arm's key",
+				cfg.SecretsFile, b, err)
+		}
+	})
+
+	if got, _ := os.ReadFile(operators); string(got) != keys {
+		t.Errorf("after the arm the operator's %s holds %q, want the operator's keys %q: the arm wrote over them",
+			operators, got, keys)
+	}
+	after, err := os.ReadDir(ident.MutableDir(root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(after) != len(before) {
+		t.Errorf("var/ held %d entries before the arm and %d after: the arm left a file behind", len(before), len(after))
 	}
 }

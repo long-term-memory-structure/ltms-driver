@@ -72,6 +72,11 @@ const (
 	seamSecret = "Anthropic: seam-test-not-a-real-key\n"
 )
 
+// seamSecretsFile is where an arm on an installed root keeps seamSecret: a
+// file of the test's own inside the mutable half, beside the operator's
+// secrets.txt and never in its place (see installSubstrateConfig).
+var seamSecretsFile = filepath.Join(ident.MutableDir(""), "seam-test-secrets.txt")
+
 // ---------------------------------------------------------------------------
 // ARM ONE — THE REFUSAL. Unprivileged, and it always has a population.
 // ---------------------------------------------------------------------------
@@ -372,14 +377,22 @@ var asRoot = sudo
 // that DISAGREES with the record — a configuration that refuses to boot. A test
 // that left that behind would hand back a broken installation as the price of
 // having measured it.
+//
+// ⛔ AND THE ARM'S KEY GOES IN A FILE OF ITS OWN, NEVER IN var/secrets.txt.
+// On the operator's root that file holds the operator's API keys, and the arm
+// used to write its fake key over it and leave it there: after `make seam` the
+// keys were gone. The arm's driver.json names seamSecretsFile instead, which
+// this test writes and removes.
 func installSubstrateConfig(t *testing.T, root string, id identityBlock) {
 	t.Helper()
-	replaceInstalledConfig(t, root, substrateConfig(filepath.Join(ident.MutableDir(""), "secrets.txt"), id))
+	replaceInstalledConfig(t, root, substrateConfig(seamSecretsFile, id))
 
 	// var/ is the substrate's, so this half needs no privilege.
-	if err := os.WriteFile(filepath.Join(ident.MutableDir(root), "secrets.txt"), []byte(seamSecret), 0o600); err != nil {
+	secrets := filepath.Join(root, seamSecretsFile)
+	if err := os.WriteFile(secrets, []byte(seamSecret), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = os.Remove(secrets) })
 	// A refused start earlier in this test binary may have left nothing behind,
 	// but a KILLED one would have. The claim is the subject of these tests, so
 	// it is cleared here rather than assumed absent.

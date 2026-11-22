@@ -36,6 +36,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"driver/internal/owneronly"
 )
 
 // Node types.
@@ -130,7 +132,7 @@ type Store struct {
 
 func Open(dir string) (*Store, error) {
 	for _, sub := range []string{"objects", "blobs", "refs"} {
-		if err := os.MkdirAll(filepath.Join(dir, sub), 0o755); err != nil {
+		if err := owneronly.MkdirAll(filepath.Join(dir, sub)); err != nil {
 			return nil, err
 		}
 	}
@@ -185,10 +187,10 @@ func (s *Store) Append(n Node) (Node, error) {
 		return n, err
 	}
 	p := s.objectPath(hash)
-	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+	if err := owneronly.MkdirAll(filepath.Dir(p)); err != nil {
 		return n, err
 	}
-	if err := os.WriteFile(p, append(body, '\n'), 0o644); err != nil {
+	if err := owneronly.WriteFile(p, append(body, '\n')); err != nil {
 		return n, err
 	}
 
@@ -206,7 +208,7 @@ func (s *Store) Append(n Node) (Node, error) {
 	if err != nil {
 		return n, err
 	}
-	f, err := os.OpenFile(filepath.Join(s.dir, "log.jsonl"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	f, err := owneronly.OpenAppend(filepath.Join(s.dir, "log.jsonl"))
 	if err != nil {
 		return n, err
 	}
@@ -339,13 +341,13 @@ func (s *Store) PutBlob(b []byte) (string, error) {
 	sum := sha256.Sum256(b)
 	hash := hex.EncodeToString(sum[:])
 	p := filepath.Join(s.dir, "blobs", hash[:2], hash)
-	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+	if err := owneronly.MkdirAll(filepath.Dir(p)); err != nil {
 		return "", err
 	}
 	if _, err := os.Stat(p); err == nil {
 		return hash, nil
 	}
-	return hash, os.WriteFile(p, b, 0o644)
+	return hash, owneronly.WriteFile(p, b)
 }
 
 // GetBlob reads the blob whose id is hash. The id comes from the MODEL (the read_blob tool), so it is held to what

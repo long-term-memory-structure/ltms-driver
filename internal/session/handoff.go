@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -13,6 +12,7 @@ import (
 	"driver/internal/dag"
 	"driver/internal/llm"
 	"driver/internal/metrics"
+	"driver/internal/owneronly"
 )
 
 type HandoffInfo struct {
@@ -252,18 +252,18 @@ func (e *Engine) lastUserTurns(s *Session, n int) ([]string, error) {
 // one the successor can open with read_file.
 func (e *Engine) writeHandoffFile(s *Session, doc string, info *HandoffInfo) (string, error) {
 	dir := filepath.Join(e.cfg.StoreDir, "sessions", s.ID)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := owneronly.MkdirAll(dir); err != nil {
 		return "", err
 	}
 	header := fmt.Sprintf("<!-- lineage %s · window #%d (%s) · reason %s · authored=%v · %s -->\n\n",
 		s.Lineage, s.Ordinal, s.ID, info.Reason, info.Authored, time.Now().Format(time.RFC3339))
 	path := filepath.Join(dir, "handoff.md")
-	if err := os.WriteFile(path, []byte(header+doc+"\n"), 0o644); err != nil {
+	if err := owneronly.WriteFile(path, []byte(header+doc+"\n")); err != nil {
 		return "", err
 	}
 	wdir := filepath.Join(e.cfg.Workspace, "handoffs")
-	if err := os.MkdirAll(wdir, 0o755); err == nil {
-		_ = os.WriteFile(filepath.Join(wdir, fmt.Sprintf("window-%02d.md", s.Ordinal)), []byte(header+doc+"\n"), 0o644)
+	if err := owneronly.MkdirAll(wdir); err == nil {
+		_ = owneronly.WriteFile(filepath.Join(wdir, fmt.Sprintf("window-%02d.md", s.Ordinal)), []byte(header+doc+"\n"))
 	}
 	return path, nil
 }

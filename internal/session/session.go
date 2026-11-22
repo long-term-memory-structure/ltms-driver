@@ -23,7 +23,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -36,6 +35,7 @@ import (
 	"driver/internal/llm"
 	"driver/internal/memory"
 	"driver/internal/metrics"
+	"driver/internal/owneronly"
 	"driver/internal/tools"
 )
 
@@ -263,7 +263,7 @@ func New(cfg *config.Config, id ident.Identity, mr memory.Root, store *dag.Store
 		spendByProvider: map[string]float64{}, // Send can open a window without Start
 	}
 	e.reg.Add(blobTool(store))
-	if err := os.MkdirAll(cfg.Workspace, 0o755); err != nil {
+	if err := owneronly.MkdirAll(cfg.Workspace); err != nil {
 		return nil, err
 	}
 	return e, nil

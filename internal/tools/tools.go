@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"driver/internal/llm"
+	"driver/internal/owneronly"
 )
 
 // Ctx carries what handlers need without importing the session package, which
@@ -233,10 +234,10 @@ func Default() *Registry {
 			if err != nil {
 				return "", err
 			}
-			if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			if err := owneronly.MkdirAll(filepath.Dir(p)); err != nil {
 				return "", err
 			}
-			if err := os.WriteFile(p, []byte(a.Content), 0o644); err != nil {
+			if err := owneronly.WriteFile(p, []byte(a.Content)); err != nil {
 				return "", err
 			}
 			return fmt.Sprintf("wrote %d bytes to %s", len(a.Content), a.Path), nil
@@ -386,10 +387,10 @@ func Default() *Registry {
 			if c.NotesPath == "" {
 				return "", fmt.Errorf("no notebook configured")
 			}
-			if err := os.MkdirAll(filepath.Dir(c.NotesPath), 0o755); err != nil {
+			if err := owneronly.MkdirAll(filepath.Dir(c.NotesPath)); err != nil {
 				return "", err
 			}
-			f, err := os.OpenFile(c.NotesPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+			f, err := owneronly.OpenAppend(c.NotesPath)
 			if err != nil {
 				return "", err
 			}

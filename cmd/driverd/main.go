@@ -33,6 +33,7 @@ import (
 	"driver/internal/llm"
 	"driver/internal/memory"
 	"driver/internal/metrics"
+	"driver/internal/owneronly"
 	"driver/internal/perm"
 	"driver/internal/server"
 	"driver/internal/session"
@@ -351,12 +352,12 @@ func memoryRootRegistrations(mr memory.Root) []memoryRootReg {
 func prepareMemoryRoots(mr memory.Root) {
 	regs := memoryRootRegistrations(mr)
 
-	// ⚠ THE MODE IS internal/memory's dirMode (0755). These are the substrate's
-	// own trees and the writers under them are internal/memory's, which use 0755
-	// for directories and 0644 for files.
+	// ⚠ THE MODE IS internal/owneronly's (0700), as for everything the daemon
+	// creates under var/: these are its own trees, and no command a member of the
+	// operator group runs reads them from disk.
 	var uncreatable []string
 	for _, reg := range regs {
-		if err := os.MkdirAll(reg.path, 0o755); err != nil {
+		if err := owneronly.MkdirAll(reg.path); err != nil {
 			uncreatable = append(uncreatable, err.Error())
 		}
 	}

@@ -87,6 +87,13 @@ func takeClaim(root string, install UUID) (*fileClaim, error) {
 		}
 		return nil, fmt.Errorf("%w: creating %s: %v", ErrClaimHeld, path, err)
 	}
+	// 0600 exactly, whatever the umask took from the request above (ident imports nothing internal, so this is
+	// internal/owneronly's rule written out here).
+	if err := f.Chmod(0o600); err != nil {
+		f.Close()
+		os.Remove(path)
+		return nil, fmt.Errorf("%w: setting the mode of %s: %v", ErrClaimHeld, path, err)
+	}
 
 	b, err := json.Marshal(h)
 	if err != nil {

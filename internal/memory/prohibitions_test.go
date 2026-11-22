@@ -153,6 +153,9 @@ func TestTheImportListIsJustified(t *testing.T) {
 		// mark cites a transcript by memory.URI; that is the whole of the
 		// dependency and it runs one way.
 		"driver/internal/memory": "mark cites a transcript by its address",
+		// owneronly is a leaf of the standard library; its whole content is the
+		// two modes the writers here create with, set after creation.
+		"driver/internal/owneronly": "the owner-only modes the writers create files and directories with",
 
 		"bufio":         "mark.Scan reads a transcript line by line",
 		"bytes":         "Sitemap.Render builds the jsonl; Matches compares bytes",

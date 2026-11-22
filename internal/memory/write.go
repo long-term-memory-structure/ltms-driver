@@ -7,17 +7,19 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"driver/internal/owneronly"
 )
 
-// The modes. Directories 0755 and files 0644, matching what the tree already
-// uses for workspace and store content. They are NOT the identity roots' modes
-// — identity/ 0755 root:root and run/ 0710 are the installer's knowledge and
-// live in cmd/driver-install, per internal/ident/layout.go's own ruling that a
-// mode constant with no reader in its package is a fact filed under the wrong
-// owner. These two have a reader here: the writers below.
+// The modes: internal/owneronly's, directories 0700 and files 0600, as for
+// everything the daemon writes under var/, set after creation so the umask
+// cannot change them (they were 0755 and 0644, and under umask 022 the operator
+// group read every transcript). They are NOT the identity roots' modes —
+// identity/ 0755 root:root and var/ 0710 are the installer's knowledge and live
+// in cmd/driver-install. These two have a reader here: the writers below.
 const (
-	dirMode  fs.FileMode = 0o755
-	fileMode fs.FileMode = 0o644
+	dirMode  fs.FileMode = owneronly.Dir
+	fileMode fs.FileMode = owneronly.File
 )
 
 // CreateTranscript creates the transcript file for one session-day and
@@ -49,10 +51,10 @@ func (r Root) CreateTranscript(day time.Time, session string) (*os.File, error) 
 	if err != nil {
 		return nil, err
 	}
-	if err := os.MkdirAll(filepath.Dir(p), dirMode); err != nil {
+	if err := owneronly.MkdirAll(filepath.Dir(p)); err != nil {
 		return nil, err
 	}
-	f, err := os.OpenFile(p, os.O_CREATE|os.O_EXCL|os.O_WRONLY, fileMode)
+	f, err := owneronly.CreateExclusive(p)
 	if err != nil {
 		if errors.Is(err, fs.ErrExist) {
 			return nil, fmt.Errorf("%w: %s", ErrExists, p)
@@ -84,10 +86,10 @@ func (r Root) WriteNode(day time.Time, session string, ord int, slug string, bod
 	if err != nil {
 		return "", err
 	}
-	if err := os.MkdirAll(filepath.Dir(p), dirMode); err != nil {
+	if err := owneronly.MkdirAll(filepath.Dir(p)); err != nil {
 		return "", err
 	}
-	f, err := os.OpenFile(p, os.O_CREATE|os.O_EXCL|os.O_WRONLY, fileMode)
+	f, err := owneronly.CreateExclusive(p)
 	if err != nil {
 		if errors.Is(err, fs.ErrExist) {
 			return "", fmt.Errorf("%w: %s", ErrExists, p)
@@ -122,7 +124,7 @@ func (r Root) WriteNode(day time.Time, session string, ord int, slug string, bod
 // code paths.
 func (r Root) WriteSitemap(s Sitemap) (string, error) {
 	p := r.SitemapPath()
-	if err := os.MkdirAll(filepath.Dir(p), dirMode); err != nil {
+	if err := owneronly.MkdirAll(filepath.Dir(p)); err != nil {
 		return "", err
 	}
 	tmp, err := os.CreateTemp(filepath.Dir(p), sitemapName+".tmp")

@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"driver/internal/owneronly"
 )
 
 // Kinds of call, so economics can be split by what the spend bought.
@@ -56,7 +58,7 @@ type Recorder struct {
 }
 
 func New(dir string) (*Recorder, error) {
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := owneronly.MkdirAll(dir); err != nil {
 		return nil, err
 	}
 	return &Recorder{path: filepath.Join(dir, "metrics.jsonl")}, nil
@@ -72,7 +74,7 @@ func (r *Recorder) Record(s Sample) error {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	f, err := os.OpenFile(r.path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	f, err := owneronly.OpenAppend(r.path)
 	if err != nil {
 		return err
 	}

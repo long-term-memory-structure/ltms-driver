@@ -339,10 +339,11 @@ func writeSubstrateConfig(t *testing.T, root string, id identityBlock) {
 // puts back what it found when the test ends.
 //
 // ⛔ WHAT IT FOUND IS THE CONTENT AND THE MODE. `make install` leaves the
-// operator's driver.json root:<operator-group> 0664, so the group can edit it.
-// The write below sets 0644, and cp onto an existing file keeps that file's
-// mode, so a put-back of the content alone left the operator's file at 0644:
-// `make seam ROOT=<root>` took write away from the operator's group.
+// operator's driver.json root:<operator-group> 0644 (it used to leave 0664), and
+// an operator may have given it another mode. The write below sets 0644, and cp
+// onto an existing file keeps that file's mode, so a put-back of the content
+// alone left a 0664 file at 0644: `make seam ROOT=<root>` changed the mode the
+// operator had.
 func replaceInstalledConfig(t *testing.T, root string, body []byte) {
 	t.Helper()
 	live := filepath.Join(root, "driver.json")

@@ -41,6 +41,11 @@ build:
 # the record is the installer's, the configuration is the operator's, and they
 # are two files with two owners on purpose.
 #
+# ⛔ driver.json IS root:<operator group> 0644: ROOT CHANGES IT, WITH sudo. It was
+# 0664, and a member of the group set system_prompt_file to var/secrets.txt and
+# listen to 0.0.0.0:8178 (measured): the next start served the keys to every
+# local user and listened on every address. Everyone may read it; it holds no key.
+#
 # store_dir, workspace and secrets_file all point INSIDE var/. That is forced by
 # the split root rather than chosen — the top of the root is root:root 0755 and
 # the daemon cannot make a store there.
@@ -79,7 +84,7 @@ install: build
 	  '  }' \
 	  '}' | sudo tee $(ROOT)/driver.json > /dev/null
 	sudo chown root:$(OPERATOR_GROUP) $(ROOT)/driver.json
-	sudo chmod 0664 $(ROOT)/driver.json
+	sudo chmod 0644 $(ROOT)/driver.json
 	@if [ -f secrets.txt ] && [ ! -f $(ROOT)/var/secrets.txt ]; then \
 	  install -m 0600 secrets.txt $(ROOT)/var/secrets.txt; \
 	  echo "copied secrets.txt -> $(ROOT)/var/secrets.txt"; \

@@ -271,7 +271,7 @@ func (c *Config) abs(p string) string {
 // filepath.Join(c.Root, "driver.json") at mode 0600 — the TOP of the install
 // root, which is root:root 0755, so it could not succeed on any root
 // cmd/driver-install built; and if it ever did succeed it would take the
-// operator's root:<operator-group> 0664 file and make it substrate-owned 0600.
+// operator's root:<operator-group> 0644 file and make it substrate-owned 0600.
 //
 // ★ IT WAS NOT RE-BASED, AND THAT IS THE DECISION RATHER THAN THE EASIER HALF
 // OF IT. driver.json is the OPERATOR'S file — the second party at the seam,

@@ -404,7 +404,7 @@ type seatedPath struct {
 //
 // ⛔ IT HOLDS ONLY THE PATHS THAT COME FROM OUTSIDE THIS BINARY. store_dir and
 // workspace are driver.json's — the OPERATOR's file, root:<operator-group>
-// 0664, which this process reads and must never write — and on every install
+// 0644, which this process reads and must never write — and on every install
 // made before I6 they still say run/. Every other runtime writer in the tree
 // derives its path from one of these two (dag.Open, metrics.New,
 // session.MkdirAll(cfg.Workspace), handoff's two files, tools' sandbox and

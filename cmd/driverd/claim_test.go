@@ -15,8 +15,10 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -94,4 +96,45 @@ func TestAnArmReleasesOnlyTheClaimOfTheDaemonItKilled(t *testing.T) {
 	}
 	// Nothing to release is not an error.
 	releaseOwnClaim(root, 4242)
+}
+
+// fatalRecorder is a testing.TB whose Fatalf records the message and ends the calling goroutine, as t.Fatalf does.
+type fatalRecorder struct {
+	testing.TB
+	msg string
+}
+
+func (f *fatalRecorder) Helper() {}
+func (f *fatalRecorder) Fatalf(format string, args ...any) {
+	f.msg = fmt.Sprintf(format, args...)
+	runtime.Goexit()
+}
+
+// THE CHECK IS WIRED. The two tests above drive the helpers; this one drives installedRoot, which every arm that
+// boots on an installed root calls first, with the root it hands out swapped for one this test owns, so it needs no
+// sudo. An arm whose root's claim is held must be stopped there, before it writes anything in the root.
+func TestEveryArmChecksTheClaimBeforeItTouchesTheRoot(t *testing.T) {
+	root := t.TempDir()
+	lock, held := plantClaim(t, root, 4242)
+	prev := installed
+	installed = func() (string, error) { return root, nil }
+	t.Cleanup(func() { installed = prev })
+
+	rec := &fatalRecorder{TB: t}
+	var handed string
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		handed = installedRoot(rec)
+	}()
+	<-done
+	if rec.msg == "" {
+		t.Fatalf("installedRoot handed an arm the root %q while %s names a holder: the arm would boot a second daemon on it", handed, lock)
+	}
+	if !strings.Contains(rec.msg, lock) || !strings.Contains(rec.msg, "measured NOTHING") {
+		t.Errorf("installedRoot stopped the arm, but not with the held-claim refusal: %s", rec.msg)
+	}
+	if got, err := os.ReadFile(lock); err != nil || string(got) != string(held) {
+		t.Errorf("the claim was changed or removed: %q (%v), want %q", got, err, held)
+	}
 }

@@ -627,7 +627,8 @@ func build(dir, name, pkg string) (string, error) {
 // failed at their first `sudo -n cp`.
 var installed = sync.OnceValues(installRoot)
 
-func installedRoot(t *testing.T) string {
+// It takes a testing.TB so that TestEveryArmChecksTheClaimBeforeItTouchesTheRoot can drive it and read its refusal.
+func installedRoot(t testing.TB) string {
 	t.Helper()
 	root, err := installed()
 	if err != nil {

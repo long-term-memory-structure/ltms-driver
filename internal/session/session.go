@@ -482,11 +482,22 @@ func (e *Engine) Start(ctx context.Context, modelKey string) (*Session, error) {
 	return e.openWindow(ctx, modelKey, "", "", "genesis")
 }
 
+// readBalance resolves the provider and reads its balance. ⛔ THE CALLER HOLDS
+// e.mu: e.provider reads, and on a first call writes, e.providers, the map every
+// window boundary and iteration reads and writes under that lock. Start is its
+// one caller; BalanceCheck resolves under the lock itself and calls balanceOf.
 func (e *Engine) readBalance(ctx context.Context, modelKey string) *llm.Balance {
 	p, _, err := e.provider(modelKey)
 	if err != nil {
 		return nil
 	}
+	return balanceOf(ctx, p)
+}
+
+// balanceOf is the network half of a balance read, and it touches no engine
+// state, so it may run without e.mu: a provider that is slow to answer does not
+// hold the engine.
+func balanceOf(ctx context.Context, p llm.Provider) *llm.Balance {
 	bctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	b, err := llm.BalanceOf(bctx, p)
@@ -535,6 +546,12 @@ func (e *Engine) BalanceCheck(ctx context.Context) BalanceCheck {
 	// balance; the rest of the lineage may have gone to a different vendor.
 	computed := e.spendByProvider[info.Provider]
 	lineage := e.spend
+	// ⛔ THE PROVIDER IS RESOLVED HERE, UNDER e.mu, and only the network call is
+	// made after it is released. It used to be resolved after the release, and
+	// e.provider reads and writes e.providers: against a model switch the race
+	// detector reported it, and in one run the runtime stopped the test process
+	// with "concurrent map writes" (TestTheBalanceReadDoesNotRaceAModelSwitch).
+	p, _, perr := e.provider(model)
 	e.mu.Unlock()
 
 	out := BalanceCheck{
@@ -544,7 +561,10 @@ func (e *Engine) BalanceCheck(ctx context.Context) BalanceCheck {
 		Resolution:    balanceResolutionUSD,
 	}
 
-	now := e.readBalance(ctx, model)
+	var now *llm.Balance
+	if perr == nil {
+		now = balanceOf(ctx, p)
+	}
 	if now == nil {
 		out.Note = "this provider exposes no balance endpoint — the cost report can be computed, never calibrated"
 		return out

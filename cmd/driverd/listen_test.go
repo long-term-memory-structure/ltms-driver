@@ -15,7 +15,7 @@ func TestTheListenRefusalNamesItsSeatAndItsFix(t *testing.T) {
 	cfg := config.Default(root)
 
 	cfg.Listen = "0.0.0.0:8178"
-	err := checkListen(cfg, false)
+	_, err := checkListen(cfg, false)
 	if err == nil {
 		t.Fatalf("driver.json listen 0.0.0.0:8178 was accepted")
 	}
@@ -26,7 +26,7 @@ func TestTheListenRefusalNamesItsSeatAndItsFix(t *testing.T) {
 		}
 	}
 
-	err = checkListen(cfg, true)
+	_, err = checkListen(cfg, true)
 	if err == nil {
 		t.Fatalf("-listen 0.0.0.0:8178 was accepted")
 	}
@@ -37,10 +37,10 @@ func TestTheListenRefusalNamesItsSeatAndItsFix(t *testing.T) {
 	}
 
 	cfg.Listen = "127.0.0.1:8178"
-	if err := checkListen(cfg, false); err != nil {
-		t.Errorf("the default listen address was refused: %v", err)
+	if got, err := checkListen(cfg, false); err != nil || got != cfg.Listen {
+		t.Errorf("the default listen address gave %q, %v; want it to listen there", got, err)
 	}
-	if err := checkListen(cfg, true); err != nil {
-		t.Errorf("-listen 127.0.0.1:8178 was refused: %v", err)
+	if got, err := checkListen(cfg, true); err != nil || got != cfg.Listen {
+		t.Errorf("-listen 127.0.0.1:8178 gave %q, %v; want it to listen there", got, err)
 	}
 }

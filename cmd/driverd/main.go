@@ -128,8 +128,10 @@ func main() {
 	mustHoldingClaim(requireInsideMutableHalf(cfg))
 
 	// The address the API listens on is its only fence: it has no authentication. The daemon judges the address it
-	// will listen on, after -listen has overridden driver.json's, and names where that value came from.
-	mustHoldingClaim(checkListen(cfg, *listen != ""))
+	// will listen on, after -listen has overridden driver.json's, and names where that value came from. A name is
+	// resolved there, and the server listens on the address that was checked, not on the name.
+	listenAddr, err := checkListen(cfg, *listen != "")
+	mustHoldingClaim(err)
 
 	// An operator-supplied catalog wins over the embedded one: prices drift and
 	// nobody should have to rebuild a binary to correct a number.
@@ -205,12 +207,15 @@ func main() {
 	mustHoldingClaim(err)
 
 	srv := &http.Server{
-		Addr:              cfg.Listen,
+		Addr:              listenAddr,
 		Handler:           logRequests(server.New(cfg, id, eng, store, rec).Handler()),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
 	banner(cfg, sess, info)
+	if listenAddr != cfg.Listen {
+		fmt.Printf("  listening on %s, the address %s resolved to\n\n", listenAddr, cfg.Listen)
+	}
 	identityBanner(os.Stdout, id, claim)
 	warnCaching(sess.Window, info)
 
@@ -479,8 +484,9 @@ func requireInsideMutableHalf(cfg *config.Config) error {
 }
 
 // checkListen is config.CheckListen on the address this daemon will listen on, with the seat and the fix named for
-// where that value came from: the -listen flag when it was given, else driver.json's listen.
-func checkListen(cfg *config.Config, fromFlag bool) error {
+// where that value came from: the -listen flag when it was given, else driver.json's listen. It returns the address to
+// listen on: cfg.Listen when its host is an IP address, else the loopback address its name resolved to.
+func checkListen(cfg *config.Config, fromFlag bool) (string, error) {
 	if fromFlag {
 		return config.CheckListen("the -listen flag", cfg.Listen,
 			"start driverd with -listen 127.0.0.1:8178, or without -listen to use driver.json's listen")

@@ -2,6 +2,7 @@
 package config
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -285,10 +286,13 @@ func (c *Config) abs(p string) string {
 // which asserted the Duration codec's round trip through driver.json. That test
 // keeps both of its arms and marshals the bytes itself — see config_test.go.
 
-// CheckListen refuses a listen address that is not a loopback address: a host
-// in 127.0.0.0/8, ::1, or the name localhost, with a port. seat names where
-// the value came from ("driver.json listen", "the -listen flag") and next is
-// the command that fixes it; both go into the refusal as given.
+// CheckListen refuses a listen address that is not a loopback address, and returns the address the daemon is to
+// listen on. A host that is an IP address must be in 127.0.0.0/8 or be ::1, and addr itself is returned. A host that is
+// a name, localhost included, is resolved: every address it resolves to must be a loopback address, and the first IPv4
+// address among them (else the first address) is returned with the port, as net.Listen would have picked it. The
+// daemon listens on that address and not on the name, so the name is not resolved a second time. seat names where the
+// value came from ("driver.json listen", "the -listen flag") and next is the command that fixes it; both go into the
+// refusal as given.
 //
 // ⛔ THE API HAS NO AUTHENTICATION, so the address it listens on is the whole of
 // its fence. Any program that can reach the address reads every turn, reply and
@@ -298,23 +302,68 @@ func (c *Config) abs(p string) string {
 // address it would be every host that can route to it. The daemon judges the
 // address it will actually listen on, so its caller passes the value after any
 // flag has overridden driver.json's.
-func CheckListen(seat, addr, next string) error {
-	host, _, err := net.SplitHostPort(addr)
+//
+// ⚠ A NAME IS NOT AN ADDRESS UNTIL IT IS RESOLVED. This check used to accept the
+// name localhost as it stood, and net.Listen bound whatever the resolver gave:
+// with /etc/hosts mapping localhost to 0.0.0.0 (root's file), the daemon
+// listened on [::]:8178, every address (measured in a container).
+func CheckListen(seat, addr, next string) (string, error) {
+	host, port, err := net.SplitHostPort(addr)
 	why := "is not a loopback address"
 	switch {
 	case err != nil:
 		why = fmt.Sprintf("is not a host:port address (%v)", err)
-	case strings.EqualFold(host, "localhost"):
-		return nil
+	case host == "":
+		why = "has no host, and an empty host listens on every address"
 	default:
-		if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
-			return nil
+		if ip := net.ParseIP(host); ip != nil {
+			if ip.IsLoopback() {
+				return addr, nil
+			}
+			break
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), listenLookupTimeout)
+		ips, lerr := lookupListenHost(ctx, host)
+		cancel()
+		switch {
+		case lerr != nil:
+			why = fmt.Sprintf("names a host that did not resolve (%v)", lerr)
+		case len(ips) == 0:
+			why = "names a host that resolved to no address"
+		default:
+			var all, bad []string
+			for _, a := range ips {
+				all = append(all, a.String())
+				if !a.IP.IsLoopback() {
+					bad = append(bad, a.String())
+				}
+			}
+			if len(bad) == 0 {
+				pick := ips[0]
+				for _, a := range ips {
+					if a.IP.To4() != nil {
+						pick = a
+						break
+					}
+				}
+				return net.JoinHostPort(pick.String(), port), nil
+			}
+			why = fmt.Sprintf("names a host that resolves to %s, and %s is not a loopback address",
+				strings.Join(all, ", "), strings.Join(bad, ", "))
 		}
 	}
-	return fmt.Errorf("%s = %q %s. The HTTP API has no authentication: any program that can reach this "+
+	return "", fmt.Errorf("%s = %q %s. The HTTP API has no authentication: any program that can reach this "+
 		"address can read every turn and drive the agent, so driverd listens only on a loopback address "+
-		"(127.0.0.0/8, ::1 or localhost).\n  next: %s", seat, addr, why, next)
+		"(127.0.0.0/8 or ::1, or a name every address of which is one of those).\n  next: %s", seat, addr, why, next)
 }
+
+// lookupListenHost resolves a listen host that is a name, through /etc/hosts and DNS. A test stands in for it.
+var lookupListenHost = func(ctx context.Context, host string) ([]net.IPAddr, error) {
+	return net.DefaultResolver.LookupIPAddr(ctx, host)
+}
+
+// listenLookupTimeout bounds the resolution of a listen host at start.
+const listenLookupTimeout = 10 * time.Second
 
 // SystemPrompt returns the main agent's system prompt, or "" if none is set
 // or the file does not exist.

@@ -614,10 +614,9 @@ func TestEveryRequiredInputIsRefusedWhenEmpty(t *testing.T) {
 	}
 }
 
-// A group that does not exist is a fence pointed at nobody: the kernel enforces
-// the operator fence by gid at connect(), so a record naming a group with no
-// members and no gid is a record that grants nothing and says it granted
-// something.
+// A group that does not exist is refused: the installer chowns var/ to its gid
+// and the install record names it as the operator group, so a group with no gid
+// and no members would make a record that names nobody.
 func TestAnOperatorGroupThatDoesNotExistIsRefused(t *testing.T) {
 	f := newFixture(t)
 	f.in.operatorGroup = "driver-operators-that-do-not-exist-4f2a9c"
@@ -628,6 +627,17 @@ func TestAnOperatorGroupThatDoesNotExistIsRefused(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), f.in.operatorGroup) {
 		t.Errorf("the refusal does not name the group: %v", err)
+	}
+	// ⛔ NO PROPERTY THE TREE DOES NOT HAVE. The API is plain TCP: nothing in it checks a peer's uid, and the group
+	// is only recorded and used as var/'s gid. The refusal used to claim that the kernel refuses connect() to any
+	// uid outside the group.
+	for _, claim := range []string{"connect()", "kernel"} {
+		if strings.Contains(err.Error(), claim) {
+			t.Errorf("the refusal claims a fence the tree does not have (%q): %v", claim, err)
+		}
+	}
+	if !strings.Contains(err.Error(), "var/") {
+		t.Errorf("the refusal does not say what the group is used for (var/'s group): %v", err)
 	}
 }
 

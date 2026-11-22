@@ -267,9 +267,10 @@ func resolve(in inputs) (*plan, error) {
 
 	group, err := user.LookupGroup(in.operatorGroup)
 	if err != nil {
-		return nil, fmt.Errorf("%w: the group %q named by -operator-group: %v. That group is the "+
-			"OPERATOR FENCE — the kernel refuses connect() to any uid outside it before a byte is "+
-			"read — so a record naming a group that does not exist is a fence pointed at nobody",
+		return nil, fmt.Errorf("%w: the group %q named by -operator-group: %v. The installer gives "+
+			"var/, the mutable half, to the account and that group (mode 0710: its members may enter "+
+			"var/ and nothing more), and the install record names it as the operator group; a group "+
+			"that does not exist has no gid to give and no members to name",
 			errAccountLookup, in.operatorGroup, err)
 	}
 	operatorGID, err := strconv.Atoi(group.Gid)

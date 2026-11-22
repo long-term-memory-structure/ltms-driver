@@ -289,7 +289,10 @@ async function loadModels() {
   models.forEach((m) => {
     const o = document.createElement("option");
     o.value = m.key;
-    o.textContent = `${m.key}  (${(m.context_window / 1000) | 0}k · $${m.in_per_mtok}/$${m.out_per_mtok})`;
+    // GET /api/models is llm.Models(): the prices are rates.in and rates.out, in
+    // USD per million tokens (llm.Rates).
+    const r = m.rates || {};
+    o.textContent = `${m.key}  (${(m.context_window / 1000) | 0}k · $${r.in}/$${r.out})`;
     sel.appendChild(o);
   });
   const { status } = await api("/api/status");

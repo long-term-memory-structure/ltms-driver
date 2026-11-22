@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"os/user"
@@ -201,8 +202,8 @@ func TestTheLayoutCarriesTheOwnersAndModesV3States(t *testing.T) {
 }
 
 // ★ 0710 SPELLED AS ITS THREE MECHANISMS rather than as a number, because the
-// number is not the point: the operator group must be able to TRAVERSE var/ to
-// reach the socket inside it, and must NOT be able to LIST it. v2's 0700
+// number is not the point: the operator group must be able to TRAVERSE var/,
+// reaching an entry by name, and must NOT be able to LIST it. v2's 0700
 // uspcs:uspcs is the version that reads almost the same and locks the
 // operator's own CLI out of the socket — defect S9. A mutation to 0700 or to
 // 0750 fails a different arm here, so the two are distinguishable at the point
@@ -225,7 +226,7 @@ func TestRunTraversesWithoutListing(t *testing.T) {
 		{0o100, true, "the substrate must traverse its own runtime directory"},
 		{0o200, true, "the substrate writes var/lease.json and var/uspcs.lock"},
 		{0o400, true, "the substrate lists its own runtime directory"},
-		{0o010, true, "★ the OPERATOR GROUP must TRAVERSE to reach var/driver.sock — this is the bit v2's 0700 dropped, defect S9"},
+		{0o010, true, "★ the OPERATOR GROUP must TRAVERSE var/ to reach an entry under it by name — this is the bit v2's 0700 dropped, defect S9"},
 		{0o040, false, "★ the operator group must NOT LIST var/: 0710 is traverse-without-list, and read here would enumerate the substrate's runtime state"},
 		{0o020, false, "the operator group must not write the substrate's runtime directory"},
 		{0o001, false, "no bit for other: the fence is the group"},
@@ -631,14 +632,24 @@ func TestAnOperatorGroupThatDoesNotExistIsRefused(t *testing.T) {
 	}
 	// ⛔ NO PROPERTY THE TREE DOES NOT HAVE. The API is plain TCP: nothing in it checks a peer's uid, and the group
 	// is only recorded and used as var/'s gid. The refusal used to claim that the kernel refuses connect() to any
-	// uid outside the group.
-	for _, claim := range []string{"connect()", "kernel"} {
+	// uid outside the group, and then that the group's members "may enter var/ and nothing more". Measured in a
+	// container, a member of the group who is not the account cannot list var/ or change its entries, and reads
+	// var/store (the user's turns among it) and var/transcripts by path, because the daemon makes them 0755 and 0644.
+	for _, claim := range []string{"connect()", "kernel", "nothing more", "only enter", "fence", "socket"} {
 		if strings.Contains(err.Error(), claim) {
-			t.Errorf("the refusal claims a fence the tree does not have (%q): %v", claim, err)
+			t.Errorf("the refusal claims a property the tree does not have (%q): %v", claim, err)
 		}
 	}
-	if !strings.Contains(err.Error(), "var/") {
-		t.Errorf("the refusal does not say what the group is used for (var/'s group): %v", err)
+	// What mode 0710 grants the group, and what the daemon's own modes add to it.
+	for _, says := range []string{"var/", fmt.Sprintf("mode %04o", modeMutableDir), "by name", "own mode allows",
+		"cannot list var/", "var/store", "readable to them", "the account's alone"} {
+		if !strings.Contains(err.Error(), says) {
+			t.Errorf("the refusal does not say %q, so it does not state what the group can reach: %v", says, err)
+		}
+	}
+	// The words above describe group --x and nothing else; TestRunTraversesWithoutListing pins the bits themselves.
+	if g := modeMutableDir.Perm() & 0o070; g != 0o010 {
+		t.Errorf("var/'s group bits are %#o and the refusal describes --x (0o010): change the words with the mode", g)
 	}
 }
 

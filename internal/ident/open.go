@@ -223,9 +223,11 @@ func (e Expectation) validate() error {
 // requireInstalledDir refuses to proceed when a directory the INSTALLER owns
 // is absent — and refuses rather than creating it. A directory this process
 // created would be owned by this process, and var/ is <account>:<operator-group>
-// 0710, made so by the installer: the account owns it and the group's members
-// may only enter it. Creating it here would make the substrate the author of
-// the directory the installer is supposed to have made.
+// 0710, made so by the installer: the account owns it, and the group's members
+// can reach an entry under it by name, as far as that entry's own mode allows,
+// but cannot list it or create, rename or delete anything in it. Creating it
+// here would make the substrate the author of the directory the installer is
+// supposed to have made.
 //
 // ★ AND IT IS WHAT MAKES THE run/ → var/ RENAME FAIL CLOSED. A daemon carrying
 // this code and pointed at a root the installer has not re-made does not create

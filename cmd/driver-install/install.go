@@ -44,9 +44,10 @@ const (
 
 	// The MUTABLE HALF, and the one mode with a mechanism rather than a
 	// convention behind it. 0710 is owner-rwx, group--x, other---: the operator
-	// group may TRAVERSE var/ to reach the socket inside it and may NOT LIST
-	// it. v2 had 0700 uspcs:uspcs, which locks the operator's own CLI out of the
-	// socket — defect S9.
+	// group may TRAVERSE var/, reaching an entry under it by name as far as that
+	// entry's own mode allows, and may NOT LIST it or change its entries; anyone
+	// else may do neither. v2 had 0700 uspcs:uspcs, which locks the operator's
+	// own CLI out of the socket — defect S9.
 	//
 	// ⚠ IT IS THE ONLY WRITABLE DIRECTORY IN THE PLAN, and that is the seam
 	// invariant rather than an accident of this list: everything the substrate
@@ -269,10 +270,14 @@ func resolve(in inputs) (*plan, error) {
 	group, err := user.LookupGroup(in.operatorGroup)
 	if err != nil {
 		return nil, fmt.Errorf("%w: the group %q named by -operator-group: %v. The installer gives "+
-			"var/, the mutable half, to the account and that group (mode 0710: its members may enter "+
-			"var/ and nothing more), and the install record names it as the operator group; a group "+
-			"that does not exist has no gid to give and no members to name",
-			errAccountLookup, in.operatorGroup, err)
+			"var/, the mutable half, to the account and that group with mode %04o: the group's members can "+
+			"reach an entry under var/ by name, as far as that entry's own mode allows, and cannot list var/ "+
+			"or create, rename or delete anything in it. Under the usual umask 022 the daemon makes "+
+			"var/store, var/transcripts, var/memory and var/workspace readable to them, the user's turns "+
+			"included; var/secrets.txt, var/lease.json and var/uspcs.lock are the account's alone (0600). "+
+			"The install record names it as the operator group; a group that does not exist has no gid "+
+			"to give and no members to name",
+			errAccountLookup, in.operatorGroup, err, modeMutableDir)
 	}
 	operatorGID, err := strconv.Atoi(group.Gid)
 	if err != nil {

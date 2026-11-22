@@ -159,7 +159,9 @@ func TestStoreLeaseWritesAtomicallyAt0600(t *testing.T) {
 
 // ⛔ storeLease does not create var/. A directory this process created would be
 // owned by this process, and var/ is <account>:<operator-group> 0710, made so by
-// the installer: the account owns it and the group's members may only enter it.
+// the installer: the account owns it, and the group's members can reach an entry
+// under it by name, as far as that entry's own mode allows, but cannot list it or
+// change its entries.
 func TestStoreLeaseDoesNotCreateTheDirectoryItWritesInto(t *testing.T) {
 	root := t.TempDir()
 	err := storeLease(root, Lease{Status: StatusValid, IssuerRef: "local:box"})

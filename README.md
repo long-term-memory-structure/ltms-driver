@@ -27,8 +27,18 @@ The transcript is never rewritten. Each event is a DAG node whose name is the SH
 ## Requirements
 
 - Go 1.26 or later (`go.mod` names 1.26). There are no other Go modules to fetch.
-- A Unix system with `make` and `sudo`. Only Linux (amd64) has been tested.
+- A Unix system with `make`. Only Linux (amd64) has been tested.
+- `sudo`, for two things only: `make install`, which runs the installer as root, and the four install-root tests (see Tests). Building and every other test need no `sudo`. The official `golang` image has no `sudo`, so `make install` fails there (`make: sudo: No such file or directory`); build and test in it, and install on a machine that has `sudo`.
 - An API key for at least one provider: Anthropic, DeepSeek, xAI or Google Gemini.
+
+## Get the source
+
+```sh
+git clone <repository URL> go-driver
+cd go-driver
+```
+
+Every command below runs in that directory.
 
 ## Build
 
@@ -46,7 +56,7 @@ This builds `bin/driverd` (the daemon), `bin/driver` (the terminal client) and `
 make install ROOT=/opt/driver/dev
 ```
 
-`make install` builds the binaries and runs `sudo bin/driver-install`. That step needs root, and the need is the point: the installer makes the install root and its `identity/` directory owned by root, which no other process can do, so the daemon, running as the installed account (yours by default), cannot create, rename or delete anything outside `var/`, and cannot change anything under `identity/`. The installer mints a new install id and writes it into `identity/install.json`; it refuses a root that already has one. Then `make install` writes the root's `driver.json` with `sudo`, and copies `./secrets.txt` into `var/secrets.txt` if there is one and the root has none yet.
+`make install` builds the binaries and runs `sudo bin/driver-install`. That step needs root (so it cannot run in the official `golang` image, which has no `sudo`), and the need is the point: the installer makes the install root and its `identity/` directory owned by root, which no other process can do, so the daemon, running as the installed account (yours by default), cannot create, rename or delete anything outside `var/`, and cannot change anything under `identity/`. The installer mints a new install id and writes it into `identity/install.json`; it refuses a root that already has one. Then `make install` writes the root's `driver.json` with `sudo`, and copies `./secrets.txt` into `var/secrets.txt` if there is one and the root has none yet.
 
 The root it builds:
 
@@ -113,9 +123,9 @@ make run ROOT=/opt/driver/dev    # bin/driverd -root /opt/driver/dev
 make tiny ROOT=/opt/driver/dev   # the same with a 6000-token window, to watch handoffs happen
 ```
 
-The web UI is at `http://127.0.0.1:8178` (the `listen` address). The daemon refuses a request that names a `Host` other than an IP address, `localhost` or the `listen` host (421), a request that changes state from a web page whose origin is neither in the install record nor the daemon's own (403), and a request that changes state with a `Content-Type` other than `application/json` (415). Every response it writes tells the browser not to show it inside another page's frame. The CHANGELOG says why, and what a web page can still do. `driverd` flags: `-root` (the install root, default `.`), `-listen`, `-model` (the first lineage's model), `-window` (overrides `window_override`; 0 turns the override off) and `-open` (open the web UI with `xdg-open`). SIGINT or SIGTERM closes the current window, seals its transcript and releases the claim on the root.
+The web UI is at `http://127.0.0.1:8178` (the `listen` address). The daemon refuses a request that names a `Host` other than an IP address, `localhost` or the `listen` host (421), a request that changes state from a web page whose origin is neither in the install record nor the daemon's own (403), and a request that changes state with a `Content-Type` other than `application/json` (415). Every response it writes tells the browser not to show it inside another page's frame. The CHANGELOG says why, and what a web page can still do. `driverd` flags: `-root` (the install root, default `.`; a directory with no installed `driver.json`, such as the source tree, is refused with a message that names `make install`), `-listen`, `-model` (the first lineage's model), `-window` (overrides `window_override`; 0 turns the override off) and `-open` (open the web UI with `xdg-open`). SIGINT or SIGTERM closes the current window, seals its transcript and releases the claim on the root.
 
-The terminal client talks to `DRIVER_ADDR` (default `http://127.0.0.1:8178`), or to `-addr=…` given as its first argument. A host name in it other than `localhost` or the `listen` host is refused (421):
+The terminal client talks to `DRIVER_ADDR` (default `http://127.0.0.1:8178`), or to `-addr=…` given as its first argument. A host name in it other than `localhost` or the `listen` host is refused (421). Each command exits 1, printing the daemon's error, when the daemon answers outside 2xx; `driver verify` exits 1 on FAIL and 0 on PASS. `driver help` lists the 15 commands:
 
 | command | does |
 |---|---|
@@ -128,17 +138,19 @@ The terminal client talks to `DRIVER_ADDR` (default `http://127.0.0.1:8178`), or
 | `driver models` | the catalog, with windows and prices |
 | `driver inject "text"` | queue an operator line for the next turn |
 | `driver cost` | the economics report: spend per hour, API against subscription |
-| `driver balance` | the DeepSeek account balance against the driver's own arithmetic |
+| `driver balance` | the DeepSeek account balance against the driver's own arithmetic; another provider has no balance endpoint, and a failed DeepSeek read is an error |
 | `driver verify` | recompute every hash in the DAG |
 | `driver log [session]` | the raw DAG nodes |
+| `driver sessions` | every session in the DAG, with its lineage |
 | `driver transcript` | the current window's messages |
 | `driver open` | open the web UI |
 
-To soak a running daemon, build it with the race detector and drive it with `soak`:
+To soak a running daemon, build `soak` and a daemon with the race detector, start the daemon, and drive it with `soak`. The daemon runs in the foreground until it is stopped, so start it in a second terminal, or in the background (`&`) and wait for its banner:
 
 ```sh
+go build -o bin/soak ./cmd/soak
 go build -race -o bin/driverd-race ./cmd/driverd
-./bin/driverd-race -root /opt/driver/dev -window 5000
+./bin/driverd-race -root /opt/driver/dev -window 5000    # in a second terminal
 ./bin/soak -n 60 -seed 11 -conc 3 -ctrl 15 -sweep
 ```
 
@@ -168,12 +180,27 @@ go build -race -o bin/driverd-race ./cmd/driverd
 ## Tests
 
 ```sh
-make test    # go test ./...
+make test-unprivileged    # every test but the four install-root tests: no install root, no sudo
+make race-unprivileged    # the same under the race detector
+make counts    # the same with -json into bin/test.json, then the pass, fail and skip counts
+make vet    # go vet ./...
+make test    # go test ./...: the full suite, the four install-root tests included
 make race    # go test -race -count=1 ./...
-make vet     # go vet ./...
 ```
 
-Four tests in `cmd/driverd` need an install root and passwordless sudo; without them they fail rather than skip. **If passwordless sudo works on your machine, `go test ./...` uses it.** With no `DRIVERD_SEAM_ROOT` these tests build a throwaway install root with `sudo` and remove it afterwards with `sudo rm -rf`. With `DRIVERD_SEAM_ROOT=<root>` (or `make seam ROOT=<root>`, which runs the tests whose names contain `Seam`) they use that root, replace its `driver.json` with `sudo` during the run, and copy the old content back afterwards. `TestTheLayoutRenders` skips without `/usr/bin/tree`. `make race` runs one more test, which builds only under the race detector. Run the suite as an ordinary user: two installer tests fail as root. CHANGELOG.md has the counts.
+`make test-unprivileged` needs no install root and no sudo, calls no sudo, and passes on any machine. The full suite (`make test`, `make race`) runs four tests more. Four tests in `cmd/driverd` need an install root and passwordless sudo: `TestSeamHoldsAnIssuedIdentityForTheProcessLifetime`, `TestSeamRefusesWhenDriverJSONDisagreesWithTheRecord`, `TestBootSeatsEveryRuntimeWritePathInsideTheMutableHalf` and `TestBootRefusesAnUnmigratedConfiguration`. Without both they fail rather than skip, by design, so on a machine without them `make test` and `make race` exit non-zero with exactly those four failing, and each failure says what it needs.
+
+**If passwordless sudo works on your machine, `make test` and `make race` use it, and they perform root operations.** With no `DRIVERD_SEAM_ROOT` the four tests build a throwaway install root under `$TMPDIR` with `sudo` and remove it afterwards with `sudo rm -rf`. With `DRIVERD_SEAM_ROOT=<root>` (or `make seam ROOT=<root>`, which runs the tests whose names contain `Seam`) they use that root, and they still need passwordless sudo: they replace its `driver.json` with `sudo` for each test and put back its content and its mode afterwards, keep their test key in `var/seam-test-secrets.txt` (never in `var/secrets.txt`) and remove it, and boot a daemon on that root. To run the suite without handing it root, run `make test-unprivileged`, or run it in a container as an ordinary user:
+
+```sh
+docker run --rm -v "$PWD":/src -w /src golang:1.26 sh -c \
+  'useradd -m -u "$(stat -c %u /src)" builder &&
+   runuser -u builder -- env HOME=/home/builder PATH="$PATH" make test-unprivileged'
+```
+
+The image runs as root by default, and as root two installer tests fail, by design. `docker run --user 1000` alone fails sooner: `HOME` is `/`, and the Go build cache cannot be made there. The recipe makes a user with a home directory and the uid that owns your checkout, so that it can write `bin/`.
+
+To count a run: `go test -json ./... > test.json`, then `grep -c '"Action":"pass","Package":"[^"]*","Test":' test.json`, and the same with `fail` and `skip`. That counts top-level tests and subtests together, as the CHANGELOG does; `make counts` does it for the unprivileged set. `TestTheLayoutRenders` skips without `/usr/bin/tree`. `make race` runs one more test, which builds only under the race detector. Run the suite as an ordinary user: two installer tests fail as root. A run removes the daemon binary it builds under `$TMPDIR`. CHANGELOG.md has the counts.
 
 ## License
 

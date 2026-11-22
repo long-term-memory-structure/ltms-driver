@@ -1,4 +1,4 @@
-.PHONY: build run test race fmt vet clean tiny cost verify install seam
+.PHONY: build run test race test-unprivileged race-unprivileged counts fmt vet clean tiny cost verify install seam
 
 GO ?= go
 BIN := bin
@@ -125,6 +125,26 @@ test:
 # measures it.
 race:
 	$(GO) test -race -count=1 ./...
+
+# The four tests in cmd/driverd that need an install root and passwordless
+# sudo. Without both they fail, by design (see cmd/driverd/seam_test.go's
+# installedRoot); with passwordless sudo they perform root operations.
+SEAM_TESTS = ^(TestSeamHoldsAnIssuedIdentityForTheProcessLifetime|TestSeamRefusesWhenDriverJSONDisagreesWithTheRecord|TestBootSeatsEveryRuntimeWritePathInsideTheMutableHalf|TestBootRefusesAnUnmigratedConfiguration)$$
+
+# test-unprivileged and race-unprivileged run every test but those four. They
+# need no install root and no sudo, never call sudo, and must be green.
+test-unprivileged:
+	$(GO) test -count=1 -skip '$(SEAM_TESTS)' ./...
+
+race-unprivileged:
+	$(GO) test -race -count=1 -skip '$(SEAM_TESTS)' ./...
+
+# counts runs the unprivileged set with -json into bin/test.json and prints how
+# many tests passed, failed and skipped, top-level tests and subtests together.
+counts:
+	@mkdir -p $(BIN)
+	@$(GO) test -count=1 -json -skip '$(SEAM_TESTS)' ./... > $(BIN)/test.json; echo "go test exit status $$?"
+	@for a in pass fail skip; do printf '%s %s\n' $$a $$(grep -c '"Action":"'$$a'","Package":"[^"]*","Test":' $(BIN)/test.json); done
 
 # seam runs the seam test alone, verbosely, against a root you already have.
 # Without DRIVERD_SEAM_ROOT the test installs its own throwaway root with sudo.

@@ -89,6 +89,9 @@ func (s *Server) routes() {
 	// after a preflight that only a listed origin passes. provider_test.go sweeps
 	// every GET route for a provider call.
 	s.mux.HandleFunc("POST /api/balance", s.balance)
+	// A GET of it is what a driver older than 1.0 sends: answered 405 with words
+	// it prints, and it calls nothing (see balanceIsAPost).
+	s.mux.HandleFunc("GET /api/balance", s.balanceIsAPost)
 	s.mux.HandleFunc("GET /api/models", s.models)
 	s.mux.HandleFunc("GET /api/verify", s.verify)
 	s.mux.HandleFunc("GET /api/log", s.log)
@@ -273,7 +276,37 @@ func (s *Server) cost(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) balance(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, 200, s.eng.BalanceCheck(r.Context()))
+	bc, err := s.eng.BalanceCheck(r.Context())
+	if err != nil {
+		// The provider's read failed (not "no endpoint": that is a report, answered 200).
+		fail(w, http.StatusBadGateway, err)
+		return
+	}
+	writeJSON(w, 200, bc)
+}
+
+// balanceIsPostNote is what a GET of /api/balance is told.
+const balanceIsPostNote = "the balance read is a POST since 1.0 (it calls the provider with the operator's API key, " +
+	"which no web page may make this daemon do with a GET): this driver is older than this daemon; use the driver " +
+	"built with it. Nothing was read: the figures under this line are not this daemon's"
+
+// balanceIsAPost answers a GET (and a HEAD) of /api/balance, the method a driver
+// older than 1.0 reads the balance with. Without it the GET fell through to the
+// file server's 404 page, and the old client, which decodes the body whatever the
+// status, printed "invalid character 'p' after top-level value".
+//
+// ⛔ IT CALLS NOTHING AND READS NOTHING: a static answer. The body has the shape
+// the old client decodes (supported false, a provider and a note), so it prints
+// the note; it carries "error" too, for anything that reads an error. The old
+// client still exits 0 on it: its get() never read the status.
+func (s *Server) balanceIsAPost(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Allow", http.MethodPost)
+	writeJSON(w, http.StatusMethodNotAllowed, map[string]any{
+		"error":     balanceIsPostNote,
+		"supported": false,
+		"provider":  "driverd",
+		"note":      balanceIsPostNote,
+	})
 }
 
 func (s *Server) models(w http.ResponseWriter, r *http.Request) {

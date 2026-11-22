@@ -54,7 +54,7 @@ func TestTheBalanceReadDoesNotRaceAModelSwitch(t *testing.T) {
 		start := make(chan struct{})
 		var wg sync.WaitGroup
 		wg.Add(2)
-		go func() { defer wg.Done(); <-start; _ = e.BalanceCheck(context.Background()) }()
+		go func() { defer wg.Done(); <-start; _, _ = e.BalanceCheck(context.Background()) }()
 		go func() { defer wg.Done(); <-start; _ = e.SwitchModel(context.Background(), testModel) }()
 		close(start)
 		wg.Wait()

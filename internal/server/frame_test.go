@@ -42,7 +42,8 @@ func TestEveryResponseRefusesToBeFramed(t *testing.T) {
 		{"no such file", http.MethodGet, "/nope.html", daemonHost, false, "", "", "", "", http.StatusNotFound},
 		{"a state change", http.MethodPost, "/api/inject", daemonHost, false, "", "application/json", `{"text":"x"}`, "", http.StatusOK},
 		{"a state change the handler refuses", http.MethodPost, "/api/model", daemonHost, false, "", "application/json", `{"model":"nope:nope"}`, "", http.StatusBadRequest},
-		{"the balance read", http.MethodPost, "/api/balance", daemonHost, false, "", "application/json", `{}`, "", http.StatusOK},
+		// The counter refuses the provider call, so the read fails and the handler answers 502 (balance_test.go).
+		{"the balance read", http.MethodPost, "/api/balance", daemonHost, false, "", "application/json", `{}`, "", http.StatusBadGateway},
 		{"a method the route does not take", http.MethodPut, "/api/status", daemonHost, false, "", "application/json", `{}`, "", http.StatusMethodNotAllowed},
 		{"the preflight", http.MethodOptions, "/api/inject", daemonHost, true, listedOrigin, "", "", http.MethodPost, http.StatusNoContent},
 		{"an OPTIONS that is not a preflight", http.MethodOptions, "/api/inject", daemonHost, false, "", "", "", "", http.StatusMethodNotAllowed},

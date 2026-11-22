@@ -486,26 +486,30 @@ func (e *Engine) Start(ctx context.Context, modelKey string) (*Session, error) {
 // e.mu: e.provider reads, and on a first call writes, e.providers, the map every
 // window boundary and iteration reads and writes under that lock. Start is its
 // one caller; BalanceCheck resolves under the lock itself and calls balanceOf.
+//
+// The lineage's baseline is a balance IF ONE CAN BE READ, so a failed read here is
+// no baseline and nothing more; BalanceCheck reports its own read's failure.
 func (e *Engine) readBalance(ctx context.Context, modelKey string) *llm.Balance {
 	p, _, err := e.provider(modelKey)
 	if err != nil {
 		return nil
 	}
-	return balanceOf(ctx, p)
+	b, _ := balanceOf(ctx, p)
+	return b
 }
 
 // balanceOf is the network half of a balance read, and it touches no engine
 // state, so it may run without e.mu: a provider that is slow to answer does not
 // hold the engine.
-func balanceOf(ctx context.Context, p llm.Provider) *llm.Balance {
+func balanceOf(ctx context.Context, p llm.Provider) (*llm.Balance, error) {
 	bctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	b, err := llm.BalanceOf(bctx, p)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	b.Raw = ""
-	return &b
+	return &b, nil
 }
 
 // BalanceCheck compares what the price table says we spent against what the
@@ -535,7 +539,10 @@ type BalanceCheck struct {
 	Note         string  `json:"note"`
 }
 
-func (e *Engine) BalanceCheck(ctx context.Context) BalanceCheck {
+// ⛔ ONLY A PROVIDER WITH NO BALANCE ENDPOINT IS REPORTED AS ONE (llm.ErrNoBalanceEndpoint). Every other failure
+// of the read is returned as an error: a DeepSeek read that failed on the network or on a 401 used to come back as
+// "this provider exposes no balance endpoint", which is false for DeepSeek and hid the cause.
+func (e *Engine) BalanceCheck(ctx context.Context) (BalanceCheck, error) {
 	e.mu.Lock()
 	model, baseline := e.cfg.Model, e.baseline
 	if e.cur != nil {
@@ -561,19 +568,22 @@ func (e *Engine) BalanceCheck(ctx context.Context) BalanceCheck {
 		Resolution:    balanceResolutionUSD,
 	}
 
-	var now *llm.Balance
-	if perr == nil {
-		now = balanceOf(ctx, p)
+	if perr != nil {
+		return out, fmt.Errorf("the %s balance read failed: %w", info.Provider, perr)
 	}
-	if now == nil {
+	now, err := balanceOf(ctx, p)
+	if errors.Is(err, llm.ErrNoBalanceEndpoint) {
 		out.Note = "this provider exposes no balance endpoint — the cost report can be computed, never calibrated"
-		return out
+		return out, nil
+	}
+	if err != nil {
+		return out, fmt.Errorf("the %s balance read failed: %w", info.Provider, err)
 	}
 	out.Supported = true
 	out.Now = &now.Total
 	if baseline == nil {
 		out.Note = "no balance was captured when the lineage opened, so only the current figure is known"
-		return out
+		return out, nil
 	}
 	out.Start = &baseline.Total
 	measured := baseline.Total - now.Total
@@ -593,7 +603,7 @@ func (e *Engine) BalanceCheck(ctx context.Context) BalanceCheck {
 		out.Ratio = &r
 		out.Note = "ratio near 1.0 means the price table matches the invoice; far from it means the TABLE is wrong"
 	}
-	return out
+	return out, nil
 }
 
 // balanceResolutionUSD is the granularity of DeepSeek's reported balance: two

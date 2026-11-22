@@ -3,10 +3,16 @@ package llm
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 )
+
+// ErrNoBalanceEndpoint is BalanceOf's answer for a provider that has no balance endpoint at all. It is the ONE
+// failure that may be reported as "this provider exposes no balance endpoint"; every other error of a balance read
+// is a read that failed.
+var ErrNoBalanceEndpoint = errors.New("llm: this provider exposes no account balance endpoint")
 
 // Balance is a provider's own statement of what is left in the account.
 //
@@ -29,7 +35,7 @@ type Balance struct {
 func BalanceOf(ctx context.Context, p Provider) (Balance, error) {
 	ds, ok := p.(*OpenAICompat)
 	if !ok || ds.ProviderName != "deepseek" {
-		return Balance{}, fmt.Errorf("%s does not expose an account balance endpoint", p.Name())
+		return Balance{}, fmt.Errorf("%w: %s", ErrNoBalanceEndpoint, p.Name())
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.deepseek.com/user/balance", nil)
 	if err != nil {

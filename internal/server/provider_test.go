@@ -168,7 +168,9 @@ func TestNoReadReachesTheProvider(t *testing.T) {
 }
 
 // The balance read itself: a state-changing request in the guard's sense, which the CLI sends as JSON with no
-// Origin. The positive control is the CLI's request, which must still reach the provider exactly once.
+// Origin. The positive control is the CLI's request, which must still reach the provider exactly once. The counter
+// refuses that call, so the read fails and the handler answers 502 with the cause (balance_test.go): a status only
+// the handler gives, after the guard let the request through.
 func TestTheBalanceReadIsAPostTheGuardCovers(t *testing.T) {
 	calls := countProviderCalls(t)
 	s := keyedServer(t, []string{listedOrigin})
@@ -182,8 +184,8 @@ func TestTheBalanceReadIsAPostTheGuardCovers(t *testing.T) {
 		wantStatus    int
 		wantCalls     int64
 	}{
-		{"the CLI: JSON, no Origin", http.MethodPost, false, "", "application/json", http.StatusOK, 1},
-		{"a listed origin, JSON (after its preflight)", http.MethodPost, true, listedOrigin, "application/json", http.StatusOK, 1},
+		{"the CLI: JSON, no Origin", http.MethodPost, false, "", "application/json", http.StatusBadGateway, 1},
+		{"a listed origin, JSON (after its preflight)", http.MethodPost, true, listedOrigin, "application/json", http.StatusBadGateway, 1},
 		{"a page's simple POST, text/plain", http.MethodPost, true, unlistedOrigin, "text/plain", http.StatusForbidden, 0},
 		{"a page's form POST", http.MethodPost, true, unlistedOrigin, "application/x-www-form-urlencoded", http.StatusForbidden, 0},
 		{"a sandboxed frame (Origin null)", http.MethodPost, true, "null", "text/plain", http.StatusForbidden, 0},

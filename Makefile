@@ -141,10 +141,12 @@ race-unprivileged:
 
 # counts runs the unprivileged set with -json into bin/test.json and prints how
 # many tests passed, failed and skipped, top-level tests and subtests together.
+# It exits with go test's status, so a failing run fails the target.
 counts:
 	@mkdir -p $(BIN)
-	@$(GO) test -count=1 -json -skip '$(SEAM_TESTS)' ./... > $(BIN)/test.json; echo "go test exit status $$?"
-	@for a in pass fail skip; do printf '%s %s\n' $$a $$(grep -c '"Action":"'$$a'","Package":"[^"]*","Test":' $(BIN)/test.json); done
+	@$(GO) test -count=1 -json -skip '$(SEAM_TESTS)' ./... > $(BIN)/test.json; rc=$$?; \
+	for a in pass fail skip; do printf '%s %s\n' $$a $$(grep -c '"Action":"'$$a'","Package":"[^"]*","Test":' $(BIN)/test.json); done; \
+	echo "go test exit status $$rc"; exit $$rc
 
 # seam runs the seam test alone, verbosely, against a root you already have.
 # Without DRIVERD_SEAM_ROOT the test installs its own throwaway root with sudo.

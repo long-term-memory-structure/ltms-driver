@@ -3,6 +3,7 @@ package session
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -60,13 +61,27 @@ func (e *Engine) preIteration() string {
 	return line
 }
 
-// Inject queues an operator line for the next iteration's injection.
-func (e *Engine) Inject(text string) {
+// ErrNothingToInject is Inject's refusal of a blank line, which no turn would
+// carry.
+var ErrNothingToInject = errors.New("the line is empty: an operator line needs text, and a blank one is never queued")
+
+// Inject queues an operator line for the next iteration's injection and
+// returns the line it queued (trimmed), or ErrNothingToInject for a blank one.
+//
+// ⚠ WITH NO WINDOW OPEN THE LINE IS DROPPED, as before. A running daemon opens
+// its first window at boot and never clears e.cur, so only a test fixture that
+// opened none reaches that branch.
+func (e *Engine) Inject(text string) (string, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if e.cur != nil && strings.TrimSpace(text) != "" {
-		e.cur.pendingInjections = append(e.cur.pendingInjections, strings.TrimSpace(text))
+	line := strings.TrimSpace(text)
+	if line == "" {
+		return "", ErrNothingToInject
 	}
+	if e.cur != nil {
+		e.cur.pendingInjections = append(e.cur.pendingInjections, line)
+	}
+	return line, nil
 }
 
 // postIteration applies the budget rules after a measured turn. Called with the

@@ -183,8 +183,14 @@ func (s *Server) inject(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, err)
 		return
 	}
-	s.eng.Inject(body.Text)
-	writeJSON(w, 200, map[string]string{"queued": body.Text})
+	// The answer is what the engine did: a blank line is refused (it used to be
+	// answered {"queued": ""} and dropped), and a queued one is named as queued.
+	line, err := s.eng.Inject(body.Text)
+	if err != nil {
+		fail(w, http.StatusBadRequest, err)
+		return
+	}
+	writeJSON(w, 200, map[string]string{"queued": line})
 }
 
 func (s *Server) newLineage(w http.ResponseWriter, r *http.Request) {

@@ -127,6 +127,20 @@ func TestVerifyFailsOnAFailingReportWhateverTheStatus(t *testing.T) {
 	}
 }
 
+// A 409 over a report with no failure in it is a disagreement between the status and the report, not a PASS: the
+// status decides too.
+func TestVerifyFailsOnAConflictOverACleanReport(t *testing.T) {
+	plantedDaemon(t, http.StatusConflict,
+		`{"nodes":3,"blobs":0,"sessions":1,"lineages":1,"hash_mismatch":[],"missing_object":[],"dangling_edge":[]}`)
+	out, err := captureStdout(t, verify)
+	if err == nil {
+		t.Errorf("driver verify returned no error on a 409 over a clean report, so it exits 0:\n%s", out)
+	}
+	if strings.Contains(out, "PASS") {
+		t.Errorf("driver verify printed PASS on a 409:\n%s", out)
+	}
+}
+
 // The control: the PASS path still exits 0.
 func TestVerifyPassesACleanStore(t *testing.T) {
 	plantedDaemon(t, http.StatusOK,

@@ -48,3 +48,39 @@ func TestTheWebUITypesNoVersion(t *testing.T) {
 		t.Errorf("web/app.js never reads the version GET /api/status carries")
 	}
 }
+
+// THE PAGE WRITES THE VERSION, AS TEXT. The test above asks only that app.js never types a number and somewhere says
+// "version", and a comment says it: deleting the lines that put the daemon's version into the page left it green.
+// This one is a reading of the source, not a run of it (the module has no JavaScript engine): with app.js's comments
+// taken out, it asks for the assignment of the status's version to the #version element's textContent (text, never
+// markup) and to the document's title, and for the element in index.html.
+var (
+	jsLineComment  = regexp.MustCompile(`(?m)//[^\n]*$`)
+	jsBlockComment = regexp.MustCompile(`(?s)/\*.*?\*/`)
+	versionAsText  = regexp.MustCompile(`\$\("version"\)\.textContent\s*=\s*version\s*;`)
+	versionInTitle = regexp.MustCompile(`document\.title\s*=\s*[^;\n]*\bversion\b[^;\n]*;`)
+)
+
+func TestTheWebUIWritesTheVersionIntoThePageAsText(t *testing.T) {
+	app, err := fs.ReadFile(webFS, "web/app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	code := jsLineComment.ReplaceAllString(jsBlockComment.ReplaceAllString(string(app), ""), "")
+	if !versionAsText.MatchString(code) {
+		t.Errorf("web/app.js (comments taken out) has no `$(\"version\").textContent = version;`: the page does not show the daemon's version, or shows it as something other than text")
+	}
+	if !versionInTitle.MatchString(code) {
+		t.Errorf("web/app.js (comments taken out) does not put the version into document.title")
+	}
+	if strings.Contains(code, `$("version").innerHTML`) {
+		t.Errorf("web/app.js writes the version as markup (innerHTML)")
+	}
+	page, err := fs.ReadFile(webFS, "web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(page), `id="version"`) {
+		t.Errorf("web/index.html has no element with id=\"version\" for app.js to write into")
+	}
+}

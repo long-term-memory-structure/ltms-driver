@@ -89,3 +89,39 @@ func TestTheMechanicalHandoffCarriesTheUsersOwnTurnsAndARealCommand(t *testing.T
 			want, info.Doc)
 	}
 }
+
+// THE LAST THREE, NOT THE FIRST THREE. The mechanical document lists the last three user turns, oldest first. The test
+// above has two turns, so it cannot tell the last three from the first three: keeping the first three survived it.
+func TestTheMechanicalHandoffListsTheLastThreeTurnsOldestFirst(t *testing.T) {
+	f := newCloseFixture(t)
+	rec, err := metrics.New(filepath.Join(f.root, "var", "metrics"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.e.rec, f.e.reg, f.e.cfg.MaxToolSteps = rec, &tools.Registry{}, 8
+	f.e.providers["anthropic"] = handoffFailingProvider{}
+	ctx := context.Background()
+	if _, err := f.e.Start(ctx, testModel); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	for _, text := range []string{"turn one", "turn two", "turn three", "turn four"} {
+		if _, err := f.e.Send(ctx, text); err != nil {
+			t.Fatalf("Send(%q): %v", text, err)
+		}
+	}
+
+	info, err := f.e.Handoff(ctx, "manual")
+	if err != nil {
+		t.Fatalf("Handoff: %v", err)
+	}
+	if info.Authored {
+		t.Fatal("the handoff came back authored, so the mechanical document was never written")
+	}
+	_, turns, ok := strings.Cut(info.Doc, "## Last user turns\n")
+	if !ok {
+		t.Fatalf("the mechanical document has no Last user turns section:\n%s", info.Doc)
+	}
+	if want := "- turn two\n- turn three\n- turn four\n"; turns != want {
+		t.Errorf("Last user turns after four turns is %q, want the last three, oldest first: %q\n%s", turns, want, info.Doc)
+	}
+}

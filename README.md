@@ -70,7 +70,15 @@ The root it builds:
 | `var/` | `<account>:<operator group>` | 0710 | the daemon's files: store, workspace, memory and transcripts, lease, claim file, secrets file |
 | `driver.json` | `root:<operator group>` | 0664 | the configuration, written by `make install` |
 
-The operator group can pass through `var/` but cannot list it or change its entries, and it reads what the daemon makes readable under it: with the usual umask 022, `var/store` (the user's turns included), `var/transcripts`, `var/memory` and `var/workspace`. `var/secrets.txt`, `var/lease.json` and `var/uspcs.lock` are the account's alone (0600), and a user outside the group reaches nothing under `var/`.
+Who can read and do what on an installed root, measured in a container under the usual umask 022 (the CHANGELOG's known limits have the details):
+
+| who | while the daemon runs | after it stops |
+|---|---|---|
+| the account | everything | everything |
+| a member of the operator group who is not the account | through the API: every turn, reply and node, the system prompt, the metrics and the cost; it can drive the agent, which spends the account's provider credit. On disk: `var/store`, `var/transcripts`, `var/memory` and `var/workspace`, not `var/secrets.txt`, `var/lease.json` or `var/uspcs.lock`; it can edit `driver.json` | on disk, the same |
+| any other local user | through the API, the same as the group; on disk, nothing under `var/` | nothing under `var/` |
+
+A member of the operator group can edit `driver.json` (0664): pointed at any file the account can read, the secrets file included, `system_prompt_file` makes the daemon serve that file through `GET /api/system` and send it to the provider from its next start, and `listen` can be pointed at a non-loopback address. A secrets file made by hand under umask 022 is 0644, and the group reads it. Everyone reads `identity/install.json`, `identity/prompts/main.md` and `driver.json`.
 
 The Makefile variables, with their defaults: `ROOT` (`/opt/driver/dev`), `ACCOUNT` (your user name), `PRINCIPAL` (`ACCOUNT`), `OPERATOR_GROUP` (your primary group), `ISSUER` (`local`, the only issuer that works), `PROMPT` (`prompts/main.md`), `LEASE_TTL` (`12h`) and `MODEL` (`deepseek:deepseek-v4-flash`). `driver-install` itself also takes `-origin` (repeatable) for the CORS allow-list and `-profile` and `-adopted-head`, which nothing reads yet. Write an `-origin` exactly as a browser sends it (`scheme://host[:port]`): the match is exact, and `null` and `*` grant nothing. The installer writes whatever string it is given.
 
@@ -116,7 +124,7 @@ Set one environment variable per provider:
 | xAI | `XAI_API_KEY` |
 | Google Gemini | `GEMINI_API_KEY` |
 
-Or put them in the secrets file, one `provider: key` line each (`anthropic`, `deepseek`, `xai`, `gemini`; `claude`, `grok` and `google` are accepted as aliases; lines starting with `#` are skipped). An environment variable wins over the file. The daemon exits at boot when the configured model's provider has no key. `secrets.txt` is git-ignored.
+Or put them in the secrets file, one `provider: key` line each (`anthropic`, `deepseek`, `xai`, `gemini`; `claude`, `grok` and `google` are accepted as aliases; lines starting with `#` are skipped). An environment variable wins over the file. The daemon exits at boot when the configured model's provider has no key. `secrets.txt` is git-ignored. A secrets file you make yourself takes your umask's mode, and nothing checks it: under umask 022 it is 0644, and the operator group can read it. Make it 0600 (`chmod 600 <root>/var/secrets.txt`).
 
 ## Run
 

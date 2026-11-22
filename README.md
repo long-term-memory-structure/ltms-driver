@@ -1,0 +1,180 @@
+# go-driver
+
+go-driver is an agent session driver written in Go. Each session is one context window. When a window is nearly full, the driver does not compact it: the window gets one last turn, without tools, to write a handoff document for its successor, and that document becomes part of the next window's system prompt. Every event is kept in an append-only store whose nodes are named by their SHA-256 hashes.
+
+This is version 1.0.0, not yet released. [CHANGELOG.md](CHANGELOG.md) says what it holds, how it was tested and what its known limits are. Read the known limits before you run it: **the HTTP API has no authentication.**
+
+## How it works
+
+Four words carry the design:
+
+| word | meaning |
+|---|---|
+| lineage | one continuous piece of work, across any number of windows |
+| session | one context window: a system prompt and a message list that grow until the window is nearly full, and then stop for good |
+| iteration | one user turn inside a session, possibly with several tool steps |
+| step | one HTTP round trip to a provider |
+
+After every response the driver knows how full the window is: the provider reports the prompt and output token counts, and the driver adds an estimate of anything appended since. Three thresholds act on that number:
+
+- `notice` and `warn`: a short `[driver]` line at the start of the user's turn says how full the window is; past `warn` it also tells the agent to converge and put durable state on disk. The same line carries the time on the first turn and again once more than 10 minutes have passed.
+- `handoff`: the window gets one last turn, without tools, and writes a handoff document under five headings (Goal, State, Next action, Do not repeat, Files and notes), within `handoff_max_tokens`. The next window's system prompt is the base prompt, a short note on which window it is, and that handoff. If the window cannot write its handoff, the driver writes a mechanical one whose first line is `## NOT AUTHORED`. The handoff threshold is lowered when needed, so that `handoff_max_tokens` plus 768 tokens stay free in the window.
+
+The base prompt is read again from `system_prompt_file` each time a window opens; a failed or empty read keeps the one in use. The agent can ask how full its window is at any time with the `context_status` tool, keep durable notes with `note`, and run a task in a separate window with `spawn_subagent`, which returns only the subagent's final text.
+
+The transcript is never rewritten. Each event is a DAG node whose name is the SHA-256 of its bytes, and those bytes name its parents; `driver verify` reports any node whose bytes no longer match its name and any parent that is missing. A handoff is an edge: the next window's first node names the previous window's handoff node as its parent.
+
+## Requirements
+
+- Go 1.26 or later (`go.mod` names 1.26). There are no other Go modules to fetch.
+- A Unix system with `make` and `sudo`. Only Linux (amd64) has been tested.
+- An API key for at least one provider: Anthropic, DeepSeek, xAI or Google Gemini.
+
+## Build
+
+```sh
+make build
+```
+
+This builds `bin/driverd` (the daemon), `bin/driver` (the terminal client) and `bin/driver-install` (the installer). The soak driver has no Makefile target: `go build -o bin/soak ./cmd/soak`.
+
+## Install
+
+`driverd` runs only on an install root built by `driver-install`, never on the source tree. Run:
+
+```sh
+make install ROOT=/opt/driver/dev
+```
+
+`make install` builds the binaries and runs `sudo bin/driver-install`. That step needs root, and the need is the point: the installer makes the install root and its `identity/` directory owned by root, which no other process can do, so the daemon, running as the installed account (yours by default), cannot create, rename or delete anything outside `var/`, and cannot change anything under `identity/`. The installer mints a new install id and writes it into `identity/install.json`; it refuses a root that already has one. Then `make install` writes the root's `driver.json` with `sudo`, and copies `./secrets.txt` into `var/secrets.txt` if there is one and the root has none yet.
+
+The root it builds:
+
+| path | owner | mode | holds |
+|---|---|---|---|
+| `<root>/` | `root:root` | 0755 | the daemon may traverse it but not write in it |
+| `identity/` | `root:root` | 0755 | |
+| `identity/prompts/` | `root:root` | 0755 | |
+| `identity/install.json` | `root:root` | 0644 | the install record: install id, principal, operator group, CORS origins |
+| `identity/prompts/main.md` | `root:root` | 0644 | the system prompt, copied from `PROMPT` |
+| `var/` | `<account>:<operator group>` | 0710 | the daemon's files: store, workspace, memory and transcripts, lease, claim file, secrets file |
+| `driver.json` | `root:<operator group>` | 0664 | the configuration, written by `make install` |
+
+The Makefile variables, with their defaults: `ROOT` (`/opt/driver/dev`), `ACCOUNT` (your user name), `PRINCIPAL` (`ACCOUNT`), `OPERATOR_GROUP` (your primary group), `ISSUER` (`local`, the only issuer that works), `PROMPT` (`prompts/main.md`), `LEASE_TTL` (`12h`) and `MODEL` (`deepseek:deepseek-v4-flash`). `driver-install` itself also takes `-origin` (repeatable) for the CORS allow-list and `-profile` and `-adopted-head`, which nothing reads yet. Write an `-origin` exactly as a browser sends it (`scheme://host[:port]`): the match is exact, and `null` and `*` grant nothing. The installer writes whatever string it is given.
+
+## Configuration
+
+`driver.json` sits at the top of the install root. Relative paths in it are resolved against the install root. A key that is absent takes the default below; `make install` writes `listen`, `store_dir`, `workspace`, `secrets_file`, `system_prompt_file`, `model` and the `identity` block.
+
+| key | default | meaning |
+|---|---|---|
+| `listen` | `127.0.0.1:8178` | the HTTP address of the API, the event stream and the web UI |
+| `store_dir` | `var/store` | the DAG, its log, blobs, handoff files and metrics; must be inside `var/` |
+| `workspace` | `var/workspace` | the only directory the file tools can reach; must be inside `var/` |
+| `model` | `deepseek:deepseek-chat` | `provider:model`, a key of the catalog (`driver models`) |
+| `window_override` | `24000` | the window size in tokens, when smaller than the model's; 0 uses the model's window |
+| `max_output` | `1500` | the most output tokens asked for per response, lowered to fit the room left in the window |
+| `thresholds` | `notice` 0.55, `warn` 0.75, `handoff` 0.88 | fractions of the window |
+| `max_tool_steps` | `8` | tool steps per iteration |
+| `tool_result_cap_bytes` | `6000` | a longer tool result is stored whole as a blob; the window sees its start and the blob id for `read_blob` |
+| `handoff_max_tokens` | `1200` | the length limit of a handoff document |
+| `subagent_model` | `""` | the subagents' model; empty means the window's own model |
+| `subagent_window` | `12000` | a subagent's window in tokens, when smaller than the model's |
+| `subagent_max_steps` | `6` | a subagent's tool steps |
+| `system_prompt_file` | `prompts/main.md` | the base system prompt (an installed root uses `identity/prompts/main.md`) |
+| `subscription_usd_per_month`, `subscription_hours_per_month` | `200`, `40` | a subscription seat to compare the API spend with, in `driver cost` |
+| `git_auto_commit` | `true` | when the install root is a git repository, commit the store and the workspace when the daemon stops |
+| `secrets_file` | `secrets.txt` | the API key file (an installed root uses `var/secrets.txt`) |
+| `identity.principal_name` | none | must equal the record's principal name |
+| `identity.issuer` | none | `local`; must equal the record's authority |
+| `identity.lease_ttl` | `1h` | how long the authority's answer stands before it is asked again; a string such as `"12h"`, never a number |
+
+The daemon refuses to start when `identity` disagrees with `identity/install.json`, when it is not running as the record's account, or when `store_dir` or `workspace` is outside `var/`. A `models.json` in the install root adds models to the embedded catalog, or replaces entries with the same key.
+
+The `driver.json` at the top of this repository shows the other keys with example values. It is not an install's configuration: it has no `identity` block, and its `store_dir` and `workspace` are not inside a `var/`.
+
+## API keys
+
+Set one environment variable per provider:
+
+| provider | variable |
+|---|---|
+| Anthropic | `ANTHROPIC_API_KEY` |
+| DeepSeek | `DEEPSEEK_API_KEY` |
+| xAI | `XAI_API_KEY` |
+| Google Gemini | `GEMINI_API_KEY` |
+
+Or put them in the secrets file, one `provider: key` line each (`anthropic`, `deepseek`, `xai`, `gemini`; `claude`, `grok` and `google` are accepted as aliases; lines starting with `#` are skipped). An environment variable wins over the file. The daemon exits at boot when the configured model's provider has no key. `secrets.txt` is git-ignored.
+
+## Run
+
+```sh
+make run ROOT=/opt/driver/dev    # bin/driverd -root /opt/driver/dev
+make tiny ROOT=/opt/driver/dev   # the same with a 6000-token window, to watch handoffs happen
+```
+
+The web UI is at `http://127.0.0.1:8178` (the `listen` address). The daemon refuses a request that names a `Host` other than an IP address, `localhost` or the `listen` host (421), a request that changes state from a web page whose origin is neither in the install record nor the daemon's own (403), and a request that changes state with a `Content-Type` other than `application/json` (415). Every response it writes tells the browser not to show it inside another page's frame. The CHANGELOG says why, and what a web page can still do. `driverd` flags: `-root` (the install root, default `.`), `-listen`, `-model` (the first lineage's model), `-window` (overrides `window_override`; 0 turns the override off) and `-open` (open the web UI with `xdg-open`). SIGINT or SIGTERM closes the current window, seals its transcript and releases the claim on the root.
+
+The terminal client talks to `DRIVER_ADDR` (default `http://127.0.0.1:8178`), or to `-addr=…` given as its first argument. A host name in it other than `localhost` or the `listen` host is refused (421):
+
+| command | does |
+|---|---|
+| `driver status` | where the context window stands (the default command) |
+| `driver chat` | an interactive session with live lifecycle events; ctrl-d leaves |
+| `driver send "text"` | one message |
+| `driver watch` | follow the lifecycle event stream |
+| `driver handoff [reason]` | hand off now |
+| `driver model [provider:id]` | show or switch the model of the current window |
+| `driver models` | the catalog, with windows and prices |
+| `driver inject "text"` | queue an operator line for the next turn |
+| `driver cost` | the economics report: spend per hour, API against subscription |
+| `driver balance` | the DeepSeek account balance against the driver's own arithmetic |
+| `driver verify` | recompute every hash in the DAG |
+| `driver log [session]` | the raw DAG nodes |
+| `driver transcript` | the current window's messages |
+| `driver open` | open the web UI |
+
+To soak a running daemon, build it with the race detector and drive it with `soak`:
+
+```sh
+go build -race -o bin/driverd-race ./cmd/driverd
+./bin/driverd-race -root /opt/driver/dev -window 5000
+./bin/soak -n 60 -seed 11 -conc 3 -ctrl 15 -sweep
+```
+
+`soak` flags: `-n` (turns, default 40), `-seed` (default 1), `-conc` (concurrent senders, default 1), `-ctrl` (percent of turns that are control actions, default 12), `-sweep` (send every kind of input at least once before sampling), `-pause`, `-addr` and `-dry` (print the plan and send nothing).
+
+## Packages
+
+| package | what it is |
+|---|---|
+| `cmd/driverd` | the daemon: boots on an install root, owns all session state, serves the API, the event stream and the web UI |
+| `cmd/driver` | the terminal client; every command is an HTTP call to the daemon |
+| `cmd/driver-install` | the installer, run as root: builds the install root and writes the install record |
+| `cmd/soak` | drives a running daemon through a long, seeded conversation with adversarial inputs and control actions |
+| `internal/config` | reads `driver.json` and the API keys |
+| `internal/dag` | the append-only, content-addressed store and its verification |
+| `internal/ident` | the install identity: the record, the local account authority, the lease and the claim on the root |
+| `internal/llm` | provider-neutral messages, rendered for Anthropic, DeepSeek, xAI and Gemini over plain HTTPS, and the model catalog |
+| `internal/memory` | the `mem://`, `txt://` and `dag://` addresses and the directories under `var/` they resolve to |
+| `internal/memory/mark` | line-span citations into a frozen transcript (no caller at run time yet) |
+| `internal/metrics` | one record per API call, and the economics report |
+| `internal/perm` | the permission model as data: actors, roles, capabilities and scopes (at run time only its registry of memory roots is used) |
+| `internal/seal` | the seal that ties a file in the memory tree to its node in the DAG |
+| `internal/server` | the JSON API, the server-sent events stream and the embedded web UI |
+| `internal/session` | the lifecycle engine: iterations, the budget, thresholds, handoff, subagents and closing a window |
+| `internal/tools` | the agent's tools |
+
+## Tests
+
+```sh
+make test    # go test ./...
+make race    # go test -race -count=1 ./...
+make vet     # go vet ./...
+```
+
+Four tests in `cmd/driverd` need an install root and passwordless sudo; without them they fail rather than skip. **If passwordless sudo works on your machine, `go test ./...` uses it.** With no `DRIVERD_SEAM_ROOT` these tests build a throwaway install root with `sudo` and remove it afterwards with `sudo rm -rf`. With `DRIVERD_SEAM_ROOT=<root>` (or `make seam ROOT=<root>`, which runs the tests whose names contain `Seam`) they use that root, replace its `driver.json` with `sudo` during the run, and copy the old content back afterwards. `TestTheLayoutRenders` skips without `/usr/bin/tree`. `make race` runs one more test, which builds only under the race detector. Run the suite as an ordinary user: two installer tests fail as root. CHANGELOG.md has the counts.
+
+## License
+
+MIT License — see [LICENSE](LICENSE).

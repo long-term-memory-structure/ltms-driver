@@ -3,19 +3,3 @@ secrets.txt
 
 # Build output
 bin/
-
-# The store IS the experiment's record and is committed on purpose — see
-# session/close.go (gitSnapshot). Blobs can get large; drop the next line if a
-# run produces something you would rather not carry.
-# store/blobs/
-
-# The experiment run output. Raw captures, one directory per run; git-ignored
-# until a run is sealed (PREREG §B).
-nisui-out/
-
-# python bytecode from meta/accept.py
-__pycache__/
-
-# render.sh output and ad-hoc screenshots
-meta/*.png
-meta/render*.html

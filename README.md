@@ -80,6 +80,15 @@ Who can read and do what on an installed root, measured in a container under the
 
 Everything the daemon writes under `var/` is 0700 (directories) or 0600 (files), whatever the umask. A secrets file made by hand under umask 022 is 0644: the daemon refuses to start with it, and until you `chmod 600` it the group can read it. Everyone reads `identity/install.json`, `identity/prompts/main.md` and `driver.json`.
 
+A root an earlier build installed keeps what that build made, because `make install` refuses a root that exists: `driver.json` stays 0664, which the group can write, and the files under `var/` keep their modes, which the group can read. The daemon refuses to start while `driver.json` is writable by its group or by others, naming the mode and the fix. While it was 0664, any member of the group could change it, so read it first; then, with the daemon stopped:
+
+```sh
+sudo chmod 644 /opt/driver/dev/driver.json
+cd /opt/driver/dev && chmod -R go= var/    # as the account, which owns everything under var/
+```
+
+The second command also makes `var/` itself 0700 (the installer makes it 0710); the daemon starts on it.
+
 The Makefile variables, with their defaults: `ROOT` (`/opt/driver/dev`), `ACCOUNT` (your user name), `PRINCIPAL` (`ACCOUNT`), `OPERATOR_GROUP` (your primary group), `ISSUER` (`local`, the only issuer that works), `PROMPT` (`prompts/main.md`), `LEASE_TTL` (`12h`) and `MODEL` (`deepseek:deepseek-v4-flash`). `driver-install` itself also takes `-origin` (repeatable) for the CORS allow-list and `-profile` and `-adopted-head`, which nothing reads yet. Write an `-origin` exactly as a browser sends it (`scheme://host[:port]`): the match is exact, and `null` and `*` grant nothing. The installer writes whatever string it is given.
 
 ## Configuration

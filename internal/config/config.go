@@ -229,11 +229,12 @@ func Default(root string) *Config {
 
 // Load reads driver.json from root, filling anything absent with defaults, then
 // loads credentials. A missing driver.json is not an error: defaults are a
-// working configuration.
+// working configuration. A driver.json its group or other users can write is
+// refused (readConfigFile).
 func Load(root string) (*Config, error) {
 	cfg := Default(root)
 	path := filepath.Join(root, "driver.json")
-	if b, err := os.ReadFile(path); err == nil {
+	if b, err := readConfigFile(path, root); err == nil {
 		if err := json.Unmarshal(b, cfg); err != nil {
 			return nil, fmt.Errorf("driver.json: %w", err)
 		}
@@ -264,6 +265,33 @@ func Load(root string) (*Config, error) {
 	}
 	cfg.Secrets = secrets
 	return cfg, nil
+}
+
+// readConfigFile reads driver.json after checking, on the open file, that neither its group nor other users can
+// write it. A file that does not exist returns the open's own error, so os.IsNotExist still answers.
+//
+// ⛔ driver.json DECIDES WHAT THE DAEMON READS, WHERE IT LISTENS AND WHERE THE AGENT'S FILE TOOLS REACH, so only its
+// owner (root, on a root make install built) may change it. make install writes it root:<operator group> 0644; a root
+// an earlier build installed keeps the 0664 that build wrote, and a member of the operator group rewrote it there
+// (measured: workspace set to "var", after which another local user had the agent read the secrets file). The mode is
+// read from the file that was opened, then its bytes from the same descriptor, as for the secrets file.
+func readConfigFile(path, root string) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if perm := fi.Mode().Perm(); perm&0o022 != 0 {
+		return nil, fmt.Errorf("driver.json %s has mode %04o: its group or other users can write it, and it decides "+
+			"which files the daemon reads, where it listens and where the agent's file tools reach. driverd refuses a "+
+			"driver.json anyone but its owner can change, as it refuses a secrets file others can open.\n"+
+			"  next: sudo chmod 644 %s, then start driverd -root %s again", path, uint32(perm), path, root)
+	}
+	return io.ReadAll(f)
 }
 
 func (c *Config) abs(p string) string {

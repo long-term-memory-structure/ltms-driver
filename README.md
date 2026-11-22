@@ -78,7 +78,7 @@ Who can read and do what on an installed root, measured in a container under the
 | a member of the operator group who is not the account | through the API: every turn, reply and node, the system prompt, the metrics and the cost; it can drive the agent, which spends the account's provider credit. On disk: `var/store`, `var/transcripts`, `var/memory` and `var/workspace`, not `var/secrets.txt`, `var/lease.json` or `var/uspcs.lock`; it can edit `driver.json` | on disk, the same |
 | any other local user | through the API, the same as the group; on disk, nothing under `var/` | nothing under `var/` |
 
-A member of the operator group can edit `driver.json` (0664): pointed at any file the account can read, the secrets file included, `system_prompt_file` makes the daemon serve that file through `GET /api/system` and send it to the provider from its next start, and `listen` can be pointed at a non-loopback address. A secrets file made by hand under umask 022 is 0644, and the group reads it. Everyone reads `identity/install.json`, `identity/prompts/main.md` and `driver.json`.
+A member of the operator group can edit `driver.json` (0664): pointed at any file the account can read, the secrets file included, `system_prompt_file` makes the daemon serve that file through `GET /api/system` and send it to the provider from its next start, and `listen` can be pointed at a non-loopback address. Set to `var/` itself, `workspace` puts the secrets file, `var/lease.json` and the claim file within the agent's `read_file`, and every local user can have the agent read them through the API; set to `var/store`, it lets the agent's `write_file` overwrite the store. A secrets file made by hand under umask 022 is 0644, and the group reads it. Everyone reads `identity/install.json`, `identity/prompts/main.md` and `driver.json`.
 
 The Makefile variables, with their defaults: `ROOT` (`/opt/driver/dev`), `ACCOUNT` (your user name), `PRINCIPAL` (`ACCOUNT`), `OPERATOR_GROUP` (your primary group), `ISSUER` (`local`, the only issuer that works), `PROMPT` (`prompts/main.md`), `LEASE_TTL` (`12h`) and `MODEL` (`deepseek:deepseek-v4-flash`). `driver-install` itself also takes `-origin` (repeatable) for the CORS allow-list and `-profile` and `-adopted-head`, which nothing reads yet. Write an `-origin` exactly as a browser sends it (`scheme://host[:port]`): the match is exact, and `null` and `*` grant nothing. The installer writes whatever string it is given.
 
@@ -90,7 +90,7 @@ The Makefile variables, with their defaults: `ROOT` (`/opt/driver/dev`), `ACCOUN
 |---|---|---|
 | `listen` | `127.0.0.1:8178` | the HTTP address of the API, the event stream and the web UI |
 | `store_dir` | `var/store` | the DAG, its log, blobs, handoff files and metrics; must be inside `var/` |
-| `workspace` | `var/workspace` | the only directory the file tools can reach; must be inside `var/` |
+| `workspace` | `var/workspace` | the only directory the file tools can reach; must be inside `var/`, and `var/` itself is accepted, which puts the secrets file within their reach (see the known limits) |
 | `model` | `deepseek:deepseek-chat` | `provider:model`, a key of the catalog (`driver models`) |
 | `window_override` | `24000` | the window size in tokens, when smaller than the model's; 0 uses the model's window |
 | `max_output` | `1500` | the most output tokens asked for per response, lowered to fit the room left in the window |

@@ -333,20 +333,7 @@ func TestBootRefusesAnUnmigratedConfiguration(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	live := filepath.Join(root, "driver.json")
-	if prev, err := os.ReadFile(live); err == nil {
-		saved := filepath.Join(t.TempDir(), "driver.json.was")
-		if err := os.WriteFile(saved, prev, 0o644); err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { sudo(t, "cp", saved, live) })
-	}
-	tmp := filepath.Join(t.TempDir(), "driver.json")
-	if err := os.WriteFile(tmp, append(body, '\n'), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	sudo(t, "cp", tmp, live)
-	sudo(t, "chmod", "0644", live)
+	replaceInstalledConfig(t, root, append(body, '\n'))
 	_ = os.Remove(filepath.Join(ident.MutableDir(root), "uspcs.lock"))
 
 	r := runDriverd(t, root, 30*time.Second)

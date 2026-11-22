@@ -323,6 +323,47 @@ func writeSubstrateConfig(t *testing.T, root string, id identityBlock) {
 	}
 }
 
+// replaceInstalledConfig puts body at <root>/driver.json for the length of the
+// test. The installed file is root's, so the write is elevated (asRoot), and it
+// puts back what it found when the test ends.
+//
+// ⛔ WHAT IT FOUND IS THE CONTENT AND THE MODE. `make install` leaves the
+// operator's driver.json root:<operator-group> 0664, so the group can edit it.
+// The write below sets 0644, and cp onto an existing file keeps that file's
+// mode, so a put-back of the content alone left the operator's file at 0644:
+// `make seam ROOT=<root>` took write away from the operator's group.
+func replaceInstalledConfig(t *testing.T, root string, body []byte) {
+	t.Helper()
+	live := filepath.Join(root, "driver.json")
+	if prev, err := os.ReadFile(live); err == nil {
+		fi, err := os.Stat(live)
+		if err != nil {
+			t.Fatal(err)
+		}
+		mode := fmt.Sprintf("%04o", fi.Mode().Perm())
+		saved := filepath.Join(t.TempDir(), "driver.json.was")
+		if err := os.WriteFile(saved, prev, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			asRoot(t, "cp", saved, live)
+			asRoot(t, "chmod", mode, live)
+		})
+	}
+
+	tmp := filepath.Join(t.TempDir(), "driver.json")
+	if err := os.WriteFile(tmp, body, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	asRoot(t, "cp", tmp, live)
+	asRoot(t, "chmod", "0644", live)
+}
+
+// asRoot runs one command as root: sudo -n. It is a variable so that
+// TestTheConfigReplacementPutsBackWhatItFound can drive replaceInstalledConfig
+// over a root it owns, with no privilege at all.
+var asRoot = sudo
+
 // installSubstrateConfig writes driver.json into an INSTALLED root, which is
 // root:root 0755 — so the write is elevated, exactly as it is for an operator.
 //
@@ -333,21 +374,7 @@ func writeSubstrateConfig(t *testing.T, root string, id identityBlock) {
 // having measured it.
 func installSubstrateConfig(t *testing.T, root string, id identityBlock) {
 	t.Helper()
-	live := filepath.Join(root, "driver.json")
-	if prev, err := os.ReadFile(live); err == nil {
-		saved := filepath.Join(t.TempDir(), "driver.json.was")
-		if err := os.WriteFile(saved, prev, 0o644); err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { sudo(t, "cp", saved, live) })
-	}
-
-	tmp := filepath.Join(t.TempDir(), "driver.json")
-	if err := os.WriteFile(tmp, substrateConfig(filepath.Join(ident.MutableDir(""), "secrets.txt"), id), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	sudo(t, "cp", tmp, live)
-	sudo(t, "chmod", "0644", live)
+	replaceInstalledConfig(t, root, substrateConfig(filepath.Join(ident.MutableDir(""), "secrets.txt"), id))
 
 	// var/ is the substrate's, so this half needs no privilege.
 	if err := os.WriteFile(filepath.Join(ident.MutableDir(root), "secrets.txt"), []byte(seamSecret), 0o600); err != nil {

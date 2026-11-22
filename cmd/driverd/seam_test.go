@@ -61,6 +61,10 @@ func TestMain(m *testing.M) {
 	if builtRoot != "" {
 		_ = exec.Command("sudo", "-n", "rm", "-rf", filepath.Dir(builtRoot)).Run()
 	}
+	// The daemon under test is this process's own file, so no privilege.
+	if driverdDir != "" {
+		_ = os.RemoveAll(driverdDir)
+	}
 	os.Exit(code)
 }
 
@@ -509,8 +513,14 @@ var driverdBinary = sync.OnceValues(func() (string, error) {
 	if err != nil {
 		return "", err
 	}
+	driverdDir = dir
 	return build(dir, "driverd", "driver/cmd/driverd")
 })
+
+// driverdDir is the directory driverdBinary built the daemon in, and TestMain
+// removes it when the run ends. It used to stay behind: every go test run that
+// included this package left a ~11 MB driverd in $TMPDIR/driverd-seam-*.
+var driverdDir string
 
 func driverdPath(t *testing.T) string {
 	t.Helper()

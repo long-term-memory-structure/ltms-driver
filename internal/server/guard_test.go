@@ -519,8 +519,9 @@ func TestTheOwnOriginIsComparedInASCIICaseOnly(t *testing.T) {
 // decided as before: no Origin field at all is a caller that is not a browser.
 //
 // One field that holds several origins separated by spaces (RFC 6454's origin-list) is one value, compared whole as
-// any other value is: it is neither a listed origin nor this daemon's own, so it gets the one-field refusal, which
-// names the whole value. So does one field that holds two origins joined by a comma.
+// any other value is. With this table's record, which lists https://ui.example alone, it is neither a listed origin
+// nor this daemon's own, so it gets the one-field refusal, which names the whole value; so does one field that holds
+// two origins joined by a comma. A record that lists that same string makes it a listed origin.
 const ownLocalhost = "http://localhost:8178" // the daemon's own origin for the Host localhost:8178
 
 var originFieldCases = []struct {

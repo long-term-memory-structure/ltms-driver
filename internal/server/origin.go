@@ -273,7 +273,8 @@ func (s *Server) cors(next http.Handler) http.Handler {
 //     Origin field, and a request with more is refused whatever they say: the
 //     arm read only the first, so the daemon's own origin followed by any other
 //     was queued. One field that holds several origins separated by spaces
-//     (RFC 6454's origin-list) is one value, compared whole, so it is neither.
+//     (RFC 6454's origin-list) is one value, compared whole, so it is neither,
+//     unless the install record lists that same string.
 //  3. THE BODY, on a state-changing method (415). It must be application/json,
 //     in ASCII (isJSONContentType), in exactly one Content-Type field. A request
 //     with more is refused whatever they say: the arm read only the first, so

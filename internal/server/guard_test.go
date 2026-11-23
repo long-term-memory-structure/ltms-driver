@@ -182,6 +182,83 @@ func checkBodyArm(t *testing.T, where, contentType string, want, code int, body 
 	}
 }
 
+// Round 9 (S388): the body arm decides by EVERY Content-Type field a request carries. It read only the first
+// (r.Header.Get), so a request whose first field was application/json was queued whatever followed it:
+// application/json and then appl\u0130cation/json got 200, in process and over the wire (round 8's check). A
+// state-changing request must carry exactly one Content-Type field, and that one application/json; a request with
+// more is refused (415) whatever they say, two fields of application/json included, and the refusal quotes every
+// field. A request with one field is decided as before.
+var bodyArmFieldCases = []struct {
+	fields []string
+	want   int
+}{
+	{[]string{"application/json"}, http.StatusOK},
+	{[]string{"Application/JSON; Charset=UTF-8"}, http.StatusOK},
+	{[]string{"text/plain"}, http.StatusUnsupportedMediaType},
+	{[]string{"application/json", "appl\u0130cation/json"}, http.StatusUnsupportedMediaType},
+	{[]string{"application/json", "application/json; charset=\"\x80\""}, http.StatusUnsupportedMediaType},
+	{[]string{"application/json", "text/plain"}, http.StatusUnsupportedMediaType},
+	{[]string{"application/json", ""}, http.StatusUnsupportedMediaType},
+	{[]string{"application/json", "application/json"}, http.StatusUnsupportedMediaType},
+	{[]string{"Application/JSON; Charset=UTF-8", "application/json"}, http.StatusUnsupportedMediaType},
+	{[]string{"appl\u0130cation/json", "application/json"}, http.StatusUnsupportedMediaType},
+	{[]string{"text/plain", "application/json"}, http.StatusUnsupportedMediaType},
+	{[]string{"application/json", "application/json", "application/json"}, http.StatusUnsupportedMediaType},
+}
+
+func TestTheBodyArmReadsEveryContentTypeField(t *testing.T) {
+	s := newServer(t, &fakeIdentity{origins: []string{listedOrigin}})
+	for _, c := range bodyArmFieldCases {
+		r := httptest.NewRequest(http.MethodPost, "/api/inject", strings.NewReader(`{"text":"x"}`))
+		r.Host = daemonHost
+		r.Header["Content-Type"] = append([]string(nil), c.fields...)
+		w := httptest.NewRecorder()
+		s.Handler().ServeHTTP(w, r)
+		checkBodyArmFields(t, "in process", c.fields, c.want, w.Code, w.Body.String())
+	}
+}
+
+// The same requests over the wire, each field on a line of its own: net/http keeps every field it reads under the
+// one name, an empty one included.
+func TestTheBodyArmReadsEveryContentTypeFieldOverTheWire(t *testing.T) {
+	s := newServer(t, &fakeIdentity{origins: []string{listedOrigin}})
+	srv := httptest.NewServer(s.Handler())
+	defer srv.Close()
+	addr := srv.Listener.Addr().String()
+	const body = `{"text":"x"}`
+	for _, c := range bodyArmFieldCases {
+		fields := ""
+		for _, f := range c.fields {
+			fields += "Content-Type: " + f + "\r\n"
+		}
+		code, reply := exchange(t, addr, "POST /api/inject HTTP/1.1\r\nHost: "+addr+"\r\n"+fields+
+			"Content-Length: "+strconv.Itoa(len(body))+"\r\nConnection: close\r\n\r\n"+body)
+		checkBodyArmFields(t, "over the wire", c.fields, c.want, code, reply)
+	}
+}
+
+// checkBodyArmFields: checkBodyArm for a request that carried these Content-Type fields. With one field it is
+// checkBodyArm; with more, the reply must be the refusal that says how many there were and quotes each of them, word
+// for word.
+func checkBodyArmFields(t *testing.T, where string, fields []string, want, code int, body string) {
+	t.Helper()
+	if len(fields) == 1 {
+		checkBodyArm(t, where, fields[0], want, code, body)
+		return
+	}
+	if code != want {
+		t.Errorf("%s, POST /api/inject with the Content-Type fields %q: status %d, want %d (body %q)", where, fields, code, want, body)
+		return
+	}
+	var refusal struct {
+		Error string `json:"error"`
+	}
+	wantText := fmt.Sprintf("a POST here takes one Content-Type field, application/json; this one had %d: %q", len(fields), fields)
+	if err := json.Unmarshal([]byte(body), &refusal); err != nil || refusal.Error != wantText {
+		t.Errorf("%s, POST /api/inject with the Content-Type fields %q: refusal %q (decode error %v), want the error %q", where, fields, body, err, wantText)
+	}
+}
+
 // A page on a DNS name that resolves to the loopback address (DNS rebinding) is same-origin with itself, so the
 // browser lets it read and post freely: only the Host it names gives it away. Reads and writes alike.
 func TestARebindingHostIsRefused(t *testing.T) {

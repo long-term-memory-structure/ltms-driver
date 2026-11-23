@@ -271,7 +271,9 @@ func (s *Server) cors(next http.Handler) http.Handler {
 //     is neither. No header at all is a non-browser caller (the driver CLI, the
 //     soak tester), which a web page cannot impersonate.
 //  3. THE BODY, on a state-changing method (415). It must be application/json,
-//     in ASCII (isJSONContentType).
+//     in ASCII (isJSONContentType), in exactly one Content-Type field. A request
+//     with more is refused whatever they say: the arm read only the first, so
+//     application/json followed by a second field that was not JSON was queued.
 //     A browser never sends that cross-origin without a preflight, and the
 //     preflight succeeds only for a listed origin; so even a client that sends
 //     no Origin cannot make this daemon act on a simple request.
@@ -296,6 +298,11 @@ func (s *Server) guard(next http.Handler) http.Handler {
 						"it is neither in the install record's origins nor this daemon's own", origin))
 					return
 				}
+			}
+			if cts := r.Header.Values("Content-Type"); len(cts) > 1 {
+				fail(w, http.StatusUnsupportedMediaType, fmt.Errorf("a %s here takes one Content-Type field, "+
+					"application/json; this one had %d: %q", r.Method, len(cts), cts))
+				return
 			}
 			if ct := r.Header.Get("Content-Type"); !isJSONContentType(ct) {
 				fail(w, http.StatusUnsupportedMediaType, fmt.Errorf("a %s here takes a body of "+

@@ -215,12 +215,18 @@ type outsideASCIIValue struct {
 	at    int
 }
 
-func outsideASCIIAtEveryPosition() []outsideASCIIValue {
+// outsideASCIIInserts: the 130 inserts, each byte 0x80-0xFF alone, and U+00A0 and U+0130.
+func outsideASCIIInserts() []string {
 	var inserts []string
 	for v := 0x80; v <= 0xff; v++ {
 		inserts = append(inserts, string([]byte{byte(v)}))
 	}
 	inserts = append(inserts, "\u00a0", "\u0130")
+	return inserts
+}
+
+func outsideASCIIAtEveryPosition() []outsideASCIIValue {
+	inserts := outsideASCIIInserts()
 	var values []outsideASCIIValue
 	for p := 0; p <= len(longJSONContentType); p++ {
 		for _, x := range inserts {
@@ -342,6 +348,104 @@ func (k *keptAlive) close() {
 		k.conn.Close()
 		k.conn = nil
 	}
+}
+
+// Round 11 (S389): F8's ASCII scan, fenced to the end of a value of kilobytes. The every-position tests above fence it
+// over the first 92 bytes of a value only, since their value is 91 bytes. Round 10's check measured that with the scan
+// cut at byte 92, 93 or 128 every test passed, and that with it cut at 92 the guard queued a Content-Type of 9,029
+// bytes with the byte 0x80 before its closing quote, and one of 9,030 bytes with U+00A0 after it, in process and over
+// the wire. These two tests take longQuotedJSONContentType, a value of 9,028 bytes that the guard queues (one quoted
+// parameter of 9,000 letters), and put each of the 130 inserts at its end: inside the quotes, before the closing one,
+// and after them. The guard must refuse each of the 260 values, with the refusal word for word. mime.ParseMediaType
+// alone takes 131 of them as application/json: the 130 inside the quotes, whose bytes it keeps, and U+00A0 after them,
+// which it trims as white space. Only the scan refuses those, and the earliest has its first byte outside ASCII at byte
+// 9,027. The tests count those values and check the count.
+var longQuotedJSONContentType = `application/json; profile="` + strings.Repeat("a", 9000) + `"`
+
+// outsideASCIIAtTheEndOfALongValue: longQuotedJSONContentType with each insert put in before its closing quote, and
+// after it.
+func outsideASCIIAtTheEndOfALongValue() []outsideASCIIValue {
+	v := longQuotedJSONContentType
+	var values []outsideASCIIValue
+	for _, x := range outsideASCIIInserts() {
+		values = append(values, outsideASCIIValue{v[:len(v)-1] + x + v[len(v)-1:], len(v) - 1}) // inside the quotes
+		values = append(values, outsideASCIIValue{v + x, len(v)})                               // after them
+	}
+	return values
+}
+
+func TestAByteOutsideASCIIAtTheEndOfALongValueIsNotJSON(t *testing.T) {
+	s := newServer(t, &fakeIdentity{origins: []string{listedOrigin}})
+	checkTheEndOfALongValue(t, "in process", func(contentType string) (int, string) {
+		resp, body := send(t, s, http.MethodPost, "/api/inject", daemonHost, false, "", contentType, `{"text":"x"}`)
+		return resp.StatusCode, body
+	})
+}
+
+// The same values over the wire, one request after another on a kept-alive connection to a net/http server that
+// serves the handler. Each Content-Type line is longer than the 4,096 bytes of the buffer that net/http's server reads
+// a connection through.
+func TestAByteOutsideASCIIAtTheEndOfALongValueIsNotJSONOverTheWire(t *testing.T) {
+	s := newServer(t, &fakeIdentity{origins: []string{listedOrigin}})
+	srv := httptest.NewServer(s.Handler())
+	defer srv.Close()
+	addr := srv.Listener.Addr().String()
+	conn := &keptAlive{addr: addr}
+	defer conn.close()
+	const body = `{"text":"x"}`
+	checkTheEndOfALongValue(t, "over the wire", func(contentType string) (int, string) {
+		return conn.exchange(t, "POST /api/inject HTTP/1.1\r\nHost: "+addr+"\r\nContent-Type: "+contentType+
+			"\r\nContent-Length: "+strconv.Itoa(len(body))+"\r\n\r\n"+body)
+	})
+}
+
+// checkTheEndOfALongValue posts longQuotedJSONContentType, which must be queued, then every value
+// outsideASCIIAtTheEndOfALongValue makes, each of which must get the refusal. It shows the first 5 values that did not,
+// by their length and their last bytes, and counts the rest. It also checks the values it sent: 260, of which
+// mime.ParseMediaType alone takes 131 as application/json, the earliest with its first byte outside ASCII at byte 9,027.
+// Those figures were computed apart from this test, by a formula over the value's structure and by running
+// ParseMediaType over the same values in a program of its own; they agree.
+func checkTheEndOfALongValue(t *testing.T, where string, post func(contentType string) (int, string)) {
+	t.Helper()
+	code, reply := post(longQuotedJSONContentType)
+	checkBodyArm(t, where, longQuotedJSONContentType, http.StatusOK, code, reply)
+	values := outsideASCIIAtTheEndOfALongValue()
+	taken, earliest, wrong := 0, -1, 0
+	for _, v := range values {
+		if mt, _, err := mime.ParseMediaType(v.value); err == nil && mt == "application/json" {
+			taken++
+			if earliest < 0 || v.at < earliest {
+				earliest = v.at
+			}
+		}
+		code, reply := post(v.value)
+		var refusal struct {
+			Error string `json:"error"`
+		}
+		err := json.Unmarshal([]byte(reply), &refusal)
+		if code == http.StatusUnsupportedMediaType && err == nil && refusal.Error == bodyArmRefusal(v.value) {
+			continue
+		}
+		if wrong++; wrong <= 5 {
+			t.Errorf("%s, POST /api/inject as a value of %d bytes ending %q (its first byte outside ASCII at byte %d): status %d, "+
+				"reply ending %q; want 415 and the refusal word for word", where, len(v.value), v.value[len(v.value)-12:], v.at, code, lastBytes(reply, 120))
+		}
+	}
+	if wrong > 5 {
+		t.Errorf("%s: and %d more values got something other than the refusal", where, wrong-5)
+	}
+	if len(values) != 260 || taken != 131 || earliest != 9027 {
+		t.Errorf("%s: sent %d values, of which mime.ParseMediaType alone takes %d as application/json, the earliest with its "+
+			"first byte outside ASCII at byte %d; want 260, 131 and 9027", where, len(values), taken, earliest)
+	}
+}
+
+// lastBytes: s, or its last n bytes when it is longer.
+func lastBytes(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	return s[len(s)-n:]
 }
 
 // Round 9 (S388): the body arm decides by EVERY Content-Type field a request carries. It read only the first

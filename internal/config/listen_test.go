@@ -205,19 +205,14 @@ func TestEqualFoldASCIIFoldsOnlyASCIILetters(t *testing.T) {
 			t.Errorf("EqualFoldASCII(%q, %q) = %v, want %v (the arguments the other way round)", c.b, c.a, got, c.want)
 		}
 	}
-	// Every pair of single bytes, against a reference written here: the same byte, or one of the 26 letters in its
-	// two cases, the letters spelled out rather than taken as a range. Of the 65,536 pairs, 308 are equal: each byte
-	// with itself, and each letter with its other case, in both orders.
-	const upper, lower = "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz"
-	sameLetter := func(x, y byte) bool {
-		i := strings.IndexByte(upper, x)
-		return i >= 0 && lower[i] == y
-	}
+	// Every pair of single bytes, against foldReference (below): the same byte, or one of the 26 letters in its two
+	// cases, the letters spelled out rather than taken as a range. Of the 65,536 pairs, 308 are equal: each byte with
+	// itself, and each letter with its other case, in both orders.
 	equal, wrong := 0, 0
 	for a := 0; a < 256; a++ {
 		for b := 0; b < 256; b++ {
 			x, y := byte(a), byte(b)
-			want := x == y || sameLetter(x, y) || sameLetter(y, x)
+			want := foldReference(x, y)
 			if want {
 				equal++
 			}
@@ -233,5 +228,77 @@ func TestEqualFoldASCIIFoldsOnlyASCIILetters(t *testing.T) {
 	}
 	if equal != 256+2*26 {
 		t.Errorf("the reference takes %d pairs of bytes as equal, want %d", equal, 256+2*26)
+	}
+}
+
+// foldReference is the tests' own answer for one pair of bytes: equal when they are the same byte, or one of the 26
+// letters in its two cases, the letters spelled out rather than taken as a range.
+func foldReference(x, y byte) bool {
+	const upper, lower = "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz"
+	if x == y {
+		return true
+	}
+	if i := strings.IndexByte(upper, x); i >= 0 && lower[i] == y {
+		return true
+	}
+	i := strings.IndexByte(upper, y)
+	return i >= 0 && lower[i] == x
+}
+
+// Round 9 (S388): EqualFoldASCII compares every position. Round 8's check found that the test above fences the fold of
+// each single byte but not the loop over positions: with the loop stopped after the first 8 bytes, or after the first
+// 2, the unprivileged set passed, and the guard took Host localhosz:8178 (after 2 bytes, loopy.org:8178 too) as
+// localhost, and Origin http://1x.attacker.io (after 2 bytes, https://attacker.exam too) as the daemon's own
+// http://127.0.0.1:8178. Those pairs are the first rows here. Then every length from 1 to 64 bytes: a string of that
+// length, cut from one that holds letters of both cases, digits and punctuation, against a copy with one position
+// replaced by each of the 256 bytes in turn, so that the two differ at that position alone. The answer, in both
+// orders, must be foldReference's for that one pair of bytes.
+func TestEqualFoldASCIIComparesEveryPosition(t *testing.T) {
+	for _, c := range []struct{ a, b string }{
+		{"localhost", "localhosz"},
+		{"localhost", "loopy.org"},
+		{"http://127.0.0.1:8178", "http://127.0.0.1:8179"},
+		{"http://127.0.0.1:8178", "http://1x.attacker.io"},
+		{"http://127.0.0.1:8178", "https://attacker.exam"},
+	} {
+		if EqualFoldASCII(c.a, c.b) || EqualFoldASCII(c.b, c.a) {
+			t.Errorf("EqualFoldASCII takes %q and %q as equal", c.a, c.b)
+		}
+	}
+	const base = "http://LocalHost.example:8178/api/inject?lineage=0123456789-ABCZ"
+	if len(base) != 64 {
+		t.Fatalf("the base string has %d bytes, want 64", len(base))
+	}
+	pairs, equal, wrong := 0, 0, 0
+	for n := 1; n <= len(base); n++ {
+		a := base[:n]
+		buf := []byte(a)
+		for p := 0; p < n; p++ {
+			for v := 0; v < 256; v++ {
+				buf[p] = byte(v)
+				b := string(buf)
+				want := foldReference(a[p], byte(v))
+				pairs++
+				if want {
+					equal++
+				}
+				for _, args := range [2][2]string{{a, b}, {b, a}} {
+					if got := EqualFoldASCII(args[0], args[1]); got != want {
+						if wrong++; wrong <= 10 {
+							t.Errorf("EqualFoldASCII(%q, %q) = %v, want %v (%d bytes, differing at position %d alone)", args[0], args[1], got, want, n, p)
+						}
+					}
+				}
+			}
+			buf[p] = a[p]
+		}
+	}
+	if wrong > 10 {
+		t.Errorf("and %d more pairs of strings", wrong-10)
+	}
+	// 2,080 positions (1 + 2 + ... + 64) times 256 bytes; equal: at each position the byte itself, and its other case
+	// when it is a letter (computed apart from this test, by a formula over the positions and by brute force).
+	if pairs != 532480 || equal != 3529 {
+		t.Errorf("the loop compared %d pairs of strings, %d of them equal by the reference; want 532480 and 3529", pairs, equal)
 	}
 }

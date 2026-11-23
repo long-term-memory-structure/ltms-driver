@@ -321,7 +321,7 @@ func (c *Config) abs(p string) string {
 
 // CheckListen refuses a listen address that is not a loopback address, and returns the address the daemon is to
 // listen on. A host that is an IP address must be in 127.0.0.0/8 or be ::1, and addr itself is returned. The one name
-// accepted is localhost (in any case), and it is resolved: every address it resolves to must be a loopback address,
+// accepted is localhost (in any ASCII case: see EqualFoldASCII), and it is resolved: every address it resolves to must be a loopback address,
 // and the first IPv4 address among them (else the first address) is returned with the port, as net.Listen would have
 // picked it. The daemon listens on that address and not on the name, so the name is not resolved a second time. Every
 // other host is refused before anything is resolved. seat names where the value came from ("driver.json listen", "the
@@ -368,7 +368,7 @@ func CheckListen(seat, addr, next string) (string, error) {
 			}
 			break
 		}
-		if !strings.EqualFold(host, "localhost") {
+		if !EqualFoldASCII(host, "localhost") {
 			why = fmt.Sprintf("has the host %q: the listen host must be an IP literal with no zone, such as 127.0.0.1 "+
 				"or ::1, or localhost. The API's guard takes a request that names the listen host as one that names "+
 				"this daemon, and a page at that host as its own origin, so with any other name there a web page served "+
@@ -409,6 +409,29 @@ func CheckListen(seat, addr, next string) (string, error) {
 		"address can read every turn and drive the agent, so driverd listens only on a loopback address "+
 		"(127.0.0.0/8 or ::1, or localhost when every address it resolves to is one of those).\n  next: %s",
 		seat, addr, why, next)
+}
+
+// EqualFoldASCII reports whether a and b are equal when the ASCII letters A-Z are taken as a-z, and every other byte
+// must be the same byte. A host name is compared this way, here and in the server's guard: strings.EqualFold applies
+// Unicode simple case folding, under which U+017F LATIN SMALL LETTER LONG S equals "s", so localhost spelled with it
+// was taken as localhost, resolved, and accepted (F7, measured on s386-trust7).
+func EqualFoldASCII(a, b string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := 0; i < len(a); i++ {
+		x, y := a[i], b[i]
+		if 'A' <= x && x <= 'Z' {
+			x += 'a' - 'A'
+		}
+		if 'A' <= y && y <= 'Z' {
+			y += 'a' - 'A'
+		}
+		if x != y {
+			return false
+		}
+	}
+	return true
 }
 
 // lookupListenHost resolves the listen host localhost, through /etc/hosts and DNS. A test stands in for it.

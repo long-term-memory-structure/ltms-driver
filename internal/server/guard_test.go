@@ -85,7 +85,9 @@ func TestAStateChangingBodyThatIsNotJSONIsRefused(t *testing.T) {
 // browser lets it read and post freely: only the Host it names gives it away. Reads and writes alike.
 func TestARebindingHostIsRefused(t *testing.T) {
 	s := newServer(t, &fakeIdentity{origins: []string{listedOrigin}})
-	for _, host := range []string{"attacker.example:8178", "attacker.example", "127.0.0.1.attacker.example:8178", "localhost.attacker.example:8178", ""} {
+	for _, host := range []string{"attacker.example:8178", "attacker.example", "127.0.0.1.attacker.example:8178", "localhost.attacker.example:8178",
+		// F7 (S388): localhost spelled with U+017F, which strings.EqualFold folds to "s".
+		"localho\u017ft:8178", "LOCALHO\u017fT:8178", "localho\u017ft", ""} {
 		for _, rq := range []struct{ method, path string }{{http.MethodGet, "/api/transcript"}, {http.MethodGet, "/api/system"}, {http.MethodGet, "/"}, {http.MethodPost, "/api/inject"}} {
 			resp, body := send(t, s, rq.method, rq.path, host, true, "http://"+host, "application/json", `{"text":"x"}`)
 			if resp.StatusCode != http.StatusMisdirectedRequest {
@@ -107,6 +109,7 @@ func TestLegitimateCallersStillReachTheirHandlers(t *testing.T) {
 		{"no Origin (the CLI)", daemonHost, false, ""},
 		{"the daemon's own page", daemonHost, true, "http://" + daemonHost},
 		{"the daemon's own page, by localhost", "localhost:8178", true, "http://localhost:8178"},
+		{"the daemon's own page, by LOCALHOST (ASCII case is folded)", "LOCALHOST:8178", true, "http://LOCALHOST:8178"},
 		{"a listed origin", daemonHost, true, listedOrigin},
 		{"IPv6 loopback, no Origin", "[::1]:8178", false, ""},
 		{"a LAN address, no Origin", "192.0.2.7:8178", false, ""},
@@ -115,6 +118,47 @@ func TestLegitimateCallersStillReachTheirHandlers(t *testing.T) {
 		resp, body := send(t, s, http.MethodPost, "/api/inject", c.host, c.originPresent, c.origin, "application/json; charset=utf-8", `{"text":"x"}`)
 		if resp.StatusCode != http.StatusOK || !strings.Contains(body, "queued") {
 			t.Errorf("%s: POST /api/inject status %d, body %q; want 200 and its handler's reply", c.name, resp.StatusCode, body)
+		}
+	}
+}
+
+// F7 (S388): the third arm, the listen address's host, is compared in ASCII case only too. With listen
+// localhost:8178 (the one name CheckListen accepts), a Host of localhost spelled with U+017F is not this daemon's,
+// and the same name in ASCII upper case is.
+func TestTheListenHostArmComparesInASCIICaseOnly(t *testing.T) {
+	s := newServer(t, &fakeIdentity{origins: []string{listedOrigin}})
+	s.cfg.Listen = "localhost:8178"
+	for _, c := range []struct {
+		host string
+		want int
+	}{
+		{"LOCALHOST:8178", http.StatusOK},
+		{"localho\u017ft:8178", http.StatusMisdirectedRequest},
+		{"LOCALHO\u017fT:8178", http.StatusMisdirectedRequest},
+	} {
+		resp, body := send(t, s, http.MethodGet, "/api/status", c.host, false, "", "", "")
+		if resp.StatusCode != c.want {
+			t.Errorf("listen %q, GET /api/status with Host %q: status %d, want %d (body %q)", s.cfg.Listen, c.host, resp.StatusCode, c.want, body)
+		}
+	}
+}
+
+// F7 (S388): the daemon's own origin is compared in ASCII case only. With a Host that is this daemon's
+// (localhost:8178), an Origin spelled with U+017F (which strings.EqualFold folds to "s") is neither listed nor
+// its own, so a state-changing request carrying it is refused; the same Origin in ASCII upper case is its own.
+func TestTheOwnOriginIsComparedInASCIICaseOnly(t *testing.T) {
+	s := newServer(t, &fakeIdentity{origins: []string{listedOrigin}})
+	for _, c := range []struct {
+		origin string
+		want   int
+	}{
+		{"http://LOCALHOST:8178", http.StatusOK},
+		{"http://localho\u017ft:8178", http.StatusForbidden},
+		{"http://LOCALHO\u017fT:8178", http.StatusForbidden},
+	} {
+		resp, body := send(t, s, http.MethodPost, "/api/inject", "localhost:8178", true, c.origin, "application/json", `{"text":"x"}`)
+		if resp.StatusCode != c.want {
+			t.Errorf("POST /api/inject with Host localhost:8178 and Origin %q: status %d, want %d (body %q)", c.origin, resp.StatusCode, c.want, body)
 		}
 	}
 }

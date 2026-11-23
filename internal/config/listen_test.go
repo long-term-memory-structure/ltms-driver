@@ -137,6 +137,10 @@ func TestCheckListenRefusesEveryNameButLocalhost(t *testing.T) {
 		{"localhost.example.com:8178", "localhost.example.com"},
 		{"127.0.0.1.attacker.example:8178", "127.0.0.1.attacker.example"},
 		{"[::1%lo]:8178", "::1%lo"},
+		// F7 (S388): U+017F LATIN SMALL LETTER LONG S folds to "s" under Unicode simple case folding, so
+		// strings.EqualFold took these as localhost and resolved them.
+		{"localho\u017ft:8178", "localho\u017ft"},
+		{"LOCALHO\u017fT:8178", "LOCALHO\u017fT"},
 	} {
 		t.Run(tc.addr, func(t *testing.T) {
 			lookups = 0
@@ -167,6 +171,38 @@ func TestCheckListenRefusesEveryNameButLocalhost(t *testing.T) {
 	for _, says := range []string{`the -listen flag = "r6d-public.example:8178"`, "or localhost", "next: start driverd with -listen 127.0.0.1:8178"} {
 		if !strings.Contains(err.Error(), says) {
 			t.Errorf("the refusal of -listen does not say %q: %v", says, err)
+		}
+	}
+}
+
+// F7 (S388): EqualFoldASCII folds A-Z to a-z and nothing else. Each false row is a pair some other comparison takes as
+// equal: strings.EqualFold (U+017F and "s", U+212A KELVIN SIGN and "k", "\u00e9" and "\u00c9"), a comparison that
+// ignores the 0x20 bit of every byte ("[" and "{", "@" and "`"), or one that compares only a prefix.
+func TestEqualFoldASCIIFoldsOnlyASCIILetters(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		want bool
+	}{
+		{"localhost", "localhost", true},
+		{"localhost", "LOCALHOST", true},
+		{"LocalHost", "lOCALhOST", true},
+		{"", "", true},
+		{"a\x00b", "A\x00B", true},
+		{"localhost", "localho\u017ft", false},
+		{"LOCALHOST", "LOCALHO\u017fT", false},
+		{"k", "\u212a", false},
+		{"\u00e9", "\u00c9", false},
+		{"[", "{", false},
+		{"@", "`", false},
+		{"localhost", "localhos", false},
+		{"localhos", "localhost", false},
+		{"localhost", "", false},
+	} {
+		if got := EqualFoldASCII(c.a, c.b); got != c.want {
+			t.Errorf("EqualFoldASCII(%q, %q) = %v, want %v", c.a, c.b, got, c.want)
+		}
+		if got := EqualFoldASCII(c.b, c.a); got != c.want {
+			t.Errorf("EqualFoldASCII(%q, %q) = %v, want %v (the arguments the other way round)", c.b, c.a, got, c.want)
 		}
 	}
 }

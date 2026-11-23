@@ -6,6 +6,8 @@ import (
 	"net"
 	"net/http"
 	"strings"
+
+	"driver/internal/config"
 )
 
 // THE CLOSED CORS ALLOW-LIST.
@@ -288,7 +290,7 @@ func (s *Server) guard(next http.Handler) http.Handler {
 					origin = vals[0]
 				}
 				_, listed := s.allowedOrigin(origin)
-				if !listed && !strings.EqualFold(origin, ownOrigin(r)) {
+				if !listed && !config.EqualFoldASCII(origin, ownOrigin(r)) {
 					fail(w, http.StatusForbidden, fmt.Errorf("the origin %q may not change state here: "+
 						"it is neither in the install record's origins nor this daemon's own", origin))
 					return
@@ -347,7 +349,8 @@ func ownOrigin(r *http.Request) string {
 }
 
 // hostIsOurs: the host part of a Host header is an IP literal, "localhost", or
-// the configured listen address's host. An empty Host names nothing and is
+// the configured listen address's host, the names compared in ASCII case only
+// (config.EqualFoldASCII). An empty Host names nothing and is
 // refused. A DNS name a rebinding page controls is none of these on a daemon
 // driverd started, because driverd refuses at start a listen host that is
 // neither an IP address nor localhost (config.CheckListen). This function does
@@ -362,10 +365,10 @@ func (s *Server) hostIsOurs(hostport string) bool {
 	if h == "" {
 		return false
 	}
-	if net.ParseIP(h) != nil || strings.EqualFold(h, "localhost") {
+	if net.ParseIP(h) != nil || config.EqualFoldASCII(h, "localhost") {
 		return true
 	}
-	if lh, _, err := net.SplitHostPort(s.cfg.Listen); err == nil && lh != "" && strings.EqualFold(lh, h) {
+	if lh, _, err := net.SplitHostPort(s.cfg.Listen); err == nil && lh != "" && config.EqualFoldASCII(lh, h) {
 		return true
 	}
 	return false

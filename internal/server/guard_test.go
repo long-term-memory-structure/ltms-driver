@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"mime"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -184,9 +185,162 @@ func checkBodyArm(t *testing.T, where, contentType string, want, code int, body 
 	var refusal struct {
 		Error string `json:"error"`
 	}
-	wantText := fmt.Sprintf("a POST here takes a body of Content-Type application/json; this one was %q", contentType)
+	wantText := bodyArmRefusal(contentType)
 	if err := json.Unmarshal([]byte(body), &refusal); err != nil || refusal.Error != wantText {
 		t.Errorf("%s, POST /api/inject as %q: refusal %q (decode error %v), want the error %q", where, contentType, body, err, wantText)
+	}
+}
+
+// bodyArmRefusal is the guard's refusal of a POST whose one Content-Type field is not JSON, word for word.
+func bodyArmRefusal(contentType string) string {
+	return fmt.Sprintf("a POST here takes a body of Content-Type application/json; this one was %q", contentType)
+}
+
+// Round 10 (S389): F8's ASCII scan, fenced at every position of the value. Every byte outside ASCII in bodyArmCases
+// sits at byte 31 or earlier, and round 9's check measured that with the scan cut to the first 32 bytes of the value,
+// or to the first 64, every test passed while the guard queued application/json; charset="utf-8" with the byte 0x80
+// before the closing quote (its first byte outside ASCII at byte 32), and the same value followed by U+00A0 (at byte
+// 33). These two tests put each byte 0x80-0xFF, and U+00A0 and U+0130, at every position of longJSONContentType, a
+// value the guard takes as JSON: before its first byte, between each two, and after its last. The guard must refuse
+// every one, with the refusal word for word. The value holds two quoted parameters, whose bytes mime.ParseMediaType
+// keeps, and the places around ";" and "=" where it trims Unicode white space, so that up to its last byte some of
+// these values are ones that ParseMediaType alone takes as application/json, and only the scan refuses them. The tests
+// count those values and check the count.
+const longJSONContentType = `application/json; charset="utf-8"; profile="https://example.org/schemas/driver/inject.json"`
+
+// outsideASCIIValue is longJSONContentType with one byte or character outside ASCII put in at position at, which is
+// then the position of its first byte outside ASCII.
+type outsideASCIIValue struct {
+	value string
+	at    int
+}
+
+func outsideASCIIAtEveryPosition() []outsideASCIIValue {
+	var inserts []string
+	for v := 0x80; v <= 0xff; v++ {
+		inserts = append(inserts, string([]byte{byte(v)}))
+	}
+	inserts = append(inserts, "\u00a0", "\u0130")
+	var values []outsideASCIIValue
+	for p := 0; p <= len(longJSONContentType); p++ {
+		for _, x := range inserts {
+			values = append(values, outsideASCIIValue{longJSONContentType[:p] + x + longJSONContentType[p:], p})
+		}
+	}
+	return values
+}
+
+func TestAByteOutsideASCIIAtAnyPositionIsNotJSON(t *testing.T) {
+	s := newServer(t, &fakeIdentity{origins: []string{listedOrigin}})
+	checkEveryPosition(t, "in process", func(contentType string) (int, string) {
+		resp, body := send(t, s, http.MethodPost, "/api/inject", daemonHost, false, "", contentType, `{"text":"x"}`)
+		return resp.StatusCode, body
+	})
+}
+
+// The same values over the wire, one request after another on a kept-alive connection to a net/http server that
+// serves the handler, so that each Content-Type reaches the guard as net/http read it off the connection.
+func TestAByteOutsideASCIIAtAnyPositionIsNotJSONOverTheWire(t *testing.T) {
+	s := newServer(t, &fakeIdentity{origins: []string{listedOrigin}})
+	srv := httptest.NewServer(s.Handler())
+	defer srv.Close()
+	addr := srv.Listener.Addr().String()
+	conn := &keptAlive{addr: addr}
+	defer conn.close()
+	const body = `{"text":"x"}`
+	checkEveryPosition(t, "over the wire", func(contentType string) (int, string) {
+		return conn.exchange(t, "POST /api/inject HTTP/1.1\r\nHost: "+addr+"\r\nContent-Type: "+contentType+
+			"\r\nContent-Length: "+strconv.Itoa(len(body))+"\r\n\r\n"+body)
+	})
+}
+
+// checkEveryPosition posts longJSONContentType, which must be queued, then every value outsideASCIIAtEveryPosition
+// makes, each of which must get the refusal. It shows the first 5 values that did not, and counts the rest. It also
+// checks the values it sent: 130 at each of the 92 positions, of which mime.ParseMediaType alone takes 6,902 as
+// application/json, 6,246 of them with their first byte outside ASCII at byte 32 or later and 3,511 at byte 64 or
+// later. Those four figures were computed apart from this test, by a formula over the positions inside the quotes and
+// the places of white space, and by running ParseMediaType over the same values in a program of its own; they agree.
+func checkEveryPosition(t *testing.T, where string, post func(contentType string) (int, string)) {
+	t.Helper()
+	code, reply := post(longJSONContentType)
+	checkBodyArm(t, where, longJSONContentType, http.StatusOK, code, reply)
+	values := outsideASCIIAtEveryPosition()
+	taken, taken32, taken64, wrong := 0, 0, 0, 0
+	for _, v := range values {
+		if mt, _, err := mime.ParseMediaType(v.value); err == nil && mt == "application/json" {
+			taken++
+			if v.at >= 32 {
+				taken32++
+			}
+			if v.at >= 64 {
+				taken64++
+			}
+		}
+		code, reply := post(v.value)
+		var refusal struct {
+			Error string `json:"error"`
+		}
+		err := json.Unmarshal([]byte(reply), &refusal)
+		if code == http.StatusUnsupportedMediaType && err == nil && refusal.Error == bodyArmRefusal(v.value) {
+			continue
+		}
+		if wrong++; wrong <= 5 {
+			t.Errorf("%s, POST /api/inject as %q (its first byte outside ASCII at byte %d): status %d, reply %q; want 415 and the error %q",
+				where, v.value, v.at, code, reply, bodyArmRefusal(v.value))
+		}
+	}
+	if wrong > 5 {
+		t.Errorf("%s: and %d more values got something other than the refusal", where, wrong-5)
+	}
+	if len(values) != 11960 || taken != 6902 || taken32 != 6246 || taken64 != 3511 {
+		t.Errorf("%s: sent %d values, of which mime.ParseMediaType alone takes %d as application/json, %d of them with their first byte "+
+			"outside ASCII at byte 32 or later and %d at byte 64 or later; want 11960, 6902, 6246 and 3511", where, len(values), taken, taken32, taken64)
+	}
+}
+
+// keptAlive writes requests one after another on one connection to addr, as exchange does on a new connection for
+// each, and dials again when the server has closed the connection: thousands of requests go over one connection, not
+// thousands of them.
+type keptAlive struct {
+	addr string
+	conn net.Conn
+	r    *bufio.Reader
+}
+
+func (k *keptAlive) exchange(t *testing.T, request string) (int, string) {
+	t.Helper()
+	if k.conn == nil {
+		conn, err := net.DialTimeout("tcp", k.addr, 5*time.Second)
+		if err != nil {
+			t.Fatalf("dial %s: %v", k.addr, err)
+		}
+		k.conn, k.r = conn, bufio.NewReader(conn)
+	}
+	if err := k.conn.SetDeadline(time.Now().Add(10 * time.Second)); err != nil {
+		t.Fatalf("set a deadline on the connection to %s: %v", k.addr, err)
+	}
+	if _, err := io.WriteString(k.conn, request); err != nil {
+		t.Fatalf("write %q to %s: %v", request, k.addr, err)
+	}
+	resp, err := http.ReadResponse(k.r, nil)
+	if err != nil {
+		t.Fatalf("read the reply to %q from %s: %v", request, k.addr, err)
+	}
+	b, err := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if err != nil {
+		t.Fatalf("read the body of the reply to %q: %v", request, err)
+	}
+	if resp.Close {
+		k.close()
+	}
+	return resp.StatusCode, string(b)
+}
+
+func (k *keptAlive) close() {
+	if k.conn != nil {
+		k.conn.Close()
+		k.conn = nil
 	}
 }
 

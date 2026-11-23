@@ -87,11 +87,13 @@ func TestAStateChangingBodyThatIsNotJSONIsRefused(t *testing.T) {
 	}
 }
 
-// F8 (S388): the body arm takes application/json in ASCII and nothing else. mime.ParseMediaType lower-cases the
-// media type with strings.ToLower, which maps U+0130 LATIN CAPITAL LETTER I WITH DOT ABOVE to "i", so a Content-Type
-// of "appl\u0130cation/json" came out of it as application/json and the request reached its handler. A Content-Type
-// with any byte outside ASCII is refused before it is parsed, with the refusal every other body that is not JSON
-// gets; ASCII case and parameters pass as before.
+// F8 (S388): the body arm takes application/json in ASCII and nothing else. mime.ParseMediaType takes some values
+// with a byte outside ASCII as application/json, by three routes, and such a request reached its handler: it
+// lower-cases the media type with strings.ToLower, which maps U+0130 LATIN CAPITAL LETTER I WITH DOT ABOVE to "i",
+// so a Content-Type of "appl\u0130cation/json" came out of it as application/json; it trims Unicode white space
+// (unicode.IsSpace: U+00A0, U+3000 and others) around the media type and its parameters; and it keeps the bytes of a
+// quoted parameter value as they are. A Content-Type with any byte outside ASCII is refused before it is parsed, with
+// the refusal every other body that is not JSON gets; ASCII case and parameters pass as before.
 var bodyArmCases = []struct {
 	contentType string
 	want        int
@@ -107,6 +109,12 @@ var bodyArmCases = []struct {
 	{"application/json; charset=\"\u00fctf-8\"", http.StatusUnsupportedMediaType},
 	{"application/json; charset=\"\x80\"", http.StatusUnsupportedMediaType}, // 0x80, the first byte outside ASCII
 	{"application/j\u017fon", http.StatusUnsupportedMediaType},
+	// Unicode white space, which ParseMediaType trims around the media type and its parameters (round 9).
+	{"application/json\u00a0", http.StatusUnsupportedMediaType},
+	{"\u3000application/json", http.StatusUnsupportedMediaType},
+	{"application/json;\u2028charset=utf-8", http.StatusUnsupportedMediaType},
+	{"application/json; charset\u202f=utf-8", http.StatusUnsupportedMediaType},
+	{"application/json; charset=utf-8\u0085", http.StatusUnsupportedMediaType},
 }
 
 func TestAContentTypeOutsideASCIIIsNotJSON(t *testing.T) {

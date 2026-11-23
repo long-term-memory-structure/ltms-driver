@@ -345,10 +345,13 @@ func changesState(method string) bool {
 	return true
 }
 
-// isJSONContentType: the Content-Type names application/json, in any ASCII case and with any parameters. A value
-// with a byte outside ASCII is refused before it is parsed (F8): mime.ParseMediaType lower-cases the media type with
-// strings.ToLower, which maps U+0130 LATIN CAPITAL LETTER I WITH DOT ABOVE to "i", so application/json spelled with
-// U+0130 for an "i" came out of it as application/json, and the guard let it reach its handler (measured on s388-f7).
+// isJSONContentType: the Content-Type names application/json, in any ASCII case and with any parameters that
+// mime.ParseMediaType accepts. A value with a byte outside ASCII is refused before it is parsed (F8): ParseMediaType
+// took such values as application/json by three routes, and the guard let each reach its handler (measured on
+// s388-f7, in process and over the wire). It lower-cases the media type with strings.ToLower, which maps U+0130 LATIN
+// CAPITAL LETTER I WITH DOT ABOVE to "i", so application/json spelled with U+0130 for an "i" came out of it as
+// application/json; it trims Unicode white space (unicode.IsSpace: U+0085, U+00A0, U+2028, U+202F, U+3000 and others)
+// around the media type and its parameters; and it keeps the bytes of a quoted parameter value as they are.
 func isJSONContentType(contentType string) bool {
 	for i := 0; i < len(contentType); i++ {
 		if contentType[i] > 0x7f {

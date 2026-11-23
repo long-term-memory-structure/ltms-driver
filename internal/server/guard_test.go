@@ -525,36 +525,47 @@ func TestTheOwnOriginIsComparedInASCIICaseOnly(t *testing.T) {
 const ownLocalhost = "http://localhost:8178" // the daemon's own origin for the Host localhost:8178
 
 var originFieldCases = []struct {
+	method string
 	fields []string // nil: no Origin field at all
 	want   int
 }{
-	{nil, http.StatusOK},
-	{[]string{ownLocalhost}, http.StatusOK},
-	{[]string{listedOrigin}, http.StatusOK},
-	{[]string{unlistedOrigin}, http.StatusForbidden},
-	{[]string{"null"}, http.StatusForbidden},
-	{[]string{""}, http.StatusForbidden},
-	{[]string{ownLocalhost, unlistedOrigin}, http.StatusForbidden},
-	{[]string{listedOrigin, unlistedOrigin}, http.StatusForbidden},
-	{[]string{ownLocalhost, "null"}, http.StatusForbidden},
-	{[]string{ownLocalhost, ""}, http.StatusForbidden},
-	{[]string{unlistedOrigin, ownLocalhost}, http.StatusForbidden},
-	{[]string{ownLocalhost, ownLocalhost}, http.StatusForbidden},
-	{[]string{listedOrigin, listedOrigin}, http.StatusForbidden},
-	{[]string{ownLocalhost, listedOrigin}, http.StatusForbidden},
-	{[]string{ownLocalhost, ownLocalhost, ownLocalhost}, http.StatusForbidden},
+	{http.MethodPost, nil, http.StatusOK},
+	{http.MethodPost, []string{ownLocalhost}, http.StatusOK},
+	{http.MethodPost, []string{listedOrigin}, http.StatusOK},
+	{http.MethodPost, []string{unlistedOrigin}, http.StatusForbidden},
+	{http.MethodPost, []string{"null"}, http.StatusForbidden},
+	{http.MethodPost, []string{""}, http.StatusForbidden},
+	{http.MethodPost, []string{ownLocalhost, unlistedOrigin}, http.StatusForbidden},
+	{http.MethodPost, []string{listedOrigin, unlistedOrigin}, http.StatusForbidden},
+	{http.MethodPost, []string{ownLocalhost, "null"}, http.StatusForbidden},
+	{http.MethodPost, []string{ownLocalhost, ""}, http.StatusForbidden},
+	{http.MethodPost, []string{unlistedOrigin, ownLocalhost}, http.StatusForbidden},
+	{http.MethodPost, []string{ownLocalhost, ownLocalhost}, http.StatusForbidden},
+	{http.MethodPost, []string{listedOrigin, listedOrigin}, http.StatusForbidden},
+	{http.MethodPost, []string{ownLocalhost, listedOrigin}, http.StatusForbidden},
+	{http.MethodPost, []string{ownLocalhost, ownLocalhost, ownLocalhost}, http.StatusForbidden},
 	// One field, several origins.
-	{[]string{ownLocalhost + " " + unlistedOrigin}, http.StatusForbidden},
-	{[]string{listedOrigin + " " + unlistedOrigin}, http.StatusForbidden},
-	{[]string{unlistedOrigin + " " + ownLocalhost}, http.StatusForbidden},
-	{[]string{ownLocalhost + " " + listedOrigin}, http.StatusForbidden},
-	{[]string{ownLocalhost + ", " + unlistedOrigin}, http.StatusForbidden},
+	{http.MethodPost, []string{ownLocalhost + " " + unlistedOrigin}, http.StatusForbidden},
+	{http.MethodPost, []string{listedOrigin + " " + unlistedOrigin}, http.StatusForbidden},
+	{http.MethodPost, []string{unlistedOrigin + " " + ownLocalhost}, http.StatusForbidden},
+	{http.MethodPost, []string{ownLocalhost + " " + listedOrigin}, http.StatusForbidden},
+	{http.MethodPost, []string{ownLocalhost + ", " + unlistedOrigin}, http.StatusForbidden},
+	// Round 11 (S389): the other methods that change state. Every state-changing route is a POST, and the mux answers
+	// any other method with 405, but only after the guard, which refuses first; its refusal of several fields names
+	// the method. With only POST rows, a count of fields checked on POST alone, and a refusal that always named POST,
+	// each passed every test (round 10's check).
+	{http.MethodPut, []string{ownLocalhost, unlistedOrigin}, http.StatusForbidden},
+	{http.MethodPut, []string{unlistedOrigin}, http.StatusForbidden},
+	{http.MethodPatch, []string{ownLocalhost, unlistedOrigin}, http.StatusForbidden},
+	{http.MethodPatch, []string{unlistedOrigin}, http.StatusForbidden},
+	{http.MethodDelete, []string{ownLocalhost, unlistedOrigin}, http.StatusForbidden},
+	{http.MethodDelete, []string{unlistedOrigin}, http.StatusForbidden},
 }
 
 func TestTheOriginArmReadsEveryOriginField(t *testing.T) {
 	s := newServer(t, &fakeIdentity{origins: []string{listedOrigin}})
 	for _, c := range originFieldCases {
-		r := httptest.NewRequest(http.MethodPost, "/api/inject", strings.NewReader(`{"text":"x"}`))
+		r := httptest.NewRequest(c.method, "/api/inject", strings.NewReader(`{"text":"x"}`))
 		r.Host = "localhost:8178"
 		if c.fields != nil {
 			r.Header[hdrOrigin] = append([]string(nil), c.fields...)
@@ -562,7 +573,7 @@ func TestTheOriginArmReadsEveryOriginField(t *testing.T) {
 		r.Header.Set("Content-Type", "application/json")
 		w := httptest.NewRecorder()
 		s.Handler().ServeHTTP(w, r)
-		checkOriginArm(t, "in process", c.fields, c.want, w.Code, w.Body.String())
+		checkOriginArm(t, "in process", c.method, c.fields, c.want, w.Code, w.Body.String())
 	}
 }
 
@@ -579,27 +590,28 @@ func TestTheOriginArmReadsEveryOriginFieldOverTheWire(t *testing.T) {
 		for _, f := range c.fields {
 			fields += "Origin: " + f + "\r\n"
 		}
-		code, reply := exchange(t, addr, "POST /api/inject HTTP/1.1\r\nHost: localhost:8178\r\n"+fields+
+		code, reply := exchange(t, addr, c.method+" /api/inject HTTP/1.1\r\nHost: localhost:8178\r\n"+fields+
 			"Content-Type: application/json\r\nContent-Length: "+strconv.Itoa(len(body))+"\r\nConnection: close\r\n\r\n"+body)
-		checkOriginArm(t, "over the wire", c.fields, c.want, code, reply)
+		checkOriginArm(t, "over the wire", c.method, c.fields, c.want, code, reply)
 	}
 }
 
 // checkOriginArm: a 200 must be the handler's own reply (the line queued); a 403 for one field the refusal that names
-// it, and for more the refusal that says how many there were and quotes each of them, word for word.
-func checkOriginArm(t *testing.T, where string, fields []string, want, code int, body string) {
+// it, and for more the refusal that names the request's method, says how many fields there were and quotes each of
+// them, word for word.
+func checkOriginArm(t *testing.T, where, method string, fields []string, want, code int, body string) {
 	t.Helper()
 	if code != want {
-		t.Errorf("%s, POST /api/inject with the Origin fields %q: status %d, want %d (body %q)", where, fields, code, want, body)
+		t.Errorf("%s, %s /api/inject with the Origin fields %q: status %d, want %d (body %q)", where, method, fields, code, want, body)
 		return
 	}
 	if want == http.StatusOK {
 		if !strings.Contains(body, "queued") {
-			t.Errorf("%s, POST /api/inject with the Origin fields %q: 200 without its handler's reply (body %q)", where, fields, body)
+			t.Errorf("%s, %s /api/inject with the Origin fields %q: 200 without its handler's reply (body %q)", where, method, fields, body)
 		}
 		return
 	}
-	wantText := fmt.Sprintf("a POST here takes at most one Origin field; this one had %d: %q", len(fields), fields)
+	wantText := fmt.Sprintf("a %s here takes at most one Origin field; this one had %d: %q", method, len(fields), fields)
 	if len(fields) == 1 {
 		wantText = fmt.Sprintf("the origin %q may not change state here: it is neither in the install record's origins nor this daemon's own", fields[0])
 	}
@@ -607,7 +619,7 @@ func checkOriginArm(t *testing.T, where string, fields []string, want, code int,
 		Error string `json:"error"`
 	}
 	if err := json.Unmarshal([]byte(body), &refusal); err != nil || refusal.Error != wantText {
-		t.Errorf("%s, POST /api/inject with the Origin fields %q: refusal %q (decode error %v), want the error %q", where, fields, body, err, wantText)
+		t.Errorf("%s, %s /api/inject with the Origin fields %q: refusal %q (decode error %v), want the error %q", where, method, fields, body, err, wantText)
 	}
 }
 

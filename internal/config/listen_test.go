@@ -205,4 +205,33 @@ func TestEqualFoldASCIIFoldsOnlyASCIILetters(t *testing.T) {
 			t.Errorf("EqualFoldASCII(%q, %q) = %v, want %v (the arguments the other way round)", c.b, c.a, got, c.want)
 		}
 	}
+	// Every pair of single bytes, against a reference written here: the same byte, or one of the 26 letters in its
+	// two cases, the letters spelled out rather than taken as a range. Of the 65,536 pairs, 308 are equal: each byte
+	// with itself, and each letter with its other case, in both orders.
+	const upper, lower = "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz"
+	sameLetter := func(x, y byte) bool {
+		i := strings.IndexByte(upper, x)
+		return i >= 0 && lower[i] == y
+	}
+	equal, wrong := 0, 0
+	for a := 0; a < 256; a++ {
+		for b := 0; b < 256; b++ {
+			x, y := byte(a), byte(b)
+			want := x == y || sameLetter(x, y) || sameLetter(y, x)
+			if want {
+				equal++
+			}
+			if got := EqualFoldASCII(string([]byte{x}), string([]byte{y})); got != want {
+				if wrong++; wrong <= 10 {
+					t.Errorf("EqualFoldASCII(%q, %q) = %v, want %v", []byte{x}, []byte{y}, got, want)
+				}
+			}
+		}
+	}
+	if wrong > 10 {
+		t.Errorf("and %d more pairs of bytes", wrong-10)
+	}
+	if equal != 256+2*26 {
+		t.Errorf("the reference takes %d pairs of bytes as equal, want %d", equal, 256+2*26)
+	}
 }

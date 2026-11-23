@@ -225,21 +225,28 @@ func TestLegitimateCallersStillReachTheirHandlers(t *testing.T) {
 
 // F7 (S388): the third arm, the listen address's host, is compared in ASCII case only too. With listen
 // localhost:8178 (the one name CheckListen accepts), a Host of localhost spelled with U+017F is not this daemon's,
-// and the same name in ASCII upper case is.
+// and the same name in ASCII upper case is. The first two arms take every IP literal and localhost, so the third
+// decides alone only for a listen host that is neither: a name CheckListen refuses at start, which this test sets
+// directly. With listen kiosk.example:8178, KIOSK.EXAMPLE:8178 is this daemon's, because the arm folds ASCII case,
+// and the name spelled with U+017F for its "s" is not.
 func TestTheListenHostArmComparesInASCIICaseOnly(t *testing.T) {
 	s := newServer(t, &fakeIdentity{origins: []string{listedOrigin}})
-	s.cfg.Listen = "localhost:8178"
 	for _, c := range []struct {
-		host string
-		want int
+		listen, host string
+		want         int
 	}{
-		{"LOCALHOST:8178", http.StatusOK},
-		{"localho\u017ft:8178", http.StatusMisdirectedRequest},
-		{"LOCALHO\u017fT:8178", http.StatusMisdirectedRequest},
+		{"localhost:8178", "LOCALHOST:8178", http.StatusOK},
+		{"localhost:8178", "localho\u017ft:8178", http.StatusMisdirectedRequest},
+		{"localhost:8178", "LOCALHO\u017fT:8178", http.StatusMisdirectedRequest},
+		{"kiosk.example:8178", "kiosk.example:8178", http.StatusOK},
+		{"kiosk.example:8178", "KIOSK.EXAMPLE:8178", http.StatusOK},
+		{"kiosk.example:8178", "kio\u017fk.example:8178", http.StatusMisdirectedRequest},
+		{"kiosk.example:8178", "KIO\u017fK.EXAMPLE:8178", http.StatusMisdirectedRequest},
 	} {
+		s.cfg.Listen = c.listen
 		resp, body := send(t, s, http.MethodGet, "/api/status", c.host, false, "", "", "")
 		if resp.StatusCode != c.want {
-			t.Errorf("listen %q, GET /api/status with Host %q: status %d, want %d (body %q)", s.cfg.Listen, c.host, resp.StatusCode, c.want, body)
+			t.Errorf("listen %q, GET /api/status with Host %q: status %d, want %d (body %q)", c.listen, c.host, resp.StatusCode, c.want, body)
 		}
 	}
 }

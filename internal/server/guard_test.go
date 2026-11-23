@@ -11,11 +11,17 @@ package server
 // and a state-changing body that is not application/json (415). Reads are left as they were.
 
 import (
+	"bufio"
+	"encoding/json"
+	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // daemonHost is the Host every legitimate caller sends: config.Default's listen address, which newServer uses.
@@ -78,6 +84,101 @@ func TestAStateChangingBodyThatIsNotJSONIsRefused(t *testing.T) {
 		if resp.StatusCode != http.StatusUnsupportedMediaType {
 			t.Errorf("POST /api/inject with no Origin as %q: status %d, want 415 (body %q)", ct, resp.StatusCode, body)
 		}
+	}
+}
+
+// F8 (S388): the body arm takes application/json in ASCII and nothing else. mime.ParseMediaType lower-cases the
+// media type with strings.ToLower, which maps U+0130 LATIN CAPITAL LETTER I WITH DOT ABOVE to "i", so a Content-Type
+// of "appl\u0130cation/json" came out of it as application/json and the request reached its handler. A Content-Type
+// with any byte outside ASCII is refused before it is parsed, with the refusal every other body that is not JSON
+// gets; ASCII case and parameters pass as before.
+var bodyArmCases = []struct {
+	contentType string
+	want        int
+}{
+	{"application/json", http.StatusOK},
+	{"APPLICATION/JSON", http.StatusOK},
+	{"application/json; charset=utf-8", http.StatusOK},
+	{"Application/JSON; Charset=UTF-8", http.StatusOK},
+	{"appl\u0130cation/json", http.StatusUnsupportedMediaType},
+	{"applicat\u0130on/json", http.StatusUnsupportedMediaType},
+	{"APPL\u0130CAT\u0130ON/JSON", http.StatusUnsupportedMediaType},
+	{"appl\u0130cation/json; charset=utf-8", http.StatusUnsupportedMediaType},
+	{"application/json; charset=\"\u00fctf-8\"", http.StatusUnsupportedMediaType},
+	{"application/json; charset=\"\x80\"", http.StatusUnsupportedMediaType}, // 0x80, the first byte outside ASCII
+	{"application/j\u017fon", http.StatusUnsupportedMediaType},
+}
+
+func TestAContentTypeOutsideASCIIIsNotJSON(t *testing.T) {
+	s := newServer(t, &fakeIdentity{origins: []string{listedOrigin}})
+	for _, c := range bodyArmCases {
+		resp, body := send(t, s, http.MethodPost, "/api/inject", daemonHost, false, "", c.contentType, `{"text":"x"}`)
+		checkBodyArm(t, "in process", c.contentType, c.want, resp.StatusCode, body)
+	}
+}
+
+// The same requests over the wire: raw bytes on a TCP connection to a net/http server that serves the handler, so
+// the Content-Type reaches the guard as net/http read it off the connection.
+func TestAContentTypeOutsideASCIIIsNotJSONOverTheWire(t *testing.T) {
+	s := newServer(t, &fakeIdentity{origins: []string{listedOrigin}})
+	srv := httptest.NewServer(s.Handler())
+	defer srv.Close()
+	addr := srv.Listener.Addr().String()
+	const body = `{"text":"x"}`
+	for _, c := range bodyArmCases {
+		code, reply := exchange(t, addr, "POST /api/inject HTTP/1.1\r\nHost: "+addr+"\r\nContent-Type: "+c.contentType+
+			"\r\nContent-Length: "+strconv.Itoa(len(body))+"\r\nConnection: close\r\n\r\n"+body)
+		checkBodyArm(t, "over the wire", c.contentType, c.want, code, reply)
+	}
+}
+
+// exchange writes request, byte for byte, on a new connection to addr and returns the status code and the body of
+// the reply.
+func exchange(t *testing.T, addr, request string) (int, string) {
+	t.Helper()
+	conn, err := net.DialTimeout("tcp", addr, 5*time.Second)
+	if err != nil {
+		t.Fatalf("dial %s: %v", addr, err)
+	}
+	defer conn.Close()
+	if err := conn.SetDeadline(time.Now().Add(10 * time.Second)); err != nil {
+		t.Fatalf("set a deadline on the connection to %s: %v", addr, err)
+	}
+	if _, err := io.WriteString(conn, request); err != nil {
+		t.Fatalf("write %q to %s: %v", request, addr, err)
+	}
+	resp, err := http.ReadResponse(bufio.NewReader(conn), nil)
+	if err != nil {
+		t.Fatalf("read the reply to %q from %s: %v", request, addr, err)
+	}
+	defer resp.Body.Close()
+	b, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatalf("read the body of the reply to %q: %v", request, err)
+	}
+	return resp.StatusCode, string(b)
+}
+
+// checkBodyArm: a 200 must be the handler's own reply (the line queued), and a 415 the guard's refusal, word for
+// word the one every other body that is not JSON gets.
+func checkBodyArm(t *testing.T, where, contentType string, want, code int, body string) {
+	t.Helper()
+	if code != want {
+		t.Errorf("%s, POST /api/inject as %q: status %d, want %d (body %q)", where, contentType, code, want, body)
+		return
+	}
+	if want == http.StatusOK {
+		if !strings.Contains(body, "queued") {
+			t.Errorf("%s, POST /api/inject as %q: 200 without its handler's reply (body %q)", where, contentType, body)
+		}
+		return
+	}
+	var refusal struct {
+		Error string `json:"error"`
+	}
+	wantText := fmt.Sprintf("a POST here takes a body of Content-Type application/json; this one was %q", contentType)
+	if err := json.Unmarshal([]byte(body), &refusal); err != nil || refusal.Error != wantText {
+		t.Errorf("%s, POST /api/inject as %q: refusal %q (decode error %v), want the error %q", where, contentType, body, err, wantText)
 	}
 }
 

@@ -270,7 +270,8 @@ func (s *Server) cors(next http.Handler) http.Handler {
 //     header present and empty, or "null" (a sandboxed frame, a file:// page),
 //     is neither. No header at all is a non-browser caller (the driver CLI, the
 //     soak tester), which a web page cannot impersonate.
-//  3. THE BODY, on a state-changing method (415). It must be application/json.
+//  3. THE BODY, on a state-changing method (415). It must be application/json,
+//     in ASCII (isJSONContentType).
 //     A browser never sends that cross-origin without a preflight, and the
 //     preflight succeeds only for a listed origin; so even a client that sends
 //     no Origin cannot make this daemon act on a simple request.
@@ -296,9 +297,9 @@ func (s *Server) guard(next http.Handler) http.Handler {
 					return
 				}
 			}
-			if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mt != "application/json" {
+			if ct := r.Header.Get("Content-Type"); !isJSONContentType(ct) {
 				fail(w, http.StatusUnsupportedMediaType, fmt.Errorf("a %s here takes a body of "+
-					"Content-Type application/json; this one was %q", r.Method, r.Header.Get("Content-Type")))
+					"Content-Type application/json; this one was %q", r.Method, ct))
 				return
 			}
 		}
@@ -335,6 +336,20 @@ func changesState(method string) bool {
 		return false
 	}
 	return true
+}
+
+// isJSONContentType: the Content-Type names application/json, in any ASCII case and with any parameters. A value
+// with a byte outside ASCII is refused before it is parsed (F8): mime.ParseMediaType lower-cases the media type with
+// strings.ToLower, which maps U+0130 LATIN CAPITAL LETTER I WITH DOT ABOVE to "i", so application/json spelled with
+// U+0130 for an "i" came out of it as application/json, and the guard let it reach its handler (measured on s388-f7).
+func isJSONContentType(contentType string) bool {
+	for i := 0; i < len(contentType); i++ {
+		if contentType[i] > 0x7f {
+			return false
+		}
+	}
+	mt, _, err := mime.ParseMediaType(contentType)
+	return err == nil && mt == "application/json"
 }
 
 // ownOrigin is the origin of a page this daemon served at the address the

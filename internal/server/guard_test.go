@@ -356,6 +356,106 @@ func TestTheOwnOriginIsComparedInASCIICaseOnly(t *testing.T) {
 	}
 }
 
+// Round 10 (S389): the Origin arm decides by EVERY Origin field a request carries. It read only the first (vals[0]),
+// so a state-changing request whose first Origin field was this daemon's own or a listed origin was queued whatever
+// followed it: over the wire, the fields [http://localhost:8178, https://attacker.example] got 200, and so did [a
+// listed origin, the attacker], [the own origin, null] and [the own origin, an empty field] (round 9's check). A
+// browser sends one Origin field. A state-changing request with more is refused (403) whatever they say, two copies
+// of the daemon's own origin included, and the refusal quotes every field. A request with one field, or none, is
+// decided as before: no Origin field at all is a caller that is not a browser.
+//
+// One field that holds several origins separated by spaces (RFC 6454's origin-list) is one value, compared whole as
+// any other value is: it is neither a listed origin nor this daemon's own, so it gets the one-field refusal, which
+// names the whole value. So does one field that holds two origins joined by a comma.
+const ownLocalhost = "http://localhost:8178" // the daemon's own origin for the Host localhost:8178
+
+var originFieldCases = []struct {
+	fields []string // nil: no Origin field at all
+	want   int
+}{
+	{nil, http.StatusOK},
+	{[]string{ownLocalhost}, http.StatusOK},
+	{[]string{listedOrigin}, http.StatusOK},
+	{[]string{unlistedOrigin}, http.StatusForbidden},
+	{[]string{"null"}, http.StatusForbidden},
+	{[]string{""}, http.StatusForbidden},
+	{[]string{ownLocalhost, unlistedOrigin}, http.StatusForbidden},
+	{[]string{listedOrigin, unlistedOrigin}, http.StatusForbidden},
+	{[]string{ownLocalhost, "null"}, http.StatusForbidden},
+	{[]string{ownLocalhost, ""}, http.StatusForbidden},
+	{[]string{unlistedOrigin, ownLocalhost}, http.StatusForbidden},
+	{[]string{ownLocalhost, ownLocalhost}, http.StatusForbidden},
+	{[]string{listedOrigin, listedOrigin}, http.StatusForbidden},
+	{[]string{ownLocalhost, listedOrigin}, http.StatusForbidden},
+	{[]string{ownLocalhost, ownLocalhost, ownLocalhost}, http.StatusForbidden},
+	// One field, several origins.
+	{[]string{ownLocalhost + " " + unlistedOrigin}, http.StatusForbidden},
+	{[]string{listedOrigin + " " + unlistedOrigin}, http.StatusForbidden},
+	{[]string{unlistedOrigin + " " + ownLocalhost}, http.StatusForbidden},
+	{[]string{ownLocalhost + " " + listedOrigin}, http.StatusForbidden},
+	{[]string{ownLocalhost + ", " + unlistedOrigin}, http.StatusForbidden},
+}
+
+func TestTheOriginArmReadsEveryOriginField(t *testing.T) {
+	s := newServer(t, &fakeIdentity{origins: []string{listedOrigin}})
+	for _, c := range originFieldCases {
+		r := httptest.NewRequest(http.MethodPost, "/api/inject", strings.NewReader(`{"text":"x"}`))
+		r.Host = "localhost:8178"
+		if c.fields != nil {
+			r.Header[hdrOrigin] = append([]string(nil), c.fields...)
+		}
+		r.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		s.Handler().ServeHTTP(w, r)
+		checkOriginArm(t, "in process", c.fields, c.want, w.Code, w.Body.String())
+	}
+}
+
+// The same requests over the wire, each Origin field on a line of its own: net/http keeps every field it reads under
+// the one name, an empty one included.
+func TestTheOriginArmReadsEveryOriginFieldOverTheWire(t *testing.T) {
+	s := newServer(t, &fakeIdentity{origins: []string{listedOrigin}})
+	srv := httptest.NewServer(s.Handler())
+	defer srv.Close()
+	addr := srv.Listener.Addr().String()
+	const body = `{"text":"x"}`
+	for _, c := range originFieldCases {
+		fields := ""
+		for _, f := range c.fields {
+			fields += "Origin: " + f + "\r\n"
+		}
+		code, reply := exchange(t, addr, "POST /api/inject HTTP/1.1\r\nHost: localhost:8178\r\n"+fields+
+			"Content-Type: application/json\r\nContent-Length: "+strconv.Itoa(len(body))+"\r\nConnection: close\r\n\r\n"+body)
+		checkOriginArm(t, "over the wire", c.fields, c.want, code, reply)
+	}
+}
+
+// checkOriginArm: a 200 must be the handler's own reply (the line queued); a 403 for one field the refusal that names
+// it, and for more the refusal that says how many there were and quotes each of them, word for word.
+func checkOriginArm(t *testing.T, where string, fields []string, want, code int, body string) {
+	t.Helper()
+	if code != want {
+		t.Errorf("%s, POST /api/inject with the Origin fields %q: status %d, want %d (body %q)", where, fields, code, want, body)
+		return
+	}
+	if want == http.StatusOK {
+		if !strings.Contains(body, "queued") {
+			t.Errorf("%s, POST /api/inject with the Origin fields %q: 200 without its handler's reply (body %q)", where, fields, body)
+		}
+		return
+	}
+	wantText := fmt.Sprintf("a POST here takes at most one Origin field; this one had %d: %q", len(fields), fields)
+	if len(fields) == 1 {
+		wantText = fmt.Sprintf("the origin %q may not change state here: it is neither in the install record's origins nor this daemon's own", fields[0])
+	}
+	var refusal struct {
+		Error string `json:"error"`
+	}
+	if err := json.Unmarshal([]byte(body), &refusal); err != nil || refusal.Error != wantText {
+		t.Errorf("%s, POST /api/inject with the Origin fields %q: refusal %q (decode error %v), want the error %q", where, fields, body, err, wantText)
+	}
+}
+
 // Reads from an unlisted origin are served as before (no header, NOT a 403): the browser withholds the
 // response from the page, and same-origin and non-browser readers are unaffected.
 func TestReadsFromAnUnlistedOriginAreServedWithoutTheHeader(t *testing.T) {

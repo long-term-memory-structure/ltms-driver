@@ -269,7 +269,11 @@ func (s *Server) cors(next http.Handler) http.Handler {
 //     or this daemon's own (its scheme and the Host already checked in 1). A
 //     header present and empty, or "null" (a sandboxed frame, a file:// page),
 //     is neither. No header at all is a non-browser caller (the driver CLI, the
-//     soak tester), which a web page cannot impersonate.
+//     soak tester), which a web page cannot impersonate. A browser sends one
+//     Origin field, and a request with more is refused whatever they say: the
+//     arm read only the first, so the daemon's own origin followed by any other
+//     was queued. One field that holds several origins separated by spaces
+//     (RFC 6454's origin-list) is one value, compared whole, so it is neither.
 //  3. THE BODY, on a state-changing method (415). It must be application/json,
 //     in ASCII (isJSONContentType), in exactly one Content-Type field. A request
 //     with more is refused whatever they say: the arm read only the first, so
@@ -288,6 +292,11 @@ func (s *Server) guard(next http.Handler) http.Handler {
 		}
 		if changesState(r.Method) {
 			if vals, present := r.Header[hdrOrigin]; present {
+				if len(vals) > 1 {
+					fail(w, http.StatusForbidden, fmt.Errorf("a %s here takes at most one Origin field; "+
+						"this one had %d: %q", r.Method, len(vals), vals))
+					return
+				}
 				origin := ""
 				if len(vals) > 0 {
 					origin = vals[0]

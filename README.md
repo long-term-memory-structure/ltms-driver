@@ -40,6 +40,8 @@ cd ltms-driver
 
 Every command below runs in that directory.
 
+The comments in the code name the design documents and the decisions it was built from: the identity design, the memory design, the close design, the thresholds design, the UI design, and design decisions, most of them by date. Those documents are not part of this repository.
+
 ## Build
 
 ```sh

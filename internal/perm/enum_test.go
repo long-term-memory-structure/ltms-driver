@@ -123,11 +123,11 @@ func TestModePopulationIsCoveredByName(t *testing.T) {
 //
 // ⚠⚠ THIS TEST IS ALSO A TRIPWIRE ON A LINE IN ANOTHER FILE. inscope.go's rule
 // ① is written `if root.kind != RootExclusive { continue }` — the decision's own
-// wording, "① fires for EXCLUSIVE roots only" — which means any kind that line
-// does not recognise is treated as DELEGABLE, the WIDER answer. That is safe
-// only while the live population is exactly {RootExclusive, RootDelegable}, and
-// this test is what fails when it stops being. A THIRD RootKind IS A DECISION
-// AT inscope.go's RULE ①, NOT A NEW CONSTANT HERE.
+// wording, "InScope's rule ① narrows to EXCLUSIVE roots only" — which means any
+// kind that line does not recognise is treated as DELEGABLE, the WIDER answer.
+// That is safe only while the live population is exactly {RootExclusive,
+// RootDelegable}, and this test is what fails when it stops being. A THIRD
+// RootKind IS A DECISION AT inscope.go's RULE ①, NOT A NEW CONSTANT HERE.
 func TestRootKindPopulationIsCoveredByName(t *testing.T) {
 	named := map[RootKind]string{
 		RootUnset:     "RootUnset",

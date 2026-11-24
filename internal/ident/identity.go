@@ -18,9 +18,9 @@ import "time"
 // fence is structural — os.Getpid is reachable from exactly one file in this
 // package, claim.go, and TestPIDIsNotIdentity is what keeps that true.
 type Identity interface {
-	InstallID() UUID       // req 8 "uuid" — names THIS INSTALLATION
-	Principal() Principal  // req 8 "AD entity" — the OS security principal
-	PID() int              // req 8 "pid" — the LIVENESS CLAIM, not the identity
+	InstallID() UUID       // the single-substrate requirement's "uuid" — names THIS INSTALLATION
+	Principal() Principal  // the single-substrate requirement's "AD entity" — the OS security principal
+	PID() int              // the single-substrate requirement's "pid" — the LIVENESS CLAIM, not the identity
 	Issuer() IssuerInfo    // WHO issued Principal, and the verdict currently in force
 	Record() InstallRecord // the root-owned install record, as a DEEP COPY
 

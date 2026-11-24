@@ -79,8 +79,9 @@ const (
 // wildcard: the invariant says "that exact origin", and a prefix match is how
 // `https://ui.example.attacker.test` gets served.
 // TestOriginMatchingIsExactAndANearMissIsRefused is the arm that keeps that
-// true, and it was written because a prefix mutant of the line below once left
-// the whole suite green — the sentence above was a claim with no fence under it.
+// true, and it was written because a prefix mutant of the exact comparison in
+// its loop (`allowed == origin`) once left the whole suite green — the
+// sentence above was a claim with no fence under it.
 func (s *Server) allowedOrigin(origin string) (string, bool) {
 	// A request with no Origin is not a cross-origin request and there is
 	// nothing to echo. It is NOT an allowed origin either: "" must never match
@@ -134,8 +135,9 @@ func (s *Server) allowedOrigin(origin string) (string, bool) {
 		//      - exactness, by TestOriginMatchingIsExactAndANearMissIsRefused,
 		//        which is the arm that separates == from a prefix, suffix,
 		//        case-folding, trimming or reversed-argument matcher. It was
-		//        written for this comment: before it existed, mutating the line
-		//        below to `allowed != "" && strings.HasPrefix(origin, allowed)`
+		//        written for this comment: before it existed, mutating the
+		//        comparison `allowed == origin` below to
+		//        `allowed != "" && strings.HasPrefix(origin, allowed)`
 		//        left the WHOLE SUITE GREEN, and a record listing
 		//        https://ui.example admitted https://ui.example.attacker.test.
 		//      - the pair's OUTCOME, by TestAWildcardInTheRecordGrantsNothing

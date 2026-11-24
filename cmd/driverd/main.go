@@ -358,9 +358,9 @@ func memoryRootRegistrations(mr memory.Root) []memoryRootReg {
 // NEITHER CREATE NOR UNLINK inside it", and the memory design's on-disk layout
 // placed memory/, transcripts/ and workspace/ at the top of that root. The
 // roots are now built on ident.MutableDir(cfg.Root) — see the call to
-// memory.NewRoot above, which carries the ruling — so all three land inside the
-// one writable directory the installer creates and these mkdirs succeed on a
-// real install.
+// memory.NewRoot above, which carries the mutable-half change's decision — so
+// all three land inside the one writable directory the installer creates and
+// these mkdirs succeed on a real install.
 //
 // ⛔ THE REPORT BELOW IS KEPT ANYWAY, and keeping it is deliberate. Its
 // population did not disappear with the collision: perm accepts a registered

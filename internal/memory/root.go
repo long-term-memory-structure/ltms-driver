@@ -37,8 +37,9 @@ const (
 //
 // ⚠ NOTHING HERE IS REGISTERED. Memory(), Transcripts() and Tasks() are the
 // three strings the memory design's boot step hands to perm.RegisterMemoryRoot.
-// cmd/driverd's boot makes that call (memoryRootRegistrations), so producing
-// the strings is the whole of this package's part.
+// cmd/driverd's boot makes that call (prepareMemoryRoots, over
+// memoryRootRegistrations), so producing the strings is the whole of this
+// package's part.
 type Root struct {
 	install string
 	id      ident.UUID
@@ -91,12 +92,12 @@ func (r Root) SitemapPath() string { return filepath.Join(r.Memory(), sitemapNam
 // Roots returns the three registrable roots in a fixed order.
 //
 // ⚠ IT REGISTERS NOTHING. It was written for the integrator that calls
-// perm.RegisterMemoryRoot, as the SET; that call site, memoryRootRegistrations
-// in cmd/driverd, spells the three method names itself after all, because it
-// pairs each root with its RootKind, and Roots() is the set cmd/driverd's
-// tests hold perm.MemoryRoots() against. The order is memory, transcripts,
-// tasks and it is stable, so a test asserting the set does not also have to
-// assert an ordering nobody chose.
+// perm.RegisterMemoryRoot, as the SET; the list that integrator registers,
+// memoryRootRegistrations in cmd/driverd, spells the three method names itself
+// after all, because it pairs each root with its RootKind, and Roots() is the
+// set cmd/driverd's tests hold perm.MemoryRoots() against. The order is
+// memory, transcripts, tasks and it is stable, so a test asserting the set
+// does not also have to assert an ordering nobody chose.
 func (r Root) Roots() []string { return []string{r.Memory(), r.Transcripts(), r.Tasks()} }
 
 // Resolve turns a URI into an absolute path on THIS install, or refuses.

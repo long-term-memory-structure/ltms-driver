@@ -221,7 +221,8 @@ type Status struct {
 // threaded-but-nil value takes away: an engine holding no identity is
 // indistinguishable at every later call site from one holding a real identity
 // whose authority has said nothing, and the difference between those two is
-// what the next seam decides on.
+// what checkAuthority decides at every window boundary: no identity is
+// ErrNoIdentity, and an authority that never answered is ErrNoLease.
 //
 // ⛔ AND THE SAME RULING NOW COVERS mr, WHICH IS WHY IT IS A PARAMETER RATHER
 // THAN A SETTER. memory.Root is a VALUE with unexported fields, so its zero is

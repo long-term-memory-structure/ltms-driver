@@ -198,11 +198,11 @@ func InScope(a Actor, path string, m Mode) error {
 		// own Scope decides.
 		//
 		// ⚠ FAIL DIRECTION, NAMED. This is written as the decision states it —
-		// "① fires for EXCLUSIVE roots only" — which means a RootKind this
-		// line does not recognise is treated as delegable, the WIDER answer.
-		// It is safe today because there are exactly two live kinds and
-		// RegisterMemoryRoot refuses the third value (RootUnset), so no
-		// unrecognised kind can reach here. A THIRD MEMBER ADDED TO RootKind
+		// "InScope's rule ① narrows to EXCLUSIVE roots only" — which means a
+		// RootKind this line does not recognise is treated as delegable, the
+		// WIDER answer. It is safe today because there are exactly two live
+		// kinds and RegisterMemoryRoot refuses the third value (RootUnset), so
+		// no unrecognised kind can reach here. A THIRD MEMBER ADDED TO RootKind
 		// IS A DECISION AT THIS LINE, not a new constant: rootkind.go says so,
 		// and TestRootKindPopulationIsCoveredByName goes red until whoever
 		// adds it has read this.

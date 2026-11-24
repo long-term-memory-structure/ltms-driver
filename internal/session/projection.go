@@ -134,7 +134,7 @@ func (s *Session) injection(now time.Time) int {
 //
 // ⚠ z_ritual IS ZERO HERE AND THAT IS A GAP, NOT A CHOICE. The close design
 // sizes it as `CloseReserve × Window`, and CloseReserve is defined nowhere in
-// this tree: the close design's line that proposes it is its only occurrence.
+// this tree; the close design names it once, in the line that proposes it.
 // It would live in internal/config, whose values are policy and are not this
 // unit's to set. So Reserve is z_handoff alone — HandoffMaxTokens + 768, the
 // number thresholdsFor's clamp already uses (the clamp openWindow and

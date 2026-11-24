@@ -190,10 +190,10 @@ func TestARevocationAfterBootReachesTheLeaseAndStopsNothing(t *testing.T) {
 	}
 }
 
-// The three objects requirement 8 names are NOT what a refresh replaces. A
-// refresh that reached the record would be the substrate revising who it is,
-// which is the defect the old five-reader fence was written against and which
-// the decision to keep the Issuer does not license.
+// The three objects the single-substrate requirement names are NOT what a
+// refresh replaces. A refresh that reached the record would be the substrate
+// revising who it is, which is the defect the old five-reader fence was
+// written against and which the decision to keep the Issuer does not license.
 func TestARefreshReplacesTheVERDICTAndNothingElse(t *testing.T) {
 	id, iss, _ := reverifyRoot(t, StatusValid)
 

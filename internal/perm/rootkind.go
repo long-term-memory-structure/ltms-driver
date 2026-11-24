@@ -1,8 +1,9 @@
 package perm
 
-// RootKind is the property of a memory root that decides whether clause 14(e)'s
-// rule applies to it, and it is a STRUCTURAL fact rather than a policy: WHETHER
-// AUTHORITY BENEATH THE ROOT MAY BE DELEGATED TO A NARROWER ACTOR.
+// RootKind is the property of a memory root that decides whether the
+// memory-write requirement's rule applies to it, and it is a STRUCTURAL fact
+// rather than a policy: WHETHER AUTHORITY BENEATH THE ROOT MAY BE DELEGATED TO
+// A NARROWER ACTOR.
 //
 // ★ WHY THIS TYPE EXISTS AT ALL — the root-kind decision of 2026-09-02, which
 // supersedes the identity design's frozen spec at one signature.
@@ -20,10 +21,12 @@ package perm
 //
 //   - memory/ and transcripts/ admit NO SUBORDINATE SCOPE. Nobody gets a slice.
 //     There is no narrower actor for authority beneath them to be delegated TO,
-//     so 14(e)'s "only the main UUID" is the whole answer under them.
-//   - workspace/tasks/ IS A DIRECTORY OF SLICES — one per task — and clause
-//     12(b) grants a subagent exactly its own: "to make/delete files and
-//     subfolder only within the a designated task specific folder."
+//     so the memory-write requirement's "only the main UUID" is the whole
+//     answer under them.
+//   - workspace/tasks/ IS A DIRECTORY OF SLICES — one per task — and the
+//     task-folder requirement grants a subagent exactly its own: "to
+//     make/delete files and subfolder only within the a designated task
+//     specific folder."
 //
 // ⟹ the property is whether authority beneath the root may be delegated, and
 // THE POLICY FOLLOWS FROM IT rather than being written beside it. That is why

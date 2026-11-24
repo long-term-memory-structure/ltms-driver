@@ -145,9 +145,9 @@ var (
 	ErrDay = errors.New("memory: day is out of range")
 
 	// ErrTaskDateSegment is TaskDir's refusal, and it is the memory design's
-	// no-date rule in one place: 15(e) puts subagent work on the NAME axis and
-	// off the time axis, so no path under workspace/tasks/ may carry a
-	// date-shaped segment.
+	// no-date rule in one place: the no-time-axis requirement puts subagent
+	// work on the NAME axis and off the time axis, so no path under
+	// workspace/tasks/ may carry a date-shaped segment.
 	ErrTaskDateSegment = errors.New("memory: a task path may not carry a date segment")
 
 	// ErrNotResolvableHere is Root.Resolve on a dag:// URI. See Resolve's own

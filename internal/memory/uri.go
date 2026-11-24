@@ -557,7 +557,8 @@ func checkSegment(s string) error {
 	// leading ".." followed by more text is still a name a shell will resolve
 	// oddly, so a segment may not START with a dot either. That also keeps a
 	// memory node out of the class of files tree and ls hide by default —
-	// 15(b) asks for a namespace that is LEGIBLE, and an invisible file is not.
+	// the legible-layout requirement asks for a namespace that is LEGIBLE, and
+	// an invisible file is not.
 	if s[0] == '.' {
 		return fmt.Errorf("%w: %q starts with a dot", ErrNotASegment, s)
 	}

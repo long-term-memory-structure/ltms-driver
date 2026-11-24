@@ -4,8 +4,8 @@
 // ⛔ THERE IS NO Add, NO STORE AND NO FILE. The memory design rejected
 // marks.jsonl as an artifact and accepted marks as a derivation, for one
 // reason: a stored mark is an authored index over an immutable body, which is
-// the fresh-index-over-stale-body shape, and this time over the file 15(c)
-// calls ground truth.
+// the fresh-index-over-stale-body shape, and this time over the file the
+// close-session requirement calls ground truth.
 //
 //	A mark that cannot be re-derived from the transcript does not exist.
 //

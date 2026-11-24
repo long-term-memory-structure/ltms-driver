@@ -75,10 +75,10 @@ func TestNewIssuerLocalResolvesTheAccountThisProcessRunsAs(t *testing.T) {
 	// numbers, not between a value and itself.
 	//
 	// ⚠ The ":" is written out here rather than taken from principalIDSeparator
-	// deliberately. The form is v3 spec :306's — `POSIX: "uid:gid"` — a fact
-	// about the specification, not about this package's constant; deriving it
-	// from the constant would make a wrong constant invisible to the one test
-	// whose job is to be independent of it.
+	// deliberately. The form is the identity design's — `POSIX: "uid:gid"` — a
+	// fact about the specification, not about this package's constant;
+	// deriving it from the constant would make a wrong constant invisible to
+	// the one test whose job is to be independent of it.
 	wantID := fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid())
 	if p.ID != wantID {
 		t.Errorf("ID = %q, and the kernel says %q. Every permission check in this system compares against that id", p.ID, wantID)

@@ -203,11 +203,11 @@ func TestTheLayoutCarriesTheOwnersAndModesTheIdentityDesignStates(t *testing.T) 
 
 // ★ 0710 SPELLED AS ITS THREE MECHANISMS rather than as a number, because the
 // number is not the point: the operator group must be able to TRAVERSE var/,
-// reaching an entry by name, and must NOT be able to LIST it. v2's 0700
-// uspcs:uspcs is the version that reads almost the same and locks the
-// operator's own CLI out of the socket — a defect. A mutation to 0700 or to
-// 0750 fails a different arm here, so the two are distinguishable at the point
-// of observation.
+// reaching an entry by name, and must NOT be able to LIST it. The 0700
+// uspcs:uspcs of an earlier version of the identity design is the version that
+// reads almost the same and locks the operator's own CLI out of the socket — a
+// defect. A mutation to 0700 or to 0750 fails a different arm here, so the two
+// are distinguishable at the point of observation.
 func TestRunTraversesWithoutListing(t *testing.T) {
 	f := newFixture(t)
 	f.install(t)
@@ -424,12 +424,12 @@ func TestTheRecordRoundTripsThroughInstallRecord(t *testing.T) {
 // ★★ AN EMPTY ALLOW-LIST IS PRESENT, NOT ABSENT — asserted on the BYTES,
 // because that is the only place the difference exists.
 //
-// Measured, in this project's own ledger: `[]string{}` encodes to `[]` and a
-// nil slice encodes to `null`. Origins is the CLOSED CORS allow-list, where []
-// is DENY EVERYTHING and null is "nobody said". InstallRecord.clone already
-// carries a fix and a test for the same distinction one layer down; this is the
-// producer's half. A DeepEqual over decoded values cannot see it, because both
-// forms decode to something a Go comparison will call empty.
+// Measured: `[]string{}` encodes to `[]` and a nil slice encodes to `null`.
+// Origins is the CLOSED CORS allow-list, where [] is DENY EVERYTHING and null
+// is "nobody said". InstallRecord.clone already carries a fix and a test for
+// the same distinction one layer down; this is the producer's half. A DeepEqual
+// over decoded values cannot see it, because both forms decode to something a
+// Go comparison will call empty.
 func TestAnEmptyAllowListIsWrittenPresentAndNotAbsent(t *testing.T) {
 	f := newFixture(t)
 	f.in.origins = nil
@@ -485,9 +485,9 @@ func TestEachResolveMintsAFreshInstallID(t *testing.T) {
 // ③ THE REFUSALS. Each is a named path and none of them is a default.
 // ---------------------------------------------------------------------------
 
-// ⛔ v3:285 — the InstallID is issued ONCE and never reused. A second run over a
-// live root would mint a second identity for one installation and orphan
-// everything the first one named.
+// ⛔ The identity design: the InstallID is issued ONCE and never reused. A
+// second run over a live root would mint a second identity for one
+// installation and orphan everything the first one named.
 func TestASecondInstallOverALiveRootIsRefused(t *testing.T) {
 	f := newFixture(t)
 	f.install(t)
@@ -677,7 +677,7 @@ func TestAnAccountThatDoesNotExistIsRefused(t *testing.T) {
 // only said "this needs root" in a comment would leave the code itself
 // unexecuted.
 //
-// The success arm's stage is the LIVE one — v3:1414-1418's
+// The success arm's stage is the LIVE one — the identity design's live check,
 // `stat -c '%n %U %a'`, run by the operator against a real install root — and
 // the installer re-runs exactly that check itself as verifyOwnership at the end
 // of every real install, so the claim is measured somewhere rather than
@@ -864,7 +864,8 @@ func TestOnlyRootMayIssueAnIdentity(t *testing.T) {
 // the SPECIFICATION, so the one wrong digit would have produced records that
 // only this binary can read.
 //
-// v3's install.json, verbatim: { … "root": "/opt/driver/alpha", "schema": 2, … }
+// The identity design's install.json, verbatim:
+// { … "root": "/opt/driver/alpha", "schema": 2, … }
 // A digit is exactly what belongs in a test here, because it is a fact about an
 // on-disk format that no code in this module contains.
 func TestTheSchemaIsTheNumberTheIdentityDesignStates(t *testing.T) {
@@ -887,7 +888,7 @@ func TestTheSchemaIsTheNumberTheIdentityDesignStates(t *testing.T) {
 // into the record passed the whole suite, because the plan and the file agreed
 // about the invention.
 //
-// The ledger already names this shape three times over: a test asserts an
+// This project has met this shape three times before: a test asserts an
 // OUTCOME while the property is a PATH to that outcome, and any second path to
 // the same outcome makes the assertion blind. The unmaskable direction is
 // INPUT against RECORD, because the input is the operator's and the record is

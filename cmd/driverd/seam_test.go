@@ -88,9 +88,9 @@ var seamSecretsFile = filepath.Join(ident.MutableDir(""), "seam-test-secrets.txt
 // ARM ONE — THE REFUSAL. Unprivileged, and it always has a population.
 // ---------------------------------------------------------------------------
 
-// TestSeamRefusesToBootWithoutAnIssuedIdentity is v3:2047 as a test: "No
-// identity/install.json ⟹ fatal start error naming the installer. Not a cue to
-// mint one."
+// TestSeamRefusesToBootWithoutAnIssuedIdentity is the identity design's start
+// rule as a test: "No identity/install.json ⟹ fatal start error naming the
+// installer. Not a cue to mint one."
 //
 // ★ THE ROOT IS COMPLETE IN EVERY OTHER RESPECT, and that is the arm's whole
 // design. It carries a driver.json with a full identity block, a model that is

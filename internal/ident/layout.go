@@ -89,7 +89,7 @@ func LeasePath(root string) string { return leasePath(root) }
 func ClaimPath(root string) string { return claimPath(root) }
 
 // PrincipalIDSeparator is the separator in Principal.ID's POSIX form,
-// "uid:gid" (v3 spec :306).
+// "uid:gid" (the identity design).
 //
 // ★ It is exported for the same reason the paths are, and the cost of a second
 // copy is sharper here than anywhere else in this file: the installer WRITES

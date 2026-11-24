@@ -16,7 +16,8 @@
 //   - A GRANT DECISION CANNOT READ THE REQUEST. Can and MayUse take no Actor,
 //     no struct, no string, no slice and no request body. Their whole domain is
 //     tuples of closed enumerations, so a total function over a finite domain
-//     cannot read anything else — requirement 13(a) is enforced by the type
+//     cannot read anything else — the requirement that "dispositional decision
+//     making is outside the scope of this design" is enforced by the type
 //     system rather than by anyone's restraint. TestGrantDecisionsCannotRead
 //     TheRequest is the fence.
 //
@@ -47,7 +48,7 @@
 // seam's work and not this package's.
 //
 // ⚠ MemoryRoots() IS EMPTY UNTIL cmd/driverd CALLS RegisterMemoryRoot AT BOOT,
-// and an empty root set means InScope's clause-14(e) arm refuses nothing. A
+// and an empty root set means InScope's memory-write arm refuses nothing. A
 // consumer that loops over the roots is looping over nothing and reads green
 // while checking nothing — which is why the identity design's substrate-only
 // rule requires its test to FAIL when len(MemoryRoots()) == 0 rather than skip.

@@ -12,7 +12,8 @@ import (
 )
 
 // ---------------------------------------------------------------------------
-// The memory design's on-disk layout / clause 15(b) — THE RENDER, ACTUALLY RUN.
+// The memory design's on-disk layout / the legible-layout requirement — THE
+// RENDER, ACTUALLY RUN.
 // ---------------------------------------------------------------------------
 //
 // The layout section is the section whose whole claim is that its output is
@@ -37,8 +38,9 @@ import (
 //     directory it was given. It CANNOT produce the drawn picture. There are
 //     two honest repairs and they answer different questions, so BOTH are run
 //     below rather than one being picked:
-//     — RENDER A, the corrected two-argument command, which is what
-//     acceptance ⑨ actually names and which shows the two NEW roots; and
+//     — RENDER A, the corrected two-argument command, which is what the
+//     memory design actually names for its layout and which shows the two NEW
+//     roots; and
 //     — RENDER B, one argument at <install-root> and -L 6, which is the
 //     picture the layout section drew, and which needs the deeper limit because
 //     every path gains the memory/ segment.
@@ -161,8 +163,8 @@ func TestTheLayoutRenders(t *testing.T) {
 		t.Error("the -L 4 render did not even reach the s-….close directory")
 	}
 
-	// ⭐ RENDER A — the corrected two-argument command. This is the one
-	// acceptance ⑨ names, with the depth fixed.
+	// ⭐ RENDER A — the corrected two-argument command. This is the one the
+	// memory design names for its layout, with the depth fixed.
 	a := run("RENDER A — CORRECTED (-L 5)",
 		"-L", "5", "--noreport", r.Memory(), r.Transcripts())
 	for _, want := range []string{
@@ -203,8 +205,9 @@ func TestTheLayoutRenders(t *testing.T) {
 		}
 	}
 
-	// ★ 15(e) — the task subtree carries a NAME and no date anywhere. Checked
-	// on the render itself, because that is the artifact the clause is about.
+	// ★ The no-time-axis requirement — the task subtree carries a NAME and no
+	// date anywhere. Checked on the render itself, because that is the artifact
+	// the clause is about.
 	for _, line := range strings.Split(b, "\n") {
 		if !strings.Contains(line, "tasks") && !strings.Contains(line, "memory-addressing-spec") {
 			continue

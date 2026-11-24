@@ -15,9 +15,9 @@ package ident
 // The unix tag covers linux, darwin and the BSDs, which share one account API —
 // os/user over getpwuid_r — so one file is one implementation rather than three
 // copies that can drift. Windows lands here because its authority is the SAM and
-// its Principal.ID is a SID rather than "uid:gid" (v3 :306): a different
-// authority, a different id form, and nothing on this machine can build or judge
-// it.
+// its Principal.ID is a SID rather than "uid:gid" (the identity design): a
+// different authority, a different id form, and nothing on this machine can
+// build or judge it.
 //
 // A STUB IS A PATH. notImplementedIssuer is reused rather than re-declared, so
 // the local track's refusal is the SAME STRUCTURE as the AD track's with a

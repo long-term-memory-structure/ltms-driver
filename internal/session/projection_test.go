@@ -242,11 +242,11 @@ func TestQuietSessionReallyHasZeroInjection(t *testing.T) {
 // ---------------------------------------------------------------------------
 // THE ARM THAT DECIDES THE RULING, AND IT DECIDES AGAINST A MUTANT.
 //
-// ⚠ v1 of this contract asked for "a branch-B state where the predicate is
-// FALSE". No such state exists, before the change or after, so the arm could
-// not decide anything. The obvious replacement — "at the instant tReserve first
-// fires, one more full turn leaves exactly Reserve" — is true BY CONSTRUCTION
-// of the predicate and cannot fail either.
+// ⚠ An earlier version of this contract asked for "a branch-B state where the
+// predicate is FALSE". No such state exists, before the change or after, so
+// the arm could not decide anything. The obvious replacement — "at the instant
+// tReserve first fires, one more full turn leaves exactly Reserve" — is true
+// BY CONSTRUCTION of the predicate and cannot fail either.
 //
 // What CAN fail is a mutation. These two tables pin the exact firing point of
 // each threshold, so:

@@ -18,8 +18,9 @@
 // ident.NewUUID. One definition, two directions.
 //
 // ⛔⛔ AND NOTHING THE SUBSTRATE RUNS MAY REACH THIS CODE. The InstallID is
-// minted "by the elevated installer, once" and never reused (v3:285); an
-// identity a process minted for itself has nobody behind it but that process.
+// minted "by the elevated installer, once" and never reused (the identity
+// design); an identity a process minted for itself has nobody behind it but
+// that process.
 // Being a SEPARATE BINARY is what makes that structural rather than
 // disciplinary — a main package cannot be imported at all — and
 // prohibitions_test.go asserts it at the entry point, from the toolchain's own

@@ -36,8 +36,9 @@ var (
 	// different question.
 	ErrPathNotAbsolute = errors.New("perm: a path question needs an absolute path")
 
-	// ErrMemoryRootWrite is clause 14(e)'s refusal: "ONLY the main UUID of the
-	// cognizant substrate would have writing rights in those locations."
+	// ErrMemoryRootWrite is the memory-write requirement's refusal: "ONLY the
+	// main UUID of the cognizant substrate would have writing rights in those
+	// locations."
 	//
 	// ★ THIS IS THE ONE ERROR IN THIS PACKAGE THAT EXISTS BECAUSE OF A WORD.
 	// "only" is a predicate, and a predicate needs an actor to quantify over —
@@ -109,9 +110,10 @@ var (
 //
 // The two rules are CONJUNCTIVE and both must pass:
 //
-//	① clause 14(e) — a WRITE under a registered EXCLUSIVE memory root requires
-//	   KindSubstrate. Checked first, so that its refusal is the one reported:
-//	   it names the root, which is the fact an integrator needs.
+//	① the memory-write requirement — a WRITE under a registered EXCLUSIVE
+//	   memory root requires KindSubstrate. Checked first, so that its refusal
+//	   is the one reported: it names the root, which is the fact an
+//	   integrator needs.
 //	② the actor's own Scope — unbounded admits (the substrate; the OS ACL is
 //	   its fence), NoScope refuses everything (the operator holds no in-process
 //	   reach), and a bounded scope must NAME a containing path, in the list for
@@ -125,15 +127,15 @@ var (
 // registered root and documented it as a known over-reach. The memory design
 // registers THREE roots — Root.Memory(), Root.Transcripts() and Root.Tasks() —
 // and Root.Tasks() is <install-root>/workspace/tasks, the parent of the ONE
-// directory clause 12(b) permits a subagent to write ("to make/delete files and
-// subfolder only within the a designated task specific folder"). So ① refused a
-// write that the memory design's own writer-class table permits. The
-// memory-roots change could not repair it: RegisterMemoryRoot took ONE STRING
-// AND NO KIND, so once the three paths were through that door this package
-// could not tell the substrate-only roots from the task root. The over-firing
-// direction was chosen deliberately — a loud refusal at the boundary that names
-// the root, rather than a subagent writing under memory/ with nothing observing
-// it — and pinned with a tripwire test.
+// directory the task-folder requirement permits a subagent to write ("to
+// make/delete files and subfolder only within the a designated task specific
+// folder"). So ① refused a write that the memory design's own writer-class
+// table permits. The memory-roots change could not repair it:
+// RegisterMemoryRoot took ONE STRING AND NO KIND, so once the three paths were
+// through that door this package could not tell the substrate-only roots from
+// the task root. The over-firing direction was chosen deliberately — a loud
+// refusal at the boundary that names the root, rather than a subagent writing
+// under memory/ with nothing observing it — and pinned with a tripwire test.
 //
 // ★ WHAT CLOSED IT. The root-kind decision of 2026-09-02, superseding the
 // identity design's frozen spec at that one signature:
@@ -187,8 +189,8 @@ func InScope(a Actor, path string, m Mode) error {
 	// guarantee, not a containment one, and it is not counted as a fence.
 	target := filepath.Clean(path)
 
-	// ① clause 14(e). seal() is what makes "registered at boot" enforceable:
-	// the first answer this package gives closes the set.
+	// ① the memory-write requirement. seal() is what makes "registered at
+	// boot" enforceable: the first answer this package gives closes the set.
 	for _, root := range seal() {
 		// ★ THE NARROWING, AND IT IS THE WHOLE OF THE ROOT-KIND DECISION OF
 		// 2026-09-02 IN THIS FUNCTION: one condition, no new branch of policy,

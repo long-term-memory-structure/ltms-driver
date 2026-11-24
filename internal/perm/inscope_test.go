@@ -32,7 +32,7 @@ func operatorActor(t *testing.T) Actor {
 
 // subagentActor holds the shape the memory design's writer classes describe:
 // READ on its task dir and on one knowledge store, WRITE on its task dir alone
-// — clause 12(b)'s "designated task specific folder".
+// — the task-folder requirement's "designated task specific folder".
 func subagentActor(t *testing.T) Actor {
 	t.Helper()
 	sc, err := NewScope(
@@ -167,8 +167,9 @@ func TestContainmentIsNotAStringPrefix(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// Rule ① — clause 14(e). "ONLY the main UUID … would have writing rights in
-// those locations", and `only` is the predicate this actor parameter exists for.
+// Rule ① — the memory-write requirement. "ONLY the main UUID … would have
+// writing rights in those locations", and `only` is the predicate this actor
+// parameter exists for.
 // ---------------------------------------------------------------------------
 
 func TestTheMemoryWriteRequirementAdmitsOnlyTheSubstrateForWrites(t *testing.T) {
@@ -182,8 +183,9 @@ func TestTheMemoryWriteRequirementAdmitsOnlyTheSubstrateForWrites(t *testing.T) 
 	if err := InScope(substrateActor(t), inRoot, ModeWrite); err != nil {
 		t.Errorf("the substrate was refused a write under a memory root: %v", err)
 	}
-	// Nobody else does — and the refusal is 14(e)'s, not the scope rule's,
-	// because 14(e) is checked FIRST so that its message names the root.
+	// Nobody else does — and the refusal is the memory-write requirement's,
+	// not the scope rule's, because it is checked FIRST so that its message
+	// names the root.
 	for _, c := range []struct {
 		name  string
 		actor Actor
@@ -198,8 +200,9 @@ func TestTheMemoryWriteRequirementAdmitsOnlyTheSubstrateForWrites(t *testing.T) 
 	}
 }
 
-// ⚠ 14(e) IS ABOUT WRITING RIGHTS AND NOTHING ELSE. A read under a memory root
-// falls through to the actor's own Scope, which is where a read is decided.
+// ⚠ THE MEMORY-WRITE REQUIREMENT IS ABOUT WRITING RIGHTS AND NOTHING ELSE. A
+// read under a memory root falls through to the actor's own Scope, which is
+// where a read is decided.
 // Extending the root rule to reads would be a rule no document states.
 func TestTheMemoryWriteRequirementDoesNotTouchReads(t *testing.T) {
 	resetMemoryRoots(t)
@@ -216,14 +219,16 @@ func TestTheMemoryWriteRequirementDoesNotTouchReads(t *testing.T) {
 	}
 }
 
-// The two rules are CONJUNCTIVE: passing 14(e) does not excuse an actor from
-// its own Scope. The substrate passes both by being unbounded; this pins that
-// an actor with a bounded scope must still satisfy it after 14(e) is silent.
+// The two rules are CONJUNCTIVE: passing the memory-write requirement does not
+// excuse an actor from its own Scope. The substrate passes both by being
+// unbounded; this pins that an actor with a bounded scope must still satisfy
+// it after the memory-write requirement is silent.
 func TestTheTwoRulesAreConjunctive(t *testing.T) {
 	resetMemoryRoots(t)
 	RegisterMemoryRoot("/install/memory", RootExclusive)
 
-	// Not under any root, so 14(e) is silent — and the Scope still refuses.
+	// Not under any root, so the memory-write requirement is silent — and the
+	// Scope still refuses.
 	if err := InScope(subagentActor(t), "/install/workspace/tasks/t2/x", ModeWrite); !errors.Is(err, ErrNotInScope) {
 		t.Errorf("got %v, want ErrNotInScope — the memory-write arm's silence is not a grant", err)
 	}
@@ -236,14 +241,14 @@ func TestTheTwoRulesAreConjunctive(t *testing.T) {
 // ⚠ WHAT IT USED TO SAY, KEPT because a tripwire whose history is deleted is a
 // fact nobody re-derives. The memory design registers THREE roots at boot —
 // Root.Memory(), Root.Transcripts() and Root.Tasks() — and Root.Tasks() is
-// <install-root>/workspace/tasks, the PARENT of the one directory clause 12(b)
-// permits a subagent to write. The memory-roots change's blanket 14(e) rule
-// therefore refused a write that the memory design's own writer-class table
-// permits, and that change could not repair it: RegisterMemoryRoot took one
-// string and no kind. That change's own words above this test were "THIS TEST
-// ASSERTS THE CURRENT BEHAVIOUR, NOT THE DESIRED ONE … the tripwire for whoever
-// wires cmd/driverd: the day Root.Tasks() is registered, this is the test that
-// says what breaks and why."
+// <install-root>/workspace/tasks, the PARENT of the one directory the
+// task-folder requirement permits a subagent to write. The memory-roots
+// change's blanket memory-write rule therefore refused a write that the memory
+// design's own writer-class table permits, and that change could not repair
+// it: RegisterMemoryRoot took one string and no kind. That change's own words
+// above this test were "THIS TEST ASSERTS THE CURRENT BEHAVIOUR, NOT THE
+// DESIRED ONE … the tripwire for whoever wires cmd/driverd: the day
+// Root.Tasks() is registered, this is the test that says what breaks and why."
 //
 // ★ THAT DAY IS TODAY. The root-kind decision of 2026-09-02 grew the
 // signature to RegisterMemoryRoot(p string, k RootKind), rule ① narrowed to
@@ -295,7 +300,8 @@ func TestTheTASKSRootIsDelegableAndAdmitsTheWriteTheTaskFolderRequirementPermits
 
 	// ARM C — the memory design's boot as it must now be written: memory and
 	// transcripts exclusive, workspace/tasks DELEGABLE, because tasks/ is a
-	// directory of slices and clause 12(b) grants a subagent exactly its own.
+	// directory of slices and the task-folder requirement grants a subagent
+	// exactly its own.
 	// Rule ① does not fire; rule ② admits, because the subagent's Scope names a
 	// containing path.
 	resetMemoryRoots(t)

@@ -21,9 +21,10 @@ import (
 //
 // ⛔ THERE IS NO THIRD START-UP STATE. "No identity, proceed anyway" is not in
 // the specification and there is no flag, no environment variable and no
-// driver.json field that produces it. v3:2047 — "No identity/install.json ⟹
-// fatal start error naming the installer. Not a cue to mint one." A fatal start
-// error that can be turned off is not a fence; it is a message.
+// driver.json field that produces it. The identity design: "No
+// identity/install.json ⟹ fatal start error naming the installer. Not a cue to
+// mint one." A fatal start error that can be turned off is not a fence; it is a
+// message.
 
 // openIdentity assembles the Expectation from driver.json and opens the install
 // root.

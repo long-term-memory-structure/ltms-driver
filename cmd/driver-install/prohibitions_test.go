@@ -18,10 +18,10 @@ import (
 // MINTING SITE.
 //
 // The InstallID is minted "by the elevated installer, once" and never reused
-// (v3:285). Minting it HERE is correct and is the point; what would be wrong is
-// any path by which cmd/driverd — running as the substrate — could reach this
-// code, because an identity a process minted for itself has nobody behind it
-// but that process.
+// (the identity design). Minting it HERE is correct and is the point; what
+// would be wrong is any path by which cmd/driverd — running as the substrate —
+// could reach this code, because an identity a process minted for itself has
+// nobody behind it but that process.
 //
 // ★★ AND THE INSTRUMENT IS CHOSEN FOR A MEASURED REASON. The local-issuer
 // change's structural ban on os.Getenv inside internal/ident could not see

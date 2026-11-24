@@ -2,8 +2,8 @@ package ident
 
 import "time"
 
-// Identity is what requirement 8 asks for, and it is THREE objects with three
-// different lifetimes, not one field with three names:
+// Identity is what the single-substrate requirement asks for, and it is THREE
+// objects with three different lifetimes, not one field with three names:
 //
 //   - InstallID names THIS INSTALLATION. Issued by the elevated installer,
 //     once; survives reboot, upgrade and every handoff; never reused.
@@ -11,12 +11,12 @@ import "time"
 //     OUTLIVES the installation and can be revoked out from under it.
 //   - PID is the kernel's, for one process run, reused aggressively.
 //
-// ⛔ PID IS NOT IDENTITY AND MUST NOT BECOME ONE. It is carried because
-// requirement 8 names it, and its only job is the singleton lock. A stale pid
-// names a DIFFERENT process with confidence, which is worse than naming
-// nothing: every comparison against it succeeds and is wrong. The fence is
-// structural — os.Getpid is reachable from exactly one file in this package,
-// claim.go, and TestPIDIsNotIdentity is what keeps that true.
+// ⛔ PID IS NOT IDENTITY AND MUST NOT BECOME ONE. It is carried because the
+// single-substrate requirement names it, and its only job is the singleton
+// lock. A stale pid names a DIFFERENT process with confidence, which is worse
+// than naming nothing: every comparison against it succeeds and is wrong. The
+// fence is structural — os.Getpid is reachable from exactly one file in this
+// package, claim.go, and TestPIDIsNotIdentity is what keeps that true.
 type Identity interface {
 	InstallID() UUID       // req 8 "uuid" — names THIS INSTALLATION
 	Principal() Principal  // req 8 "AD entity" — the OS security principal
@@ -41,10 +41,11 @@ type Identity interface {
 // decision to keep the Issuer made the cached VERDICT replaceable, and the
 // verdict was never this process's to hold: the only value that can ever be
 // written into it is what the authority returned to a Verify call this object
-// made through the handle Open gave it. The three objects requirement 8 names —
-// the InstallID, the Principal and the pid — are as immutable as they were. See
-// verdictCell in reverify.go for how the mutability is made safe by
-// construction rather than by an argument about today's call graph.
+// made through the handle Open gave it. The three objects the single-substrate
+// requirement names — the InstallID, the Principal and the pid — are as
+// immutable as they were. See verdictCell in reverify.go for how the
+// mutability is made safe by construction rather than by an argument about
+// today's call graph.
 type installIdentity struct {
 	record InstallRecord
 	pid    int

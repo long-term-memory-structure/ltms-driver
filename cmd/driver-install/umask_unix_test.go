@@ -28,10 +28,10 @@ import (
 // the negative arm for.
 //
 // ⟹ this test moves the umask to 0077, the most hostile setting an operator can
-// plausibly have, and asserts the modes come out exactly as v3 states them. It
-// is what makes a deleted os.Chmod in create() red on a FRESH tree;
-// TestCreateCorrectsModesThatAreAlreadyWrong is the same mutation caught on an
-// EXISTING one, and neither subsumes the other.
+// plausibly have, and asserts the modes come out exactly as the identity design
+// states them. It is what makes a deleted os.Chmod in create() red on a FRESH
+// tree; TestCreateCorrectsModesThatAreAlreadyWrong is the same mutation caught
+// on an EXISTING one, and neither subsumes the other.
 //
 // ⚠ Reach, stated: syscall.Umask is POSIX, so this arm exists only on unix. On
 // a platform without it the fresh-tree half of the chmod discipline has no

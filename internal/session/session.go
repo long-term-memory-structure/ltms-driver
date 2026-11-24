@@ -121,9 +121,9 @@ type Engine struct {
 	// NOWHERE ELSE. The comment that stood here said "nothing here calls
 	// Issuer.Verify yet"; the lease-check change is the activation that made
 	// that false, and a comment left asserting the old state in the file that
-	// now calls it is the fix-time claim this project logs. The check is
-	// openWindow's first act and it lives in authority.go, with its sentinels
-	// and its clock.
+	// now calls it is a stale fix-time claim, a kind this project has found
+	// before. The check is openWindow's first act and it lives in
+	// authority.go, with its sentinels and its clock.
 	//
 	// The refresh is LAZY: the lease is read free at every boundary and
 	// Reverify() is called ONLY where Live(now) is false. See authority.go.
@@ -361,8 +361,9 @@ func (e *Engine) provider(modelKey string) (llm.Provider, llm.ModelInfo, error) 
 // ⛔ THE FRACTION IS ".000000000" AND NOT ".999999999", AND THAT IS THE WHOLE
 // ORDERING PROPERTY. A Go fraction beginning ".0" keeps its trailing zeros; one
 // beginning ".9" trims them, and a trimmed fraction is VARIABLE WIDTH — after
-// which "…05.5" sorts after "…05.25" as a string and 14(a) is broken by the
-// format again, in a new way. Every field of this layout is fixed width.
+// which "…05.5" sorts after "…05.25" as a string and the additive-only
+// requirement is broken by the format again, in a new way. Every field of this
+// layout is fixed width.
 const idTimeLayout = "20060102T150405.000000000Z"
 
 // idSeqWidth is the width of the UNIQUENESS TERM, and it is 20 because 20 is
@@ -400,11 +401,11 @@ var idSeq atomic.Uint64
 // STRUCTURAL rather than "vanishingly unlikely": the failure is silent AND
 // unrecoverable, and an address is the wrong place for a probability.
 //
-//	TIME       the memory design's shape, in UTC, for ORDER. 14(a) is
-//	           "monotonically rising", and under a DST fall-back a LOCAL clock
-//	           repeats an hour, so an hour of ids sorts BEFORE its own
-//	           predecessors: the id format was violating 14(a) by itself, once a
-//	           year, on a schedule. UTC has no fall-back.
+//	TIME       the memory design's shape, in UTC, for ORDER. The additive-only
+//	           requirement is "monotonically rising", and under a DST fall-back
+//	           a LOCAL clock repeats an hour, so an hour of ids sorts BEFORE its
+//	           own predecessors: the id format was violating that requirement by
+//	           itself, once a year, on a schedule. UTC has no fall-back.
 //	SEQUENCE   a process-lifetime atomic counter, for IDENTITY. It never reads
 //	           the clock, so ids stay distinct even if the clock is frozen or
 //	           stepped backwards by NTP.
@@ -414,9 +415,9 @@ var idSeq atomic.Uint64
 // from 1000 back-to-back calls. Nanosecond survives a single-threaded loop and
 // FAILS under concurrency — 8 goroutines × 2000 calls collided about 1000
 // times, because two cores can read one CLOCK_REALTIME nanosecond and no
-// increase in resolution removes parallelism. The rig and the numbers are in
-// this change's run notes; TestNewIDMintsNoDuplicatesAcrossGoroutines is the
-// standing arm.
+// increase in resolution removes parallelism. The rig that measured it is not
+// in this tree; TestNewIDMintsNoDuplicatesAcrossGoroutines is the standing
+// arm.
 //
 // ⛔ UNIQUE WITHIN ONE PROCESS, AND IT MAKES NO CROSS-PROCESS CLAIM. Two
 // daemons over one install would mint from two counters, and what fences that

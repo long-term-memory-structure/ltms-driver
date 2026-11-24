@@ -286,14 +286,14 @@ type memoryRootReg struct {
 //
 // ⛔ THE KINDS ARE NOT A PREFERENCE AND THEY ARE NOT DERIVED. The root-kind
 // decision of 2026-09-02 states the geometry: memory/ and transcripts/ admit
-// NO SUBORDINATE SCOPE — nobody gets a slice, so 14(e)'s "only the main UUID"
-// is the whole answer under them. workspace/tasks/ IS A DIRECTORY OF SLICES,
-// one per task, and clause 12(b) grants a subagent exactly its own ("to
-// make/delete files and subfolder only within the a designated task specific
-// folder"). perm refuses to guess this — RegisterMemoryRoot's case ③ and
-// RootKind's own doc both say the registrar states the kind and the package
-// never derives it — so the fact lives here, at the one call site, written
-// down once.
+// NO SUBORDINATE SCOPE — nobody gets a slice, so the memory-write
+// requirement's "only the main UUID" is the whole answer under them.
+// workspace/tasks/ IS A DIRECTORY OF SLICES, one per task, and the task-folder
+// requirement grants a subagent exactly its own ("to make/delete files and
+// subfolder only within the a designated task specific folder"). perm refuses
+// to guess this — RegisterMemoryRoot's case ③ and RootKind's own doc both say
+// the registrar states the kind and the package never derives it — so the fact
+// lives here, at the one call site, written down once.
 //
 // ⚠⚠ AND THIS IS THE LINE THE ROOT-KIND CHANGE NAMED AS UNGUARDABLE FROM INSIDE
 // perm: "a root registered with the WRONG kind is a silent, plausible,
@@ -554,7 +554,7 @@ func insideDir(dir, p string) bool {
 // it while checking nothing — the shape the identity design's substrate-only
 // rule already carries a guard for ("the test MUST fail when
 // len(perm.MemoryRoots()) == 0"). A daemon that reached this line with no roots
-// registered has a 14(e) fence over nothing.
+// registered has a memory-write fence over nothing.
 func checkMemoryRoots(roots []string) error {
 	if len(roots) == 0 {
 		return errors.New("no memory root is registered: the rule that only the substrate writes under an " +

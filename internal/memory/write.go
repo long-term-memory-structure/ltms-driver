@@ -69,12 +69,13 @@ func (r Root) CreateTranscript(day time.Time, session string) (*os.File, error) 
 // that already exists.
 //
 // ★ THE REFUSAL IS THE MEMORY DESIGN'S NO-DELETION RULE, not a safety belt.
-// 14(a) is "monotonically rising additive only", and a node removed or
-// overwritten to remove its content also removes the record that a decision was
-// made — after which the next consolidation re-derives it from the transcript
-// and writes it back, so the deletion did not even hold. A node is SUPERSEDED:
-// the writer authors a NEW node whose front matter names this one, and the
-// supersession is itself in the append-only log.
+// The additive-only requirement reads "monotonically rising additive only",
+// and a node removed or overwritten to remove its content also removes the
+// record that a decision was made — after which the next consolidation
+// re-derives it from the transcript and writes it back, so the deletion did
+// not even hold. A node is SUPERSEDED: the writer authors a NEW node whose
+// front matter names this one, and the supersession is itself in the
+// append-only log.
 //
 // ⛔ IT DOES NOT DECIDE WHAT THE BODY SAYS. body arrives from the caller and is
 // written unexamined. No summarisation, no compaction, no selection of what is

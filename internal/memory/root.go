@@ -13,10 +13,10 @@ import (
 // once each. The render in the memory design's on-disk layout is the authority
 // for all three.
 //
-// ⚠ tasks/ is under workspace/, not beside it. That is 12(b)'s "designated
-// task specific folder" and it is inside the sandbox root the file tools
-// already operate in — a task directory outside it would be a place a subagent
-// is told to work and is not permitted to.
+// ⚠ tasks/ is under workspace/, not beside it. That is the task-folder
+// requirement's "designated task specific folder" and it is inside the sandbox
+// root the file tools already operate in — a task directory outside it would
+// be a place a subagent is told to work and is not permitted to.
 const (
 	memoryDirName      = "memory"
 	transcriptsDirName = "transcripts"
@@ -71,15 +71,18 @@ func (r Root) InstallID() ident.UUID { return r.id }
 // forced to keep a second copy of the root string.
 func (r Root) Install() string { return r.install }
 
-// Memory is <install-root>/memory — 14's wiki blog, 15(a)(b)'s time series.
+// Memory is <install-root>/memory — the memory requirement's wiki blog, and
+// the time-series requirements' time series.
 func (r Root) Memory() string { return filepath.Join(r.install, memoryDirName) }
 
-// Transcripts is <install-root>/transcripts — 14(b)'s one raw deposit, kept in
-// a different root from memory/ by 14(g), and reachable only by a txt:// URI.
+// Transcripts is <install-root>/transcripts — the one-deposit requirement's
+// one raw deposit, kept in a different root from memory/ by the
+// separate-transcripts requirement, and reachable only by a txt:// URI.
 func (r Root) Transcripts() string { return filepath.Join(r.install, transcriptsDirName) }
 
-// Tasks is <install-root>/workspace/tasks — 12(b), and 15(e)'s NAME axis with
-// no time axis anywhere beneath it. TaskDir is what enforces the second half.
+// Tasks is <install-root>/workspace/tasks — the task-folder requirement, and
+// the no-time-axis requirement's NAME axis with no time axis anywhere beneath
+// it. TaskDir is what enforces the second half.
 func (r Root) Tasks() string { return filepath.Join(r.install, workspaceDirName, tasksDirName) }
 
 // SitemapPath is memory/sitemap.jsonl — the projection's address.
@@ -172,12 +175,12 @@ func (r Root) URITranscript(day time.Time, session string, lines LineSpan) (URI,
 // TaskDir is <install-root>/workspace/tasks/<name...>, and it is where the
 // memory design's no-date rule lives.
 //
-// ⛔ NO ELEMENT OF name MAY BE DATE-SHAPED. 15(e) puts subagent work on the
-// NAME axis and deliberately off the time axis; a date segment under tasks/ is
-// that axis leaking back in one directory at a time. The refusal is at the
-// CONSTRUCTOR, which is the only stage at which it is cheap: by the time a
-// grep over the tree can see the segment, the directory exists and something
-// has written into it.
+// ⛔ NO ELEMENT OF name MAY BE DATE-SHAPED. The no-time-axis requirement puts
+// subagent work on the NAME axis and deliberately off the time axis; a date
+// segment under tasks/ is that axis leaking back in one directory at a time.
+// The refusal is at the CONSTRUCTOR, which is the only stage at which it is
+// cheap: by the time a grep over the tree can see the segment, the directory
+// exists and something has written into it.
 //
 // ⚠ AND THE CONSTRUCTOR IS STRICTER THAN THE NO-DATE RULE'S OWN INTEGRATION
 // GREP, on purpose. That grep is /(19|20)[0-9]{2}(-?[0-9]{2}){0,2}(/|$), and it

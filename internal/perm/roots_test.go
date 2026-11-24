@@ -288,7 +288,7 @@ func TestSealHandsOutACopyOfTheRegistryToo(t *testing.T) {
 }
 
 // ⚠ AN EMPTY REGISTRY, PINNED AS A FACT RATHER THAN LEFT AS A SURPRISE.
-// Until something calls RegisterMemoryRoot, the clause-14(e) arm of InScope
+// Until something calls RegisterMemoryRoot, the memory-write arm of InScope
 // refuses NOTHING. In the daemon it is live: cmd/driverd's boot registers the
 // three roots (prepareMemoryRoots), and
 // TestBootRegistersTheThreeMemoryRootsWithTheirKinds asks InScope under each.
@@ -301,8 +301,9 @@ func TestAnEmptyRegistryRefusesNothingUnderTheMemoryWriteRequirement(t *testing.
 		t.Fatalf("MemoryRoots() = %v at reset; the fixture is wrong", got)
 	}
 	// A subagent writing at a path that WOULD be under a memory root, with no
-	// root registered. The 14(e) arm cannot fire; only the actor's own Scope
-	// answers, and it refuses for a different reason with a different error.
+	// root registered. The memory-write arm cannot fire; only the actor's own
+	// Scope answers, and it refuses for a different reason with a different
+	// error.
 	err := InScope(subagentActor(t), "/install/memory/2026/x.md", ModeWrite)
 	if errors.Is(err, ErrMemoryRootWrite) {
 		t.Errorf("InScope refused with %v over an EMPTY root set — the memory-write arm must have nothing to fire on", err)

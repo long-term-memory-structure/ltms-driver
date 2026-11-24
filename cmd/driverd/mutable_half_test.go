@@ -130,7 +130,7 @@ func TestTheMutableHalfCheckJudgesEveryBrokenSeating(t *testing.T) {
 }
 
 // TestTheMutableHalfCheckHasAPopulation is the zero-denominator arm, and it is
-// the one this project's own record says goes missing.
+// the one this project has found missing before.
 //
 // configuredWritePaths is a literal list one edit away from empty, and a loop
 // over an empty list returns nil having measured nothing — a guard that reads

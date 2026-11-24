@@ -35,9 +35,9 @@ func chain(t *testing.T, s *Store) []Node {
 // hash` — i.e. it was the acceptance test of Append's refs/<session> side
 // effect, the exact behaviour the fork/tip ruling deletes. A test whose name
 // still said Heads over a body that no longer tests heads would be a stale
-// claim of the kind this project logs, so the name moved with the body. What
-// the deleted arm used to assert is now asserted in the OPPOSITE direction, by
-// TestAppendDoesNotDeclareHeadship below.
+// claim of a kind this project has found before, so the name moved with the
+// body. What the deleted arm used to assert is now asserted in the OPPOSITE
+// direction, by TestAppendDoesNotDeclareHeadship below.
 func TestAppendVerifyAndWalkOrder(t *testing.T) {
 	s, err := Open(t.TempDir())
 	if err != nil {

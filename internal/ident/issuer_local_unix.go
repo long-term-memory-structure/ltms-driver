@@ -60,8 +60,8 @@ type localIssuer struct{}
 func newLocalIssuer() Issuer { return localIssuer{} }
 
 // principalIDSeparator is the one place Principal.ID's POSIX form "uid:gid"
-// (v3 spec :306) is spelled. The formatter and the parser both derive from it,
-// because a separator written down twice can disagree with itself.
+// (the identity design) is spelled. The formatter and the parser both derive
+// from it, because a separator written down twice can disagree with itself.
 // ⟹ it moved to layout.go and became exported when the ELEVATED INSTALLER
 // arrived: that party WRITES this string into the record and localVerdict below
 // compares the result byte for byte. Kept as an alias here so this file reads
@@ -125,7 +125,7 @@ func (localIssuer) Resolve(ctx context.Context) (Principal, error) {
 // StatusValid for a principal it had never looked at.
 //
 // ★ THE THREE-VALUED SPLIT IS THE ONE DECISION IN THIS FILE THAT COSTS
-// SOMETHING TO GET WRONG. v3 :132-137: "a network partition is not a
+// SOMETHING TO GET WRONG. The identity design: "a network partition is not a
 // revocation." StatusRevoked is fatal at Open, so reading a transient NSS
 // failure as revocation stops the substrate for a reason the authority never
 // gave; reading a deleted account as unreachable keeps it running on an account

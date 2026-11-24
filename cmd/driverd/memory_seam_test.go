@@ -115,9 +115,9 @@ func TestBootRegistersTheThreeMemoryRootsWithTheirKinds(t *testing.T) {
 	// "len(perm.MemoryRoots()) == 3 and the set equals {Root.Memory(),
 	// Root.Transcripts(), Root.Tasks()}". DeepEqual against Root.Roots() answers
 	// the count, the set and the order in one comparison — and the order is what
-	// makes acceptance ④'s "fails if the list is reordered" true, because
-	// MemoryRoots returns registration order and Roots() returns memory's own
-	// declared order.
+	// makes "fails if the list is reordered", which the memory-seam change's
+	// contract asks of this test, true, because MemoryRoots returns
+	// registration order and Roots() returns memory's own declared order.
 	if got, want := perm.MemoryRoots(), mr.Roots(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("perm.MemoryRoots() = %q\nwant                    %q\n"+
 			"— the memory design's boot-registration rule is three roots, in memory.Root.Roots()'s order; a reorder here means the "+
@@ -136,11 +136,12 @@ func TestBootRegistersTheThreeMemoryRootsWithTheirKinds(t *testing.T) {
 		want perm.RootKind
 	}{
 		// memory/ and transcripts/ admit NO subordinate scope — nobody gets a
-		// slice, so 14(e)'s "only the main UUID" is the whole answer under them.
+		// slice, so the memory-write requirement's "only the main UUID" is the
+		// whole answer under them.
 		{"memory", mr.Memory(), perm.RootExclusive},
 		{"transcripts", mr.Transcripts(), perm.RootExclusive},
-		// workspace/tasks/ IS a directory of slices and 12(b) grants a subagent
-		// exactly its own.
+		// workspace/tasks/ IS a directory of slices and the task-folder
+		// requirement grants a subagent exactly its own.
 		{"tasks", mr.Tasks(), perm.RootDelegable},
 	} {
 		got, ok := perm.MemoryRootKind(tc.path)

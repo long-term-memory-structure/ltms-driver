@@ -325,9 +325,9 @@ func TestZeroingTheGrantTablesDoesNotChangeInScope(t *testing.T) {
 //
 // ⚠ It is the weakest arm and is kept because it is the one that fails at
 // COMPILE time in the consumer, which is where the arity ruling has to hold:
-// the identity design's seam table writes `InScope(path, mode)`, and clause
-// 14(e)'s word "only" is a predicate with nowhere to live in a two-argument
-// form.
+// the identity design's seam table writes `InScope(path, mode)`, and the
+// memory-write requirement's word "only" is a predicate with nowhere to live
+// in a two-argument form.
 func TestInScopeTakesAnActorAPathAndAMode(t *testing.T) {
 	var fn func(Actor, string, Mode) error = InScope
 	if fn == nil {

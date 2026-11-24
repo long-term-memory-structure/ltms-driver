@@ -172,7 +172,7 @@ func TestVerifyIsGreenOverNothingBeforeAnyCloseRuns(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// ⑤③ — THE INTEGRATOR GATE, over the close ritual's own output.
+// THE INTEGRATOR GATE, over the close ritual's own output.
 // ---------------------------------------------------------------------------
 
 func TestTheCloseRitualSealsTheTranscriptItWrites(t *testing.T) {
@@ -475,7 +475,7 @@ func TestASealThatCannotBeAppendedLeavesTheBodyWhereItIs(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// ⑤⑥ — session_end ON EVERY CLOSE PATH.
+// session_end ON EVERY CLOSE PATH.
 // ---------------------------------------------------------------------------
 
 // THE ARM THAT FAILS IF A PATH STOPS WRITING ONE. Each sub-test drives one real
@@ -598,7 +598,7 @@ func TestAHandoffEndsOneWindowAndOpensTheNext(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// ⑤⑤ — gitSnapshot, in a scratch repository the test builds.
+// gitSnapshot, in a scratch repository the test builds.
 // ---------------------------------------------------------------------------
 
 // ⛔ THE SCRATCH REPO IS UNDER t.TempDir() AND IS NOT THIS REPOSITORY. Every git

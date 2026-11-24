@@ -359,9 +359,9 @@ func TestSessionIDIsOneSegment(t *testing.T) {
 	// A mem node's parent directory is "<session>.close", so a session id that
 	// already ended in ".close" would make that directory name ambiguous —
 	// two different sessions could produce one directory. A transcript path
-	// has no such suffix, and the close session named by 15(c) has a
-	// transcript of its own, so refusing it for txt:// would make a real file
-	// unaddressable.
+	// has no such suffix, and the close session the close-session requirement
+	// names has a transcript of its own, so refusing it for txt:// would make a
+	// real file unaddressable.
 	if _, err := NewURIMem(id, day, "s-1"+closeSuffix, 1, "a"); !errors.Is(err, ErrNotASegment) {
 		t.Errorf("NewURIMem session %q = %v, want ErrNotASegment", "s-1"+closeSuffix, err)
 	}

@@ -226,7 +226,7 @@ func TestNodePathAndResolveCannotDrift(t *testing.T) {
 
 // ---------------------------------------------------------------------------
 // The no-date rule — no path under workspace/tasks/ carries a date-shaped
-// segment (15(e)).
+// segment (the no-time-axis requirement).
 // ---------------------------------------------------------------------------
 
 // TestTaskDirRefusesADateSegment is the no-date rule's unit arm, and it runs
@@ -263,7 +263,8 @@ func TestTaskDirRefusesADateSegment(t *testing.T) {
 		}
 	}
 
-	// The names that are the point of 15(e): a NAME, and no date anywhere.
+	// The names that are the point of the no-time-axis requirement: a NAME, and
+	// no date anywhere.
 	for _, good := range [][]string{
 		{"memory-addressing-spec"},
 		{"memory-addressing-spec", "out"},

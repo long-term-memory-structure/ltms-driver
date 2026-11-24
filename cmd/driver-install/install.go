@@ -31,10 +31,10 @@ const (
 	//
 	// ★ THE DIRECTORY MODE IS THE LOAD-BEARING ONE. Under POSIX, unlink and
 	// create are governed by write+execute on the DIRECTORY rather than by the
-	// entry's own owner and mode — reproduced in v3:1178-1190, where a 0444
-	// install.json inside a substrate-owned directory is removed and rewritten
-	// with both of v1's stated checks green. That measurement is why every
-	// directory here carries a stated owner and mode.
+	// entry's own owner and mode — reproduced in the identity design, where a
+	// 0444 install.json inside a substrate-owned directory is removed and
+	// rewritten with both of an earlier version's stated checks green. That
+	// measurement is why every directory here carries a stated owner and mode.
 	modeImmutableDir fs.FileMode = 0o755
 
 	// install.json and main.md. World-readable BY DESIGN: install.json is
@@ -46,8 +46,9 @@ const (
 	// convention behind it. 0710 is owner-rwx, group--x, other---: the operator
 	// group may TRAVERSE var/, reaching an entry under it by name as far as that
 	// entry's own mode allows, and may NOT LIST it or change its entries; anyone
-	// else may do neither. v2 had 0700 uspcs:uspcs, which locks the operator's
-	// own CLI out of the socket — a defect.
+	// else may do neither. An earlier version of the identity design had 0700
+	// uspcs:uspcs, which locks the operator's own CLI out of the socket — a
+	// defect.
 	//
 	// ⚠ IT IS THE ONLY WRITABLE DIRECTORY IN THE PLAN, and that is the seam
 	// invariant rather than an accident of this list: everything the substrate
@@ -94,8 +95,8 @@ type inputs struct {
 	adoptedHead   string            // the dag head this install adopts, or ""
 }
 
-// entry is one path the installer creates, with the owner and mode v3 states
-// for it. dir and body are exclusive.
+// entry is one path the installer creates, with the owner and mode the
+// identity design states for it. dir and body are exclusive.
 type entry struct {
 	path string
 	dir  bool
@@ -132,10 +133,10 @@ var (
 	errNotElevated = errors.New("driver-install: this must run elevated")
 
 	// errAlreadyInstalled is a second issuance over a first. The InstallID is
-	// minted "by the elevated installer, once" and "never reused" (v3:285): a
-	// re-mint would orphan every artifact the previous InstallID names, so the
-	// refusal has no -force. Removing the record is a thing the operator does
-	// deliberately, with a shell, and is then answerable for.
+	// minted "by the elevated installer, once" and "never reused" (the identity
+	// design): a re-mint would orphan every artifact the previous InstallID
+	// names, so the refusal has no -force. Removing the record is a thing the
+	// operator does deliberately, with a shell, and is then answerable for.
 	errAlreadyInstalled = errors.New("driver-install: this root already carries an install record")
 
 	// errAccountLookup is the local account database failing to answer about
@@ -181,9 +182,10 @@ var (
 //
 // An install root built by an unprivileged process is owned by that process,
 // and a substrate that owns its own install record can replace it — which is
-// self-issuance through the back door, with every file-mode check green
-// (v3:1178-1190). There is no -skip-chown and there will not be one: a flag
-// that produces a substrate-owned install root is the fence's own off switch.
+// self-issuance through the back door, with every file-mode check green (the
+// identity design's reproduction). There is no -skip-chown and there will not
+// be one: a flag that produces a substrate-owned install root is the fence's
+// own off switch.
 func requireElevated(euid int) error {
 	if euid == rootUID {
 		return nil
@@ -236,9 +238,9 @@ func resolve(in inputs) (*plan, error) {
 		return nil, fmt.Errorf("%w: resolving -root %q to an absolute path: %v", errBuild, in.root, err)
 	}
 
-	// ⛔ BEFORE ANYTHING IS MINTED. v3:285 — the InstallID is issued once and
-	// never reused, so a second run over a live root is refused rather than
-	// merged, and it is refused before a UUID is spent.
+	// ⛔ BEFORE ANYTHING IS MINTED. The identity design: the InstallID is issued
+	// once and never reused, so a second run over a live root is refused rather
+	// than merged, and it is refused before a UUID is spent.
 	recordPath := ident.InstallRecordPath(root)
 	if _, err := os.Stat(recordPath); err == nil {
 		return nil, fmt.Errorf("%w: %s exists. The InstallID is issued ONCE and never reused, so a "+
@@ -509,8 +511,8 @@ func create(p *plan) error {
 //
 // It exists because a chmod that returned nil and a path that carries the right
 // mode are two different facts, and the one worth reporting is the second. This
-// is the unprivileged half of v3's stated verification (:1414-1418,
-// `stat -c '%n %U %a'`).
+// is the unprivileged half of the identity design's stated verification (its
+// live check, `stat -c '%n %U %a'`).
 func verifyModes(p *plan) error {
 	for _, e := range p.entries {
 		fi, err := os.Stat(e.path)
@@ -538,11 +540,12 @@ func verifyModes(p *plan) error {
 // PATH is executed and the arm that cannot run here is the success, not the
 // code.
 //
-// The stage that covers the success is the LIVE one: v3:1414-1418's
-// `stat -c '%n %U %a' <root> <root>/identity <root>/identity/install.json
-// <root>/identity/prompts` → root 755, root 755, root 644, root 755, which the
-// operator runs against a real install root and which verifyOwnership below
-// re-runs from inside the installer at the end of every real install.
+// The stage that covers the success is the LIVE one: the identity design's
+// live check, `stat -c '%n %U %a' <root> <root>/identity
+// <root>/identity/install.json <root>/identity/prompts` → root 755, root 755,
+// root 644, root 755, which the operator runs against a real install root and
+// which verifyOwnership below re-runs from inside the installer at the end of
+// every real install.
 func applyOwnership(p *plan) error {
 	for _, e := range p.entries {
 		if err := os.Chown(e.path, e.uid, e.gid); err != nil {
@@ -551,9 +554,9 @@ func applyOwnership(p *plan) error {
 			// this run simply lacked privilege — errors.Is(err, fs.ErrPermission)
 			// is the difference between "run it under sudo" and "something else
 			// is wrong with this root", and a %v here would collapse both into
-			// text. The project ledger already carries one instance of exactly
-			// this: two %v where %w belonged, collapsing two distinct sentinels
-			// into untestable strings.
+			// text. This project has met exactly this once already: two %v
+			// where %w belonged, collapsing two distinct sentinels into
+			// untestable strings.
 			return fmt.Errorf("%w: chown %s to %s (%d:%d): %w",
 				errBuild, e.path, e.who, e.uid, e.gid, err)
 		}
@@ -582,8 +585,8 @@ func verifyOwnership(p *plan) error {
 	return nil
 }
 
-// report renders what was built, in the shape of v3's stated verification so
-// the two can be compared by eye.
+// report renders what was built, in the shape of the identity design's stated
+// verification so the two can be compared by eye.
 func report(w io.Writer, p *plan) {
 	fmt.Fprintf(w, "issued %s\n", p.record.InstallID)
 	fmt.Fprintf(w, "  principal   %s  %s  (authority %s)\n",

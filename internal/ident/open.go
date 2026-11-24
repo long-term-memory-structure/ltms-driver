@@ -89,10 +89,11 @@ func Open(root string, exp Expectation, iss Issuer) (Identity, Claim, error) {
 	}
 	info := IssuerInfo{Authority: rec.Principal.Authority, Ref: ref, Selector: exp.Selector}
 
-	// v3: "Open loads the install record and TAKES THE SINGLETON CLAIM on this
-	// root." The claim comes after the record because a root with no record is
-	// not a root this process may lock, and before the authority calls because
-	// two processes must not be interrogating one authority about one root.
+	// The identity design: "Open loads the install record and TAKES THE
+	// SINGLETON CLAIM on this root." The claim comes after the record because a
+	// root with no record is not a root this process may lock, and before the
+	// authority calls because two processes must not be interrogating one
+	// authority about one root.
 	claim, err := takeClaim(root, rec.InstallID)
 	if err != nil {
 		return nil, nil, err

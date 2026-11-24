@@ -159,11 +159,11 @@ func TestThePIDIsReadInOnePlaceOnly(t *testing.T) {
 // never quietly dropped, and the reconciliation is this:
 //
 // The old fence was aimed at the identity being REVISED BY THIS PROCESS. The
-// three objects requirement 8 names — InstallID, Principal, pid — are still
-// unrevisable, and the tests below hold them to that across a refresh. What
-// Reverify replaces is the cached VERDICT, which was never this process's to
-// hold: the only value that can reach it is what an authority returned to a
-// Verify call, through the handle Open was given.
+// three objects the single-substrate requirement names — InstallID, Principal,
+// pid — are still unrevisable, and the tests below hold them to that across a
+// refresh. What Reverify replaces is the cached VERDICT, which was never this
+// process's to hold: the only value that can reach it is what an authority
+// returned to a Verify call, through the handle Open was given.
 //
 // ★ AND THE FENCE GETS STRONGER RATHER THAN WEAKER, because the property that
 // carried the old comment's weight is not "five methods" — it is that NO METHOD

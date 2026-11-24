@@ -34,7 +34,7 @@ The transcript is never rewritten. Each event is a DAG node named by the SHA-256
 ## Get the source
 
 ```sh
-git clone <repository URL> ltms-driver
+git clone https://github.com/long-term-memory-structure/ltms-driver.git
 cd ltms-driver
 ```
 

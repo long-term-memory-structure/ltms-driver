@@ -463,15 +463,18 @@ func lastBytes(s string, n int) string {
 // long value with a byte outside ASCII in the middle of a quoted parameter. These two tests take
 // longTwoQuotedJSONContentType, a value of 9,038 bytes that the guard queues (two quoted parameters of 4,500 letters
 // each), and put each of the 130 inserts in its middle: inside the first parameter's quotes, before its closing one,
-// and right after it. The guard must refuse each of the 260 values, with the refusal word for word. mime.ParseMediaType
-// alone takes 131 of them as application/json: the 130 inside the quotes, whose bytes it keeps, and U+00A0 after them,
-// which it trims as white space before the ";". Only the scan refuses those, and the earliest has its first byte
-// outside ASCII at byte 4,527. The tests count those values and check the count.
+// and right after it; and at every 512th byte of the value, from byte 512 to byte 8,704: 8 places inside the first
+// parameter's quotes and 9 inside the second's. With the middle alone, a scan that read the first 4,600 bytes and the
+// last 4, or the first 8,192 and the last 4, passed every test (a review). The guard must refuse each of the 2,470
+// values, with the refusal word for word. mime.ParseMediaType alone takes 2,341 of them as application/json: every
+// value with the insert inside the quotes, whose bytes it keeps, and U+00A0 right after the first parameter's, which
+// it trims as white space before the ";". Only the scan refuses those, and their first bytes outside ASCII sit at 19
+// places, from byte 512 to byte 8,704. The tests count those values and check the count.
 var longTwoQuotedJSONContentType = `application/json; profile="` + strings.Repeat("a", 4500) + `"; title="` +
 	strings.Repeat("a", 4500) + `"`
 
 // outsideASCIIInTheMiddleOfALongValue: longTwoQuotedJSONContentType with each insert put in before the first
-// parameter's closing quote, and right after it.
+// parameter's closing quote, and right after it; then at every 512th byte of the value.
 func outsideASCIIInTheMiddleOfALongValue() []outsideASCIIValue {
 	v := longTwoQuotedJSONContentType
 	q := strings.Index(v, `";`) // the first parameter's closing quote
@@ -479,6 +482,11 @@ func outsideASCIIInTheMiddleOfALongValue() []outsideASCIIValue {
 	for _, x := range outsideASCIIInserts() {
 		values = append(values, outsideASCIIValue{v[:q] + x + v[q:], q})         // inside the first parameter's quotes
 		values = append(values, outsideASCIIValue{v[:q+1] + x + v[q+1:], q + 1}) // right after them
+	}
+	for p := 512; p < len(v); p += 512 { // each of these places falls inside one of the two parameters' quotes
+		for _, x := range outsideASCIIInserts() {
+			values = append(values, outsideASCIIValue{v[:p] + x + v[p:], p})
+		}
 	}
 	return values
 }
@@ -509,21 +517,26 @@ func TestAByteOutsideASCIIInTheMiddleOfALongValueIsNotJSONOverTheWire(t *testing
 
 // checkTheMiddleOfALongValue posts longTwoQuotedJSONContentType, which must be queued, then every value
 // outsideASCIIInTheMiddleOfALongValue makes, each of which must get the refusal. It shows the first 5 values that did
-// not, by their length and the bytes around the insert, and counts the rest. It also checks the values it sent: 260, of
-// which mime.ParseMediaType alone takes 131 as application/json, the earliest with its first byte outside ASCII at byte
-// 4,527. Those figures were computed apart from this test, by a formula over the value's structure and by running
-// ParseMediaType over the same values in a program of its own; they agree.
+// not, by their length and the bytes around the insert, and counts the rest. It also checks the values it sent: 2,470,
+// of which mime.ParseMediaType alone takes 2,341 as application/json, with their first bytes outside ASCII at 19 places
+// from byte 512 to byte 8,704. Those figures were computed apart from this test, by a formula over the value's
+// structure and by running ParseMediaType over the same values in a program of its own; they agree.
 func checkTheMiddleOfALongValue(t *testing.T, where string, post func(contentType string) (int, string)) {
 	t.Helper()
 	code, reply := post(longTwoQuotedJSONContentType)
 	checkBodyArm(t, where, http.MethodPost, longTwoQuotedJSONContentType, http.StatusOK, code, reply)
 	values := outsideASCIIInTheMiddleOfALongValue()
-	taken, earliest, wrong := 0, -1, 0
+	taken, earliest, latest, wrong := 0, -1, -1, 0
+	places := map[int]bool{}
 	for _, v := range values {
 		if mt, _, err := mime.ParseMediaType(v.value); err == nil && mt == "application/json" {
 			taken++
+			places[v.at] = true
 			if earliest < 0 || v.at < earliest {
 				earliest = v.at
+			}
+			if v.at > latest {
+				latest = v.at
 			}
 		}
 		code, reply := post(v.value)
@@ -543,9 +556,10 @@ func checkTheMiddleOfALongValue(t *testing.T, where string, post func(contentTyp
 	if wrong > 5 {
 		t.Errorf("%s: and %d more values got something other than the refusal", where, wrong-5)
 	}
-	if len(values) != 260 || taken != 131 || earliest != 4527 {
-		t.Errorf("%s: sent %d values, of which mime.ParseMediaType alone takes %d as application/json, the earliest with its "+
-			"first byte outside ASCII at byte %d; want 260, 131 and 4527", where, len(values), taken, earliest)
+	if len(values) != 2470 || taken != 2341 || len(places) != 19 || earliest != 512 || latest != 8704 {
+		t.Errorf("%s: sent %d values, of which mime.ParseMediaType alone takes %d as application/json, with their first bytes "+
+			"outside ASCII at %d places from byte %d to byte %d; want 2470, 2341, 19, 512 and 8704", where, len(values), taken,
+			len(places), earliest, latest)
 	}
 }
 

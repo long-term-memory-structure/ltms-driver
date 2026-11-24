@@ -51,7 +51,8 @@ func originAsSent(v string) (want, why string) {
 	for i := 0; i < len(v); i++ {
 		switch {
 		case v[i] >= 0x80:
-			return "", "it holds a byte outside ASCII: a browser sends a host name outside ASCII in its xn-- form"
+			return "", "it holds a byte outside ASCII: a browser sends a host name outside ASCII in its xn-- form, " +
+				"and an extension id is 32 lower-case letters from a to p"
 		case v[i] <= ' ' || v[i] == 0x7f:
 			return "", "it holds a space or a control character, and one -origin is one origin: give each origin " +
 				"its own -origin"

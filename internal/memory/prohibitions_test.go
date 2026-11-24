@@ -47,7 +47,7 @@ import (
 // TestTheRefusalListsNameGrepsFireOnThisPackagesOwnDoc runs all three and records the
 // numbers; every fence in this file is anchored on SYNTAX instead.
 
-// pkgDirs are the two directories this activation owns. Both are parsed,
+// pkgDirs are the two directories the internal/memory change owns. Both are parsed,
 // because a prohibition that held in one and not the other would be a fence
 // with a door in it.
 var pkgDirs = []string{".", "./mark"}

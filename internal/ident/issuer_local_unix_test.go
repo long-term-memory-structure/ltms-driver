@@ -483,7 +483,7 @@ func TestLocalVerdictIsThreeValuedOnTheRightAxis(t *testing.T) {
 //
 // The test process's real and effective uid are equal and cannot be made to
 // differ from inside it: that needs a setuid binary, which go test does not
-// build and this activation may not install. So the decision is exercised as a
+// build and these tests may not install. So the decision is exercised as a
 // pure function, where the disagreeing case is constructible, and the live arm
 // is the agreement only.
 func TestRunningUIDRefusesAPrivilegeTransition(t *testing.T) {

@@ -700,7 +700,9 @@ func TestTheRefusalIsPublishedAndAppendedWithWhatTheOperatorNeeds(t *testing.T) 
 //	this node belong to" and nothing else — no headship, no advance, no
 //	pointer semantics.
 //
-// This is the test the integrator rule asks for, and it is written so that it
+// This is the test the project's rule for seams asks for (a seam test that
+// passes against a deliberately broken seam is rejected), and it is written so
+// that it
 // goes RED against a deliberately broken seam. THE BREAK IT IS AIMED AT LOOKS
 // LIKE A REPAIR: putting dag.Store.Append's refs/<session> write back, because
 // Store.Head now answers "" for everything. Restore those five lines and arm ③

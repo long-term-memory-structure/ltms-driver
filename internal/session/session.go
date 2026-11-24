@@ -119,8 +119,8 @@ type Engine struct {
 	//
 	// ⚠ THIS ENGINE NOW RE-ASKS THE AUTHORITY, AT THE WINDOW BOUNDARY AND
 	// NOWHERE ELSE. The comment that stood here said "nothing here calls
-	// Issuer.Verify yet"; the lease-check change is the activation that made
-	// that false, and a comment left asserting the old state in the file that
+	// Issuer.Verify yet"; the lease-check change made that false, and a
+	// comment left asserting the old state in the file that
 	// now calls it is a stale fix-time claim, a kind this project has found
 	// before. The check is openWindow's first act and it lives in
 	// authority.go, with its sentinels and its clock.

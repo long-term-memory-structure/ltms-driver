@@ -343,7 +343,7 @@ func (s mintSurvey) faults() []string {
 	// ⚠ THE POSITIVE CONTROL FOR THIS COMMAND'S OWN HALF. If the installer
 	// stopped calling the mint, every arm above would still be green — over a
 	// tree in which nothing issues an identity at all, which is the state this
-	// whole activation exists to end.
+	// command was built to end.
 	if here == 0 {
 		out = append(out, fmt.Sprintf("no shipped file under %s names %s. This command is the ONE "+
 			"party entitled to mint, and a tree where nobody does is a tree where ident.Open can "+

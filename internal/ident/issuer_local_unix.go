@@ -55,7 +55,7 @@ type localIssuer struct{}
 // newLocalIssuer is the "local" branch of NewIssuer's table. Its !unix sibling
 // has the same signature and returns the stub, so the selector is a PATH on
 // every platform: NewIssuer("local") never returns nil, and on a platform whose
-// account database this activation cannot reach it returns a real object whose
+// account database this package cannot reach it returns a real object whose
 // methods carry ErrLocalIssuerNotImplemented.
 func newLocalIssuer() Issuer { return localIssuer{} }
 

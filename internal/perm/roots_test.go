@@ -147,7 +147,7 @@ func TestRegisteringARelativeRootPanics(t *testing.T) {
 //
 // ⚠ THE COST IS REAL AND IS NOT HIDDEN: this package cannot tell a typo'd root
 // from a not-yet-created one. The instrument that can is a stat at boot beside
-// the mkdir, in cmd/driverd — the other side of a seam this activation does not
+// the mkdir, in cmd/driverd — the other side of a seam this package does not
 // cross.
 func TestRegisteringANonexistentRootIsAccepted(t *testing.T) {
 	resetMemoryRoots(t)
@@ -432,7 +432,7 @@ func TestMemoryRootsStillReturnsPathsAndTheBootRegistrationProbeStillRuns(t *tes
 	}
 
 	// The static type, asserted where a change to it fails at COMPILE time in
-	// this package rather than at the integrator's.
+	// this package rather than in cmd/driverd, its caller.
 	var fn func() []string = MemoryRoots
 	if fn == nil {
 		t.Fatal("unreachable; the assignment above is the assertion")

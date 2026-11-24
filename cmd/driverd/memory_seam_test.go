@@ -425,7 +425,8 @@ func TestTheSealIsWrittenInTheShapeTheMemoryDesignSpecifies(t *testing.T) {
 	}
 }
 
-// TestTheSealSeamHoldsInBothDirections is the integrator gate.
+// TestTheSealSeamHoldsInBothDirections is the gate this wiring had to pass: red
+// against a deliberately broken seam, in both directions, then green.
 //
 // ⛔ EVERY GREEN ARM ASSERTS ITS OWN DENOMINATOR FIRST. seal.Verify over an
 // empty store returns OK() — truthfully, and about nothing. The last arm pins

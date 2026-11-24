@@ -101,7 +101,8 @@ var (
 //     existing ancestor first. Moving that decision here is a seam's work and
 //     not a package's, and it is still open: the memory-seam change, which
 //     wired the roots at boot, left it, and nothing outside the tests calls
-//     InScope. ⛔ Not this activation's, and Ctx.resolve is untouched.
+//     InScope. ⛔ Not the memory-roots change's, which wrote this function,
+//     and Ctx.resolve is untouched.
 //   - Because the caller resolves symlinks, doing it again here would put two
 //     answers where one belongs, and the second could disagree with the first.
 //   - ⚠ THE HONEST CONSEQUENCE: hand InScope an unresolved path and a symlink
@@ -112,8 +113,8 @@ var (
 //
 //	① the memory-write requirement — a WRITE under a registered EXCLUSIVE
 //	   memory root requires KindSubstrate. Checked first, so that its refusal
-//	   is the one reported: it names the root, which is the fact an
-//	   integrator needs.
+//	   is the one reported: it names the root, which is the fact its caller
+//	   needs.
 //	② the actor's own Scope — unbounded admits (the substrate; the OS ACL is
 //	   its fence), NoScope refuses everything (the operator holds no in-process
 //	   reach), and a bounded scope must NAME a containing path, in the list for

@@ -150,7 +150,7 @@ func TestTheRefreshAsksTheHeldAuthorityASecondTime(t *testing.T) {
 // PROPERTY 2 — ident REPORTS the verdict; it does not ACT on it.
 // ---------------------------------------------------------------------------
 
-// ★★ THIS IS THE TEST THE WHOLE ACTIVATION EXISTS FOR: a revocation that
+// ★★ THIS IS THE TEST THE REFRESH WAS BUILT FOR: a revocation that
 // arrives AFTER boot reaches the lease in force, in a running process.
 //
 // Open is fatal on StatusRevoked because STARTING is Open's decision. Stopping
@@ -654,7 +654,7 @@ func TestIssuerInfoIsAllValueTypes(t *testing.T) {
 // is proved at PRODUCTION MAGNITUDE with a fake clock rather than by waiting.
 // ---------------------------------------------------------------------------
 
-// ⛔⛔⛔ THE TEST THIS ACTIVATION EXISTS FOR, AND THE REASON IT USES ONE HOUR.
+// ⛔⛔⛔ THE TEST THE LEASE-TTL CHANGE EXISTS FOR, AND THE REASON IT USES ONE HOUR.
 //
 // The operator asked for two things that look opposed: an accelerated cycle in
 // development, so nobody locks themselves out, AND knowing the delay is

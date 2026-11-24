@@ -14,7 +14,7 @@ package main
 // being FATAL. A test that calls openIdentity directly would stay green with
 // the call deleted from main — which is exactly the "green in both states"
 // defect this category exists to catch, and which mutation has found here in
-// five consecutive activations. So every arm below starts the real daemon and
+// five consecutive changes. So every arm below starts the real daemon and
 // judges what the daemon did.
 //
 // ⚠ THE ROOT IS BUILT BY cmd/driver-install AND NOT BY THIS FILE. Two

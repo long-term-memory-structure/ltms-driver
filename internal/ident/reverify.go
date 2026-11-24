@@ -124,8 +124,8 @@ func (c *verdictCell) replaceLease(l Lease) IssuerInfo {
 //
 // ⛔ IT REPORTS THE VERDICT AND DOES NOT ACT ON IT. Open treats StatusRevoked
 // as a fatal start error because STARTING is Open's decision. Stopping a
-// RUNNING engine is internal/session's, at the window boundary, and that is a
-// different activation with a different clock. So a revocation comes back here
+// RUNNING engine is internal/session's, at the window boundary, and that is the
+// lease-check change's work, with a different clock. So a revocation comes back here
 // as a value with a nil error — the call SUCCEEDED, and the answer was no —
 // and nothing in this file logs fatally, panics, or stops anything.
 //

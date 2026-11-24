@@ -174,8 +174,9 @@ var (
 // requireElevated is the whole component's premise, as a FUNCTION OF ONE
 // NUMBER rather than a condition inside main.
 //
-// ⚠ MEASURED, this activation's mutation round: as `if os.Geteuid() != rootUID`
-// inside main, deleting the gate stayed GREEN — nothing in a Go test suite runs
+// ⚠ MEASURED, in the mutation run of the change that built the installer: as
+// `if os.Geteuid() != rootUID` inside main, deleting the gate stayed GREEN —
+// nothing in a Go test suite runs
 // main, so the one check that decides whether this command may act at all had
 // no witness of any kind. Taking the euid as a parameter gives both arms a
 // population and costs one line at the call site.
@@ -386,8 +387,9 @@ func resolve(in inputs) (*plan, error) {
 // machine is in localPrincipal below, and the split is not tidiness — it is the
 // only way those rules get a population.
 //
-// ⚠ MEASURED, in this activation's own mutation round: with the decisions
-// inside this function, deleting the empty-group-list refusal stayed GREEN
+// ⚠ MEASURED, in the mutation run of the change that built the installer: with
+// the decisions inside this function, deleting the empty-group-list refusal
+// stayed GREEN
 // against the whole suite, because no test can construct an account that has no
 // groups — every real account is in at least its primary group, and the only
 // accounts this function can be pointed at are real. Three more arms (a nil

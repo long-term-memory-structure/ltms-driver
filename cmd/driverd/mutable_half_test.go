@@ -36,8 +36,9 @@ import (
 // ① THE PREDICATE — both directions, with its own denominator asserted.
 // ---------------------------------------------------------------------------
 
-// TestTheMutableHalfCheckJudgesEveryBrokenSeating is the integrator gate's
-// first direction: a writable path seated OUTSIDE the mutable half is caught.
+// TestTheMutableHalfCheckJudgesEveryBrokenSeating is the first direction of the
+// gate the mutable-half change had to pass (red against a deliberately broken
+// seam, then green): a writable path seated OUTSIDE the mutable half is caught.
 //
 // ★ THE FIRST CASE IS THE SEATING BEFORE THE MUTABLE-HALF CHANGE, SPELLED OUT.
 // config.Default used to return filepath.Join(root, "store") and

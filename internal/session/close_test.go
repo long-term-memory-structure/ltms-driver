@@ -150,7 +150,7 @@ func sealPayload(t *testing.T, n dag.Node) seal.Payload {
 // ---------------------------------------------------------------------------
 
 // A store on which no window has closed satisfies ⓪ VACUOUSLY, and that is the
-// state this whole activation exists to leave behind. Asserting it here is what
+// state the close-writes change exists to leave behind. Asserting it here is what
 // stops the arms below from being green for the same reason the tree was green
 // before the wiring existed.
 func TestVerifyIsGreenOverNothingBeforeAnyCloseRuns(t *testing.T) {
@@ -172,7 +172,8 @@ func TestVerifyIsGreenOverNothingBeforeAnyCloseRuns(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// THE INTEGRATOR GATE, over the close ritual's own output.
+// THE GATE THE CLOSE-WRITES CHANGE HAD TO PASS (red against a deliberately
+// broken seam, then green), over the close ritual's own output.
 // ---------------------------------------------------------------------------
 
 func TestTheCloseRitualSealsTheTranscriptItWrites(t *testing.T) {
@@ -484,7 +485,7 @@ func TestASealThatCannotBeAppendedLeavesTheBodyWhereItIs(t *testing.T) {
 // writing twice while another wrote none, which is the state the tree was in:
 // Start abandoned a live window and nothing recorded its end.
 //
-// ⛔ THE THIRD ROW IS THE ONE THAT WAS RED BEFORE THIS ACTIVATION.
+// ⛔ THE THIRD ROW IS THE ONE THAT WAS RED BEFORE THE CLOSE-WRITES CHANGE.
 func TestEveryPathOutOfAWindowWritesExactlyOneSessionEnd(t *testing.T) {
 	for _, tc := range []struct {
 		name   string

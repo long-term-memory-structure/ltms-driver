@@ -287,7 +287,7 @@ func MemoryRootKind(p string) (RootKind, bool) {
 // STRICTLY LATER than the first window opening, so a registration in the gap
 // between them still succeeds. This guard UNDER-FIRES against its stated
 // predicate, by exactly that interval, and the interval is not measurable from
-// inside this package. An integrator who wants the tighter boundary can close
+// inside this package. Boot code that wants the tighter boundary can close
 // the gap by calling InScope once at the end of boot — which is advice and not
 // a mechanism, and there is deliberately no further exported function here to
 // seal it with.

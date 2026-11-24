@@ -46,7 +46,7 @@ func TestADStubIsAPathNotAHole(t *testing.T) {
 }
 
 // ⚠ THIS TEST REPLACES TestLocalSelectorIsAStubWithItsOwnError, WHICH ASSERTED
-// THE STUB THIS ACTIVATION WAS BUILT TO REMOVE. It was not deleted to make a
+// THE STUB THE LOCAL-ISSUER CHANGE WAS BUILT TO REMOVE. It was not deleted to make a
 // run green: it was a correct test of a state that no longer exists, and it is
 // reported as replaced rather than quietly dropped.
 //

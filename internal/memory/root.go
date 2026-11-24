@@ -91,8 +91,8 @@ func (r Root) SitemapPath() string { return filepath.Join(r.Memory(), sitemapNam
 
 // Roots returns the three registrable roots in a fixed order.
 //
-// ⚠ IT REGISTERS NOTHING. It was written for the integrator that calls
-// perm.RegisterMemoryRoot, as the SET; the list that integrator registers,
+// ⚠ IT REGISTERS NOTHING. It was written for cmd/driverd's boot, which calls
+// perm.RegisterMemoryRoot, as the SET; the list the boot registers,
 // memoryRootRegistrations in cmd/driverd, spells the three method names itself
 // after all, because it pairs each root with its RootKind, and Roots() is the
 // set cmd/driverd's tests hold perm.MemoryRoots() against. The order is

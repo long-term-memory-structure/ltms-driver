@@ -257,7 +257,7 @@ func TestTheTwoRulesAreConjunctive(t *testing.T) {
 // ⛔ THE MEMORY-ROOTS CHANGE'S OWN CLOSING SENTENCE SAID TO DELETE IT ("If
 // Root.Tasks() is no longer registered, or RegisterMemoryRoot now carries a
 // kind, delete this test and say so in the record"). BOTH of its conditions are
-// true and the test is NOT deleted, on the operator's explicit instruction and
+// true and the test is NOT deleted, on the project owner's explicit instruction and
 // for the better reason: a deleted tripwire takes the defect's description with
 // it, and the next reader re-derives the blanket rule from scratch. It is
 // converted, and the history above is the record.
@@ -334,7 +334,7 @@ func TestTheTASKSRootIsDelegableAndAdmitsTheWriteTheTaskFolderRequirementPermits
 }
 
 // ---------------------------------------------------------------------------
-// The seam this activation does not cross.
+// The seam this package does not cross.
 // ---------------------------------------------------------------------------
 
 // InScope NEVER TOUCHES THE DISK. Every case above runs against paths that do

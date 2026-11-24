@@ -2,7 +2,7 @@
 
 package ident
 
-// The local track on a platform whose account database this activation cannot
+// The local track on a platform whose account database this package cannot
 // reach. It is the same device as ownership_other.go: the symbol exists on
 // EVERY platform so that its absence can never be the silent reason a selector
 // stopped working, and it refuses rather than answering.

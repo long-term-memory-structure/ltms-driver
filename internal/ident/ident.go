@@ -67,7 +67,7 @@ var (
 	//
 	// ⚠ ITS MEANING HAS NARROWED, and the sentinel is kept rather than replaced
 	// because a second value for one fact is how two call sites come to
-	// disagree. It used to mean "the local issuer is a later activation's". It
+	// disagree. It used to mean "the local issuer is a later change's". It
 	// now means "NOT ON THIS PLATFORM": issuer_local_unix.go implements the
 	// local authority wherever the unix build tag holds, and
 	// issuer_local_other.go carries this error everywhere else — Windows, whose

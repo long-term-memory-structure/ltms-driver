@@ -31,10 +31,14 @@ import (
 //	N6: /usr/bin/grep -rcE 'summari[sz]e|compact' internal/memory/     must be 0
 //	N9: /usr/bin/grep -rc 'http\|html\|route' internal/memory/         must be 0
 //
-// ⚠ TWO OF THE THREE READ RED AGAINST THIS PACKAGE AS IT STANDS — MEASURED,
-// not asserted: N2 → 1 and N6 → 1, and both hits are memory.go's PACKAGE DOC
-// saying in words that it performs no consolidation and no summarisation. N9
-// → 0, because that doc happens not to use the words "http", "html" or
+// ⚠ ALL THREE READ RED AGAINST THIS PACKAGE AS IT STANDS — MEASURED, not
+// asserted. As written they read every Go file in internal/memory (N2) or
+// every file under it (N6 and N9), this file's quotations of them included:
+// N2 → memory.go 1, uri.go 1, write.go 1 and this file 5; N6 → memory.go 1,
+// write.go 1 and this file 3; N9 → this file 4 and uri_test.go 2. Over
+// memory.go alone, N2 → 1 and N6 → 1, both hits its PACKAGE DOC saying
+// in words that it performs no consolidation and no summarisation. N9 → 0
+// there, because that doc happens not to use the words "http", "html" or
 // "route"; it is reported as 0 rather than folded into the claim, since a
 // count restated without re-running is the failure next door.
 //

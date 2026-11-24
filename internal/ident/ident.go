@@ -25,11 +25,14 @@
 // Claim, Identity, InstallRecord, Expectation, IssuerInfo and Lease are built
 // and tested here against a fake Issuer and a temporary root.
 // NewIssuer("local") returns a working issuer over the local account database
-// wherever the unix build tag holds (issuer_local_unix.go) and its named error
-// elsewhere (issuer_local_other.go); "ad" returns its named error everywhere
-// (issuer_ad.go). The Issuer reaching Open as a PARAMETER is what makes the rest
-// testable without a platform issuer — a fake this package constructed from a
-// string would not be a fake, it would be a build tag.
+// wherever the unix build tag holds (issuer_local_unix.go), and elsewhere a
+// stub whose Resolve and Verify return ErrLocalIssuerNotImplemented
+// (issuer_local_other.go). NewIssuer("ad") returns, on every platform, a stub
+// whose methods return ErrIssuerNotImplemented (issuer_ad.go); NewIssuer
+// itself returns no error for either. The Issuer reaching Open as a PARAMETER
+// is what makes the rest testable without a platform issuer — a fake this
+// package constructed from a string would not be a fake, it would be a build
+// tag.
 package ident
 
 import "errors"

@@ -137,13 +137,14 @@ func (s *Session) injection(now time.Time) int {
 // this tree: the close design's line that proposes it is its only occurrence.
 // It would live in internal/config, whose values are policy and are not this
 // unit's to set. So Reserve is z_handoff alone — HandoffMaxTokens + 768, the
-// number openWindow's own threshold clamp already uses — which is the only
-// value re-derivable from this tree today.
+// number thresholdsFor's clamp already uses (the clamp openWindow and
+// SwitchModel apply to the handoff threshold) — which is the only value
+// re-derivable from this tree today.
 //
 // ⚠ AND THE RESERVE IS CURRENTLY EXPRESSED IN TWO COORDINATE SYSTEMS AT ONCE:
-// as this subtraction, and as openWindow's clamp on the Handoff FRACTION. The
-// close design's budget migration deletes that clamp; it has not landed and
-// deleting it would move a policy value, so both stand. They do not
+// as this subtraction, and as thresholdsFor's clamp on the Handoff FRACTION.
+// The close design's budget migration deletes that clamp; it has not landed
+// and deleting it would move a policy value, so both stand. They do not
 // double-reserve — they are read by different instruments (this one by
 // tReserve, that one by postIteration's ladder) — but the next unit to touch
 // either must know the other exists.

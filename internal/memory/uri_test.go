@@ -76,13 +76,16 @@ func randomURI(t *testing.T, rng *rand.Rand) URI {
 }
 
 func randomSession(rng *rand.Rand) string {
-	// Three real shapes plus a fuzzed one. The first is the memory design's
-	// own session-id shape, the second is that shape with the ".subN" suffix
-	// subagent.go appends to its parent's id, and the third is the shape the
-	// memory design's session-id regex rejects — all three must be
-	// addressable, because refusing to address a file the tree already has is
-	// not a fence, it is a blind spot. What newID mints now is tested in
-	// internal/session (TestNewIDIsAnAddressableSegment).
+	// Three fixed shapes plus a fuzzed one. The first is the memory design's
+	// own session-id format, the second is that format with the ".subN"
+	// suffix subagent.go appends to its parent's id, and the third is the
+	// no-Z format newID minted before the session-id change, which the memory
+	// design's session-id regex rejects. All three must be addressable: the
+	// first is the format the memory design requires, the second is how a
+	// subagent's id is formed from its parent's, and the third is what a store
+	// written by an older binary holds, and refusing to address a file a store
+	// already holds is not a fence, it is a blind spot. What newID mints now
+	// is tested in internal/session (TestNewIDIsAnAddressableSegment).
 	switch rng.Intn(4) {
 	case 0:
 		return "s-20260901T175405.000Z"
@@ -368,10 +371,13 @@ func TestSessionIDIsOneSegment(t *testing.T) {
 	if _, err := NewURITxt(id, day, "s-1"+closeSuffix, LineSpan{}); err != nil {
 		t.Errorf("NewURITxt refused the close session's own transcript: %v", err)
 	}
-	// ⚠ AND THE IDS THIS TREE HAS MINTED MUST BE ADDRESSABLE. The memory
-	// design's session-id regex rejects both of these; a parser that enforced
-	// it could not name files the store already writes. What newID mints now
-	// is tested in internal/session (TestNewIDIsAnAddressableSegment).
+	// ⚠ AND IDS OF THESE THREE SHAPES MUST BE ADDRESSABLE: the memory design's
+	// own format, spawnSubagent's ".subN" suffix on it, and the no-Z format
+	// newID minted before the session-id change, which a store written then
+	// still holds. The memory design's session-id regex rejects the second and
+	// the third; a parser that enforced it could not name the files a store
+	// holds under such ids. What newID mints now is tested in internal/session
+	// (TestNewIDIsAnAddressableSegment).
 	for _, good := range []string{
 		"s-20260901T175405.000Z",      // the memory design's format
 		"s-20260901T175405.000Z.sub1", // spawnSubagent's suffix on that format

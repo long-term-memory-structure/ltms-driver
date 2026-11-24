@@ -82,10 +82,10 @@ type Session struct {
 	// and at refreshSnap below (uptime_sec) now subtracts WALL CLOCKS where it
 	// used to subtract monotonic ones: the numbers are identical in a quiescent
 	// process and a wall-clock step during a window moves them. It is accepted,
-	// on this package's own written ruling three fields down — the thirteen
-	// non-decision clocks are "RECORDS — timestamps, ids, elapsed measurements —
-	// and a record is not falsified by being taken from the wall clock". And it
-	// is not avoidable at this seating: NO UTC-located time.Time CAN CARRY A
+	// on this package's own written ruling on Engine.now — the non-decision
+	// clocks are "RECORDS — timestamps, ids, elapsed measurements — and a
+	// record is not falsified by being taken from the wall clock". And it is
+	// not avoidable at this seating: NO UTC-located time.Time CAN CARRY A
 	// MONOTONIC READING, and a second field holding the local one would be the
 	// two-spellings defect with extra steps. TestUTCMintCostsTheMonotonicReading
 	// pins the cost so it is visible rather than inferred.
@@ -133,11 +133,11 @@ type Engine struct {
 	// is injectable. It is used for exactly one thing: the `now` handed to
 	// ident.Lease.Live at the window boundary.
 	//
-	// ⛔ THE THIRTEEN time.Now() CALLS ELSEWHERE IN THIS PACKAGE ARE NOT THIS
-	// AND MUST NOT BE CONVERTED. They are RECORDS — timestamps, ids, elapsed
-	// measurements — and a record is not falsified by being taken from the wall
-	// clock. The clock that has to be injectable is the one that governs a
-	// DECISION, and there is exactly one of those.
+	// ⛔ EVERY time.Now() CALL IN THIS PACKAGE BUT THE ONE IN clock()'s NIL
+	// GUARD IS NOT THIS AND MUST NOT BE CONVERTED. They are RECORDS —
+	// timestamps, ids, elapsed measurements — and a record is not falsified by
+	// being taken from the wall clock. The clock that has to be injectable is
+	// the one that governs a DECISION, and there is exactly one of those.
 	//
 	// It is a func field and not a Clock interface because the fake clock this
 	// seam needs is already Lease.Live's parameter: the expiry is a value on the

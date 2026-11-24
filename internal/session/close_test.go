@@ -556,21 +556,21 @@ func TestEveryPathOutOfAWindowWritesExactlyOneSessionEnd(t *testing.T) {
 // arm above would also pass over a handoff that ended the lineage, and the
 // "exactly one session_end" property would be measured on a path nobody takes.
 //
-// ⚠⚠ THE SUCCESSOR IS IDENTIFIED BY ORDINAL AND BY POINTER, NOT BY ID, AND THAT
-// IS A LIVE DEFECT IN THE TREE RATHER THAN A CONVENIENCE HERE.
-// newID (session.go) is time.Now().Format("20060102T150405.000") — MILLISECOND
-// resolution and nothing else — so two windows opened inside one millisecond
-// carry THE SAME session id. Measured: 1000 back-to-back calls produced 1
-// distinct id. It is reachable in production on the fast handoff path (a
-// provider that refuses instantly falls straight through mechanicalHandoff into
-// openWindow), and it now MATTERS, because a session id is an ADDRESS: the
-// close ritual writes transcripts/<Y>/<M>/<D>/<session>.jsonl with O_EXCL, so
-// the second window of a colliding pair cannot seal its transcript at all.
-// ⛔ NOT REPAIRED HERE. The id's format is the memory design's and its regex
-// already carries a known first-priority finding; an integrator re-minting an
-// address would be inventing the remedy rather than implementing one. Reported
-// with the measurement, and not repaired. The CONSEQUENCE is covered, by
-// TestAnUnsealableTranscriptIsLeftOnDiskAndSaidToBeUnsealed: a taken address is
+// ⚠⚠ THE SUCCESSOR IS IDENTIFIED BY ORDINAL AND BY POINTER, NOT BY ID. When
+// this test was written, newID (session.go) was
+// time.Now().Format("20060102T150405.000") — MILLISECOND resolution and
+// nothing else — so two windows opened inside one millisecond carried THE SAME
+// session id. Measured then: 1000 back-to-back calls produced 1 distinct id.
+// It was reachable on the fast handoff path (a provider that refuses instantly
+// falls straight through mechanicalHandoff into openWindow), and it mattered,
+// because a session id is an ADDRESS: the close ritual writes
+// transcripts/<Y>/<M>/<D>/<session>.jsonl with O_EXCL, so the second window of
+// a colliding pair could not seal its transcript at all. It was not repaired
+// here. The session-id change repaired it afterwards: newID is now nanosecond
+// UTC plus a process-lifetime counter (formatID), and
+// TestNewIDMintsNoDuplicatesAcrossGoroutines is its arm. The ordinal and the
+// pointer stay because they do not depend on the id. A taken address is still
+// covered, by TestAnUnsealableTranscriptIsLeftOnDiskAndSaidToBeUnsealed: it is
 // reported, never overwritten and never silently skipped.
 func TestAHandoffEndsOneWindowAndOpensTheNext(t *testing.T) {
 	f := newCloseFixture(t)

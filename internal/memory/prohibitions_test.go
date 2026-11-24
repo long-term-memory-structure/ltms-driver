@@ -99,8 +99,8 @@ func importsOf(f *ast.File) []string {
 // TestNoForbiddenInternalImports is I7 plus its neighbours, and it is a SECOND
 // INSTRUMENT rather than a restatement of the first.
 //
-// ★ A2 I7's command is `go list -deps driver/internal/memory | grep -c
-// 'driver/internal/dag'` → 0. That command reads the package's dependency
+// ★ A2 I7's command is `go list -deps github.com/long-term-memory-structure/ltms-driver/internal/memory | grep -c
+// 'github.com/long-term-memory-structure/ltms-driver/internal/dag'` → 0. That command reads the package's dependency
 // closure, and `go list -deps` on a package DOES NOT INCLUDE ITS TEST
 // IMPORTS. So a _test.go file in this directory could import internal/dag,
 // couple the two packages, and I7's own command would still print 0. This arm
@@ -113,14 +113,14 @@ func TestNoForbiddenInternalImports(t *testing.T) {
 	// are the packages whose direction would invert if this leaf reached for
 	// them.
 	forbidden := []string{
-		"driver/internal/dag",
-		"driver/internal/perm",
-		"driver/internal/session",
-		"driver/internal/server",
-		"driver/internal/tools",
-		"driver/internal/config",
-		"driver/internal/llm",
-		"driver/internal/metrics",
+		"github.com/long-term-memory-structure/ltms-driver/internal/dag",
+		"github.com/long-term-memory-structure/ltms-driver/internal/perm",
+		"github.com/long-term-memory-structure/ltms-driver/internal/session",
+		"github.com/long-term-memory-structure/ltms-driver/internal/server",
+		"github.com/long-term-memory-structure/ltms-driver/internal/tools",
+		"github.com/long-term-memory-structure/ltms-driver/internal/config",
+		"github.com/long-term-memory-structure/ltms-driver/internal/llm",
+		"github.com/long-term-memory-structure/ltms-driver/internal/metrics",
 	}
 	check := func(where string, files map[string]*ast.File) {
 		for name, f := range files {
@@ -149,13 +149,13 @@ func TestTheImportListIsJustified(t *testing.T) {
 		// that every URI's authority segment renders. ident is itself a leaf
 		// ("IT IS A LEAF. It imports nothing internal"), so I7 cannot be
 		// violated through it.
-		"driver/internal/ident": "the install UUID that is the URI authority segment",
+		"github.com/long-term-memory-structure/ltms-driver/internal/ident": "the install UUID that is the URI authority segment",
 		// mark cites a transcript by memory.URI; that is the whole of the
 		// dependency and it runs one way.
-		"driver/internal/memory": "mark cites a transcript by its address",
+		"github.com/long-term-memory-structure/ltms-driver/internal/memory": "mark cites a transcript by its address",
 		// owneronly is a leaf of the standard library; its whole content is the
 		// two modes the writers here create with, set after creation.
-		"driver/internal/owneronly": "the owner-only modes the writers create files and directories with",
+		"github.com/long-term-memory-structure/ltms-driver/internal/owneronly": "the owner-only modes the writers create files and directories with",
 
 		"bufio":         "mark.Scan reads a transcript line by line",
 		"bytes":         "Sitemap.Render builds the jsonl; Matches compares bytes",

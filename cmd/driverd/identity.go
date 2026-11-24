@@ -5,13 +5,13 @@ import (
 	"io"
 	"time"
 
-	"driver/internal/config"
-	"driver/internal/ident"
+	"github.com/long-term-memory-structure/ltms-driver/internal/config"
+	"github.com/long-term-memory-structure/ltms-driver/internal/ident"
 )
 
 // This file is THE SEAM: the one place cmd/driverd asks internal/ident who this
 // process is, and the reason `go list -deps ./cmd/driverd` now names
-// driver/internal/ident at all.
+// github.com/long-term-memory-structure/ltms-driver/internal/ident at all.
 //
 // The invariant it implements, stated as an invariant rather than a wish:
 //

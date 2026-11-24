@@ -9,10 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"driver/internal/dag"
-	"driver/internal/llm"
-	"driver/internal/metrics"
-	"driver/internal/owneronly"
+	"github.com/long-term-memory-structure/ltms-driver/internal/dag"
+	"github.com/long-term-memory-structure/ltms-driver/internal/llm"
+	"github.com/long-term-memory-structure/ltms-driver/internal/metrics"
+	"github.com/long-term-memory-structure/ltms-driver/internal/owneronly"
 )
 
 type HandoffInfo struct {

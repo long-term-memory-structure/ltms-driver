@@ -292,8 +292,9 @@ func TestThePackageIsStillALeaf(t *testing.T) {
 			if err != nil {
 				t.Fatalf("%s: unquoting an import: %v", name, err)
 			}
-			if strings.HasPrefix(path, "driver/") {
+			if strings.HasPrefix(path, "github.com/long-term-memory-structure/ltms-driver/") {
 				t.Errorf("%s imports %s. This package is the thing the rings are drawn around, and it imports nothing internal", name, path)
+				continue
 			}
 			// A third-party module path has a dot in its first segment; the
 			// standard library never does.

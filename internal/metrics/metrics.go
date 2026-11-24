@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"driver/internal/owneronly"
+	"github.com/long-term-memory-structure/ltms-driver/internal/owneronly"
 )
 
 // Kinds of call, so economics can be split by what the spend bought.

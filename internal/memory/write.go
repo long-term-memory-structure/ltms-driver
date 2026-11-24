@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"driver/internal/owneronly"
+	"github.com/long-term-memory-structure/ltms-driver/internal/owneronly"
 )
 
 // The modes: internal/owneronly's, directories 0700 and files 0600, as for

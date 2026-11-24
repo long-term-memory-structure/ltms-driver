@@ -13,7 +13,7 @@ import (
 	"math"
 	"testing"
 
-	"driver/internal/llm"
+	"github.com/long-term-memory-structure/ltms-driver/internal/llm"
 )
 
 func TestASwitchedModelGetsItsOwnWindowsHandoffCeiling(t *testing.T) {

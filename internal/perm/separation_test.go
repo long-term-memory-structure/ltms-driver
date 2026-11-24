@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"driver/internal/ident"
+	"github.com/long-term-memory-structure/ltms-driver/internal/ident"
 )
 
 // ⛔⛔ THIS FILE FENCES THE ONE CLAUSE THAT CONSTRAINS THE WHOLE BUILD.

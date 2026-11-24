@@ -37,7 +37,7 @@ import (
 	"sync"
 	"time"
 
-	"driver/internal/owneronly"
+	"github.com/long-term-memory-structure/ltms-driver/internal/owneronly"
 )
 
 // Node types.

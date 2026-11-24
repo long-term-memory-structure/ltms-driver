@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"testing"
 
-	"driver/internal/ident"
+	"github.com/long-term-memory-structure/ltms-driver/internal/ident"
 )
 
 // scopeFor returns the one scope shape each Kind is allowed to hold, so the

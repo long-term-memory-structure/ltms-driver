@@ -42,7 +42,7 @@ import (
 	"testing"
 	"time"
 
-	"driver/internal/ident"
+	"github.com/long-term-memory-structure/ltms-driver/internal/ident"
 )
 
 // seamRootEnv names a root an operator already installed (`make install`). When
@@ -584,7 +584,7 @@ var driverdBinary = sync.OnceValues(func() (string, error) {
 		return "", err
 	}
 	driverdDir = dir
-	return build(dir, "driverd", "driver/cmd/driverd")
+	return build(dir, "driverd", "github.com/long-term-memory-structure/ltms-driver/cmd/driverd")
 })
 
 // driverdDir is the directory driverdBinary built the daemon in, and TestMain
@@ -673,7 +673,7 @@ func installRoot() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	installer, err := build(tmp, "driver-install", "driver/cmd/driver-install")
+	installer, err := build(tmp, "driver-install", "github.com/long-term-memory-structure/ltms-driver/cmd/driver-install")
 	if err != nil {
 		return "", err
 	}

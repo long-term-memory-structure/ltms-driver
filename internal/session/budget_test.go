@@ -3,8 +3,8 @@ package session
 import (
 	"testing"
 
-	"driver/internal/config"
-	"driver/internal/llm"
+	"github.com/long-term-memory-structure/ltms-driver/internal/config"
+	"github.com/long-term-memory-structure/ltms-driver/internal/llm"
 )
 
 func TestEstimateTokensIsDenserForNonLatinScripts(t *testing.T) {

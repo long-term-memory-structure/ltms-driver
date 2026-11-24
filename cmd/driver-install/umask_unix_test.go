@@ -8,7 +8,7 @@ import (
 	"syscall"
 	"testing"
 
-	"driver/internal/ident"
+	"github.com/long-term-memory-structure/ltms-driver/internal/ident"
 )
 
 // ★★ THE UMASK ARM — the reason every mode in this command is set with

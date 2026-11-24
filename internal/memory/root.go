@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"driver/internal/ident"
+	"github.com/long-term-memory-structure/ltms-driver/internal/ident"
 )
 
 // The three root directory names, relative to the install root, written down

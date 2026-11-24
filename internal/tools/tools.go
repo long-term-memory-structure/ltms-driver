@@ -18,8 +18,8 @@ import (
 	"strings"
 	"time"
 
-	"driver/internal/llm"
-	"driver/internal/owneronly"
+	"github.com/long-term-memory-structure/ltms-driver/internal/llm"
+	"github.com/long-term-memory-structure/ltms-driver/internal/owneronly"
 )
 
 // Ctx carries what handlers need without importing the session package, which

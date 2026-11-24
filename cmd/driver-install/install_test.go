@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"driver/internal/ident"
+	"github.com/long-term-memory-structure/ltms-driver/internal/ident"
 )
 
 // ⚠⚠ NOTHING IN THIS FILE CALLS t.Parallel, AND THAT IS DELIBERATE. The umask

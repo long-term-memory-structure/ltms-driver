@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"driver/internal/dag"
+	"github.com/long-term-memory-structure/ltms-driver/internal/dag"
 )
 
 // The lifecycle hooks. There are exactly four points, and they are the whole

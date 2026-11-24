@@ -3,7 +3,7 @@ package perm
 import (
 	"fmt"
 
-	"driver/internal/ident"
+	"github.com/long-term-memory-structure/ltms-driver/internal/ident"
 )
 
 // Actor is a party this system constructs in order to describe it. It is NOT

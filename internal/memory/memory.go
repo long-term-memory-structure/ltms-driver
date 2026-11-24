@@ -6,10 +6,10 @@
 // Four properties are load-bearing rather than stylistic, and each one is a
 // decision recorded elsewhere that this package is the implementation of:
 //
-//   - IT IS A LEAF OVER ident. It imports driver/internal/ident and the
+//   - IT IS A LEAF OVER ident. It imports github.com/long-term-memory-structure/ltms-driver/internal/ident and the
 //     standard library and NOTHING else of ours. Not perm, not dag, not
-//     session, not config. `go list -deps driver/internal/memory` reaching
-//     driver/internal/dag is a BUILD-LEVEL failure of the placement argument
+//     session, not config. `go list -deps github.com/long-term-memory-structure/ltms-driver/internal/memory` reaching
+//     github.com/long-term-memory-structure/ltms-driver/internal/dag is a BUILD-LEVEL failure of the placement argument
 //     (A2 §0.1④ / I7), not a style complaint, so it is left as a build fact a
 //     reader can check with one command rather than as a promise in a comment.
 //     ident is the one internal import and it is here for one value: the
@@ -37,7 +37,7 @@
 //
 // ⚠ THIS PACKAGE REGISTERS NOTHING. A2 §5.1's step M2 hands Memory(),
 // Transcripts() and Tasks() to perm.RegisterMemoryRoot at daemon boot. Those
-// three functions DO NOT EXIST — `go doc driver/internal/perm InScope` prints
+// three functions DO NOT EXIST — `go doc github.com/long-term-memory-structure/ltms-driver/internal/perm InScope` prints
 // "no symbol", and perm's own package doc says the path-containment half is
 // "NOT in this activation's build list". internal/perm is frozen. So this
 // package builds the address, the layout and the writers, and a later

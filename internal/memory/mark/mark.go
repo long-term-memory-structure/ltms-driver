@@ -61,7 +61,7 @@ import (
 	"fmt"
 	"io"
 
-	"driver/internal/memory"
+	"github.com/long-term-memory-structure/ltms-driver/internal/memory"
 )
 
 // ErrNotATranscript is Scan's refusal of a reader whose lines are not the

@@ -95,7 +95,7 @@ func TestTheSubstrateCannotReachTheInstaller(t *testing.T) {
 				t.Fatalf("go list -deps %s failed, so this arm measured NOTHING: %v\n%s", entry, err, out)
 			}
 
-			c := closure{entry: entry, self: strings.Replace(entry, ".", "driver", 1), deps: strings.Fields(string(out))}
+			c := closure{entry: entry, self: strings.Replace(entry, ".", "github.com/long-term-memory-structure/ltms-driver", 1), deps: strings.Fields(string(out))}
 			for _, fault := range c.faults() {
 				t.Error(fault)
 			}
@@ -105,7 +105,7 @@ func TestTheSubstrateCannotReachTheInstaller(t *testing.T) {
 }
 
 // installerPkg is the package path nothing the substrate runs may reach.
-const installerPkg = "driver/cmd/driver-install"
+const installerPkg = "github.com/long-term-memory-structure/ltms-driver/cmd/driver-install"
 
 // closure is one `go list -deps` answer, separated from the judgement of it.
 //
@@ -117,7 +117,7 @@ const installerPkg = "driver/cmd/driver-install"
 // the broken closures directly.
 type closure struct {
 	entry string   // "./cmd/driverd", as asked
-	self  string   // "driver/cmd/driverd", as go list spells it
+	self  string   // "github.com/long-term-memory-structure/ltms-driver/cmd/driverd", as go list spells it
 	deps  []string // everything go list printed
 }
 
@@ -160,7 +160,7 @@ func (c closure) faults() []string {
 // Every arm of closure.faults, over answers `go list` cannot produce here. This
 // is the population the inline version did not have.
 func TestTheClosureJudgesEveryBrokenAnswer(t *testing.T) {
-	healthy := []string{"errors", "fmt", "driver/internal/config", "driver/cmd/driverd"}
+	healthy := []string{"errors", "fmt", "github.com/long-term-memory-structure/ltms-driver/internal/config", "github.com/long-term-memory-structure/ltms-driver/cmd/driverd"}
 
 	for _, c := range []struct {
 		name    string
@@ -168,12 +168,12 @@ func TestTheClosureJudgesEveryBrokenAnswer(t *testing.T) {
 		wantN   int
 		wantSub string
 	}{
-		{"an empty answer", closure{"./cmd/driverd", "driver/cmd/driverd", nil}, 1, "not a closure"},
-		{"a one-package answer", closure{"./cmd/driverd", "driver/cmd/driverd", []string{"fmt"}}, 1, "not a closure"},
-		{"an answer about some other package", closure{"./cmd/driverd", "driver/cmd/driverd", []string{"errors", "fmt", "driver/internal/dag"}}, 1, "does not contain"},
-		{"the substrate reaching the installer", closure{"./cmd/driverd", "driver/cmd/driverd", append(append([]string{}, healthy...), installerPkg)}, 1, installerPkg},
-		{"the substrate reaching a package UNDER the installer", closure{"./cmd/driverd", "driver/cmd/driverd", append(append([]string{}, healthy...), installerPkg+"/mint")}, 1, installerPkg + "/mint"},
-		{"a healthy closure", closure{"./cmd/driverd", "driver/cmd/driverd", healthy}, 0, ""},
+		{"an empty answer", closure{"./cmd/driverd", "github.com/long-term-memory-structure/ltms-driver/cmd/driverd", nil}, 1, "not a closure"},
+		{"a one-package answer", closure{"./cmd/driverd", "github.com/long-term-memory-structure/ltms-driver/cmd/driverd", []string{"fmt"}}, 1, "not a closure"},
+		{"an answer about some other package", closure{"./cmd/driverd", "github.com/long-term-memory-structure/ltms-driver/cmd/driverd", []string{"errors", "fmt", "github.com/long-term-memory-structure/ltms-driver/internal/dag"}}, 1, "does not contain"},
+		{"the substrate reaching the installer", closure{"./cmd/driverd", "github.com/long-term-memory-structure/ltms-driver/cmd/driverd", append(append([]string{}, healthy...), installerPkg)}, 1, installerPkg},
+		{"the substrate reaching a package UNDER the installer", closure{"./cmd/driverd", "github.com/long-term-memory-structure/ltms-driver/cmd/driverd", append(append([]string{}, healthy...), installerPkg+"/mint")}, 1, installerPkg + "/mint"},
+		{"a healthy closure", closure{"./cmd/driverd", "github.com/long-term-memory-structure/ltms-driver/cmd/driverd", healthy}, 0, ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			got := c.closure.faults()
@@ -384,7 +384,7 @@ func TestTheMintSurveyJudgesEveryBrokenState(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 // A main package is unimportable by construction: `go build` refuses
-// `import "driver/cmd/driver-install"` outright. That is what makes the
+// `import "github.com/long-term-memory-structure/ltms-driver/cmd/driver-install"` outright. That is what makes the
 // separation a property of the language rather than of anybody's restraint, and
 // it is the sentence arm one's stated reach depends on — so it is asserted
 // rather than believed. A refactor that made this an importable library package

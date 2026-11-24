@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"driver/internal/ident"
+	"github.com/long-term-memory-structure/ltms-driver/internal/ident"
 )
 
 // testRoot builds a Root over a temp dir. It returns the install id too,

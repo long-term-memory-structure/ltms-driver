@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	"driver/internal/dag"
-	"driver/internal/ident"
+	"github.com/long-term-memory-structure/ltms-driver/internal/dag"
+	"github.com/long-term-memory-structure/ltms-driver/internal/ident"
 )
 
 // This file is ONE SEAM: internal/ident REPORTS the authority's verdict, and

@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"driver/internal/ident"
+	"github.com/long-term-memory-structure/ltms-driver/internal/ident"
 )
 
 // EVERYTHING THIS PACKAGE WRITES UNDER var/ IS ITS OWNER'S ALONE, WHATEVER THE UMASK: directories 0700 and files

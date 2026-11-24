@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"driver/internal/ident"
+	"github.com/long-term-memory-structure/ltms-driver/internal/ident"
 )
 
 // ⛔⛔ THE IDENTITY BLOCK'S DEFAULTS, WHICH ARE NOT ONE RULE FOR THREE FIELDS.

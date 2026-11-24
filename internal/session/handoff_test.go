@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"driver/internal/llm"
-	"driver/internal/metrics"
-	"driver/internal/tools"
+	"github.com/long-term-memory-structure/ltms-driver/internal/llm"
+	"github.com/long-term-memory-structure/ltms-driver/internal/metrics"
+	"github.com/long-term-memory-structure/ltms-driver/internal/tools"
 )
 
 // THE MECHANICAL HANDOFF TELLS ITS SUCCESSOR THE TRUTH.

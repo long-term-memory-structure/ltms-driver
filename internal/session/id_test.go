@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"driver/internal/ident"
-	"driver/internal/memory"
+	"github.com/long-term-memory-structure/ltms-driver/internal/ident"
+	"github.com/long-term-memory-structure/ltms-driver/internal/memory"
 )
 
 // ---------------------------------------------------------------------------

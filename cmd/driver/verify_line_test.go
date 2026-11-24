@@ -17,7 +17,7 @@ import (
 	"strings"
 	"testing"
 
-	"driver/internal/dag"
+	"github.com/long-term-memory-structure/ltms-driver/internal/dag"
 )
 
 func TestVerifyPassOverATruncatedLogClaimsOnlyWhatWasChecked(t *testing.T) {

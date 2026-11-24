@@ -27,11 +27,11 @@ import (
 	"testing"
 	"time"
 
-	"driver/internal/dag"
-	"driver/internal/ident"
-	"driver/internal/memory"
-	"driver/internal/perm"
-	"driver/internal/seal"
+	"github.com/long-term-memory-structure/ltms-driver/internal/dag"
+	"github.com/long-term-memory-structure/ltms-driver/internal/ident"
+	"github.com/long-term-memory-structure/ltms-driver/internal/memory"
+	"github.com/long-term-memory-structure/ltms-driver/internal/perm"
+	"github.com/long-term-memory-structure/ltms-driver/internal/seal"
 )
 
 // ---------------------------------------------------------------------------

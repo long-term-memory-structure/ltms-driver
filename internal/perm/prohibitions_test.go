@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"driver/internal/ident"
+	"github.com/long-term-memory-structure/ltms-driver/internal/ident"
 )
 
 // ⛔⛔ THIS FILE IS THE FENCE FOR FOUR ABSENCES.

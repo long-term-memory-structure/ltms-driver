@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"time"
 
-	"driver/internal/ident"
+	"github.com/long-term-memory-structure/ltms-driver/internal/ident"
 )
 
 // ⛔ THE MODES AND OWNERS OF THE SPLIT ROOT: the root, identity/ and what is in

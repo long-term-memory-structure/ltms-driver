@@ -19,9 +19,9 @@ import (
 	"sync"
 	"testing"
 
-	"driver/internal/config"
-	"driver/internal/dag"
-	"driver/internal/llm"
+	"github.com/long-term-memory-structure/ltms-driver/internal/config"
+	"github.com/long-term-memory-structure/ltms-driver/internal/dag"
+	"github.com/long-term-memory-structure/ltms-driver/internal/llm"
 )
 
 type raceRefusingTransport struct{}

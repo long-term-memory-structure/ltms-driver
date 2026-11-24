@@ -27,17 +27,17 @@ import (
 	"syscall"
 	"time"
 
-	"driver/internal/config"
-	"driver/internal/dag"
-	"driver/internal/ident"
-	"driver/internal/llm"
-	"driver/internal/memory"
-	"driver/internal/metrics"
-	"driver/internal/owneronly"
-	"driver/internal/perm"
-	"driver/internal/server"
-	"driver/internal/session"
-	"driver/internal/version"
+	"github.com/long-term-memory-structure/ltms-driver/internal/config"
+	"github.com/long-term-memory-structure/ltms-driver/internal/dag"
+	"github.com/long-term-memory-structure/ltms-driver/internal/ident"
+	"github.com/long-term-memory-structure/ltms-driver/internal/llm"
+	"github.com/long-term-memory-structure/ltms-driver/internal/memory"
+	"github.com/long-term-memory-structure/ltms-driver/internal/metrics"
+	"github.com/long-term-memory-structure/ltms-driver/internal/owneronly"
+	"github.com/long-term-memory-structure/ltms-driver/internal/perm"
+	"github.com/long-term-memory-structure/ltms-driver/internal/server"
+	"github.com/long-term-memory-structure/ltms-driver/internal/session"
+	"github.com/long-term-memory-structure/ltms-driver/internal/version"
 )
 
 func main() {

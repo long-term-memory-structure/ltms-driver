@@ -1,6 +1,6 @@
 package perm
 
-import "driver/internal/ident"
+import "github.com/long-term-memory-structure/ltms-driver/internal/ident"
 
 // grants and mayUse TOGETHER are the entire permission model, as data, SIZED
 // AT COMPILE TIME. Both are allow-lists: a right is selected INTO an actor's

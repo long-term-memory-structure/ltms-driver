@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"driver/internal/config"
+	"github.com/long-term-memory-structure/ltms-driver/internal/config"
 )
 
 // The daemon judges the address it will listen on, and names where that value came from: driver.json's listen, or

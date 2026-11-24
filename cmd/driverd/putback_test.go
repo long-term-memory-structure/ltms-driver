@@ -19,7 +19,7 @@ import (
 	"strings"
 	"testing"
 
-	"driver/internal/ident"
+	"github.com/long-term-memory-structure/ltms-driver/internal/ident"
 )
 
 func TestTheConfigReplacementPutsBackWhatItFound(t *testing.T) {

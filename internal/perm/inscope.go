@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"driver/internal/ident"
+	"github.com/long-term-memory-structure/ltms-driver/internal/ident"
 )
 
 // InScope's named refusals. Each is a PATH, for the reason the six in perm.go

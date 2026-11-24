@@ -3,7 +3,7 @@ package perm
 import (
 	"testing"
 
-	"driver/internal/ident"
+	"github.com/long-term-memory-structure/ltms-driver/internal/ident"
 )
 
 // ⛔⛔ THE RULE THIS WHOLE FILE IS WRITTEN UNDER: NO TEST AND NO ASSERTION IN

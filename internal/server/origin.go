@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"strings"
 
-	"driver/internal/config"
+	"github.com/long-term-memory-structure/ltms-driver/internal/config"
 )
 
 // THE CLOSED CORS ALLOW-LIST.

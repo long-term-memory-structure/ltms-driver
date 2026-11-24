@@ -24,7 +24,7 @@
 // neither imports it. That is the only placement under which I7 stays true in
 // both directions, and it is checkable in one command:
 //
-//	go list -deps driver/internal/memory | grep -c '^driver/internal/dag$'  -> 0
+//	go list -deps github.com/long-term-memory-structure/ltms-driver/internal/memory | grep -c '^github.com/long-term-memory-structure/ltms-driver/internal/dag$'  -> 0
 //
 // ⛔ WHAT THIS PACKAGE DOES NOT DECIDE, each with its owner:
 //
@@ -57,8 +57,8 @@ import (
 	"sort"
 	"time"
 
-	"driver/internal/dag"
-	"driver/internal/memory"
+	"github.com/long-term-memory-structure/ltms-driver/internal/dag"
+	"github.com/long-term-memory-structure/ltms-driver/internal/memory"
 )
 
 // Payload is what a seal node carries, and its shape is A2 §1.3's, quoted:

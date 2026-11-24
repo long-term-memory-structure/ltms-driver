@@ -10,10 +10,10 @@ import (
 	"strings"
 	"testing"
 
-	"driver/internal/config"
-	"driver/internal/llm"
-	"driver/internal/session"
-	"driver/internal/version"
+	"github.com/long-term-memory-structure/ltms-driver/internal/config"
+	"github.com/long-term-memory-structure/ltms-driver/internal/llm"
+	"github.com/long-term-memory-structure/ltms-driver/internal/session"
+	"github.com/long-term-memory-structure/ltms-driver/internal/version"
 )
 
 func TestTheBannerNamesTheVersionConstant(t *testing.T) {

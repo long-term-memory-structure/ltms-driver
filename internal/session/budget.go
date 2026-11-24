@@ -3,7 +3,7 @@ package session
 import (
 	"unicode"
 
-	"driver/internal/llm"
+	"github.com/long-term-memory-structure/ltms-driver/internal/llm"
 )
 
 // EstimateTokens is a cheap, deliberately conservative token estimate used ONLY

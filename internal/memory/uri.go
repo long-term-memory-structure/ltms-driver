@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"driver/internal/ident"
+	"github.com/long-term-memory-structure/ltms-driver/internal/ident"
 )
 
 // Scheme is the first word of a URI, and it is the RULE the address is

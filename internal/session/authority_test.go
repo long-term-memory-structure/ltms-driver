@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"driver/internal/config"
-	"driver/internal/dag"
-	"driver/internal/ident"
-	"driver/internal/llm"
+	"github.com/long-term-memory-structure/ltms-driver/internal/config"
+	"github.com/long-term-memory-structure/ltms-driver/internal/dag"
+	"github.com/long-term-memory-structure/ltms-driver/internal/ident"
+	"github.com/long-term-memory-structure/ltms-driver/internal/llm"
 )
 
 // ---------------------------------------------------------------------------

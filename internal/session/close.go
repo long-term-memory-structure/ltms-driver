@@ -13,9 +13,9 @@ import (
 	"strings"
 	"time"
 
-	"driver/internal/dag"
-	"driver/internal/memory"
-	"driver/internal/seal"
+	"github.com/long-term-memory-structure/ltms-driver/internal/dag"
+	"github.com/long-term-memory-structure/ltms-driver/internal/memory"
+	"github.com/long-term-memory-structure/ltms-driver/internal/seal"
 )
 
 // Close ends the current window cleanly. It is the session-end hook: the last

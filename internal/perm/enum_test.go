@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"driver/internal/ident"
+	"github.com/long-term-memory-structure/ltms-driver/internal/ident"
 )
 
 // ⛔ THERE IS DELIBERATELY NO TEST HERE ASSERTING AN ORDER on any of these

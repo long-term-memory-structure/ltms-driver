@@ -23,7 +23,7 @@ import (
 	"testing"
 	"time"
 
-	"driver/internal/ident"
+	"github.com/long-term-memory-structure/ltms-driver/internal/ident"
 )
 
 // plantClaim writes a claim file in root's var/ the way ident's takeClaim does (its holder's JSON) and returns its

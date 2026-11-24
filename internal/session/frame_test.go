@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"driver/internal/config"
+	"github.com/long-term-memory-structure/ltms-driver/internal/config"
 )
 
 // The frame — the base system prompt — used to be read once per PROCESS. Nothing

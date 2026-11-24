@@ -9,7 +9,7 @@ import (
 	"syscall"
 	"testing"
 
-	"driver/internal/config"
+	"github.com/long-term-memory-structure/ltms-driver/internal/config"
 )
 
 // EVERYTHING THIS PACKAGE WRITES UNDER var/ IS ITS OWNER'S ALONE, WHATEVER THE UMASK: directories 0700 and files

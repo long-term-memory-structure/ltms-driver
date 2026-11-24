@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"driver/internal/ident"
+	"github.com/long-term-memory-structure/ltms-driver/internal/ident"
 )
 
 // The three parties, built through the only door there is. They are helpers

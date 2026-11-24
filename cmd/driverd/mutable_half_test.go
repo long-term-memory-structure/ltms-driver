@@ -27,9 +27,9 @@ import (
 	"testing"
 	"time"
 
-	"driver/internal/config"
-	"driver/internal/ident"
-	"driver/internal/memory"
+	"github.com/long-term-memory-structure/ltms-driver/internal/config"
+	"github.com/long-term-memory-structure/ltms-driver/internal/ident"
+	"github.com/long-term-memory-structure/ltms-driver/internal/memory"
 )
 
 // ---------------------------------------------------------------------------

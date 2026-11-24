@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"driver/internal/dag"
-	"driver/internal/memory"
+	"github.com/long-term-memory-structure/ltms-driver/internal/dag"
+	"github.com/long-term-memory-structure/ltms-driver/internal/memory"
 )
 
 // ---------------------------------------------------------------------------

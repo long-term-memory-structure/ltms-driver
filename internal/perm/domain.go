@@ -1,6 +1,6 @@
 package perm
 
-import "driver/internal/ident"
+import "github.com/long-term-memory-structure/ltms-driver/internal/ident"
 
 // kindMax is the Kind axis's width, and it is declared HERE rather than read
 // from ident, because ident's own kindMax is unexported — deliberately, and

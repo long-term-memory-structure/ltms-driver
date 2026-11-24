@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"driver/internal/ident"
+	"github.com/long-term-memory-structure/ltms-driver/internal/ident"
 )
 
 // NEITHER store_dir NOR THE WORKSPACE MAY BE var/ ITSELF OR HOLD THE DAEMON'S OWN FILES. The agent's file tools reach

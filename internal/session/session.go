@@ -29,14 +29,14 @@ import (
 	"sync/atomic"
 	"time"
 
-	"driver/internal/config"
-	"driver/internal/dag"
-	"driver/internal/ident"
-	"driver/internal/llm"
-	"driver/internal/memory"
-	"driver/internal/metrics"
-	"driver/internal/owneronly"
-	"driver/internal/tools"
+	"github.com/long-term-memory-structure/ltms-driver/internal/config"
+	"github.com/long-term-memory-structure/ltms-driver/internal/dag"
+	"github.com/long-term-memory-structure/ltms-driver/internal/ident"
+	"github.com/long-term-memory-structure/ltms-driver/internal/llm"
+	"github.com/long-term-memory-structure/ltms-driver/internal/memory"
+	"github.com/long-term-memory-structure/ltms-driver/internal/metrics"
+	"github.com/long-term-memory-structure/ltms-driver/internal/owneronly"
+	"github.com/long-term-memory-structure/ltms-driver/internal/tools"
 )
 
 type Session struct {

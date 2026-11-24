@@ -40,7 +40,7 @@ cd ltms-driver
 
 Every command below runs in that directory.
 
-The comments in the code name the design documents and the decisions it was built from: the identity design, the memory design, the close design, the thresholds design, the UI design, and design decisions, most of them by date. Those documents are not part of this repository.
+The comments in the code name the documents it was built from: the identity design, the memory design, the close design, the thresholds design and the UI design; the project's requirements, each by what it asks for, such as the memory-write requirement and the task-folder requirement; the contracts of the changes that built it, which they name by what each changed, such as the memory-roots change; and decisions taken along the way, some of them by date, such as the root-kind decision of 2026-09-02. Those documents are not part of this repository.
 
 ## Build
 
@@ -93,7 +93,7 @@ cd /opt/driver/dev && chmod -R go= var/    # as the account, which owns everythi
 
 The second command also makes `var/` itself 0700 (the installer makes it 0710); the daemon starts on it.
 
-The Makefile variables, with their defaults: `ROOT` (`/opt/driver/dev`), `ACCOUNT` (your user name), `PRINCIPAL` (`ACCOUNT`), `OPERATOR_GROUP` (your primary group), `ISSUER` (`local`, the only issuer that works), `PROMPT` (`prompts/main.md`), `LEASE_TTL` (`12h`) and `MODEL` (`deepseek:deepseek-v4-flash`). `driver-install` itself also takes `-origin` (repeatable) for the CORS allow-list and `-profile` and `-adopted-head`, which nothing reads yet. Each `-origin` is one origin exactly as a browser sends it in an `Origin` header: `http://` or `https://`, the host in lower case and, only when it is not the scheme's default, `:` and the port, with nothing after them (no path, not even `/`). The installer refuses anything else, naming the value and, for a URL, the origin a browser sends for it. The match is exact, and `null` and `*` in a record made by hand grant nothing.
+The Makefile variables, with their defaults: `ROOT` (`/opt/driver/dev`), `ACCOUNT` (your user name), `PRINCIPAL` (`ACCOUNT`), `OPERATOR_GROUP` (your primary group), `ISSUER` (`local`, the only issuer that works), `PROMPT` (`prompts/main.md`), `LEASE_TTL` (`12h`) and `MODEL` (`deepseek:deepseek-v4-flash`). `driver-install` itself also takes `-origin` (repeatable) for the CORS allow-list and `-profile` and `-adopted-head`, which nothing reads yet. Each `-origin` is one origin exactly as a browser sends it in an `Origin` header: `http://` or `https://`, the host (a name of lower-case letters, digits, `-`, `_` and `.`; an IPv4 address in dotted decimal; or an IPv6 address in brackets as the URL standard writes it, such as `[::1]`) and, only when it is not the scheme's default, `:` and the port, with nothing after them (no path, not even `/`); or a Chrome extension's origin, `chrome-extension://` and the extension's id, 32 lower-case letters from `a` to `p`, with nothing after it. No other extension's scheme is taken. The installer refuses anything else, naming the value, why and what it takes, and, for an `http` or `https` URL that differs from such an origin only by a user name, a path, a query, a fragment, a trailing `/`, upper case, how its port or its IPv6 address is written, the origin a browser sends for it. The match is exact, and `null` and `*` in a record made by hand grant nothing.
 
 ## Configuration
 

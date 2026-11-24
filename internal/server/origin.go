@@ -394,12 +394,24 @@ func ownOrigin(r *http.Request) string {
 // neither an IP address nor localhost (config.CheckListen). This function does
 // not check that itself: handed a configuration whose listen host is such a
 // name, it accepts that name as this daemon's own.
+//
+// Brackets are taken off only as one pair around an IPv6 literal that is the
+// whole host, as in "[::1]" and "[::1]:8178". Any other bracket names no host.
+// An earlier version took "[localhost" and "::1]" as this daemon's, trimming
+// one "[" and one "]" apart, and "[127.0.0.1]:8178" too, because
+// net.SplitHostPort takes the brackets off any host before a port, whatever
+// they hold (measured).
 func (s *Server) hostIsOurs(hostport string) bool {
 	h := hostport
 	if hh, _, err := net.SplitHostPort(hostport); err == nil {
 		h = hh
+	} else if len(h) >= 2 && h[0] == '[' && h[len(h)-1] == ']' {
+		h = h[1 : len(h)-1]
 	}
-	h = strings.TrimSuffix(strings.TrimPrefix(h, "["), "]")
+	// A bracket left in h fails every arm below, so only a pair that was taken off needs a check of its own.
+	if strings.HasPrefix(hostport, "[") && !(strings.Contains(h, ":") && net.ParseIP(h) != nil) {
+		return false
+	}
 	if h == "" {
 		return false
 	}

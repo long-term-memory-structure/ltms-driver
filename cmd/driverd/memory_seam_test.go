@@ -21,6 +21,7 @@ import (
 	"errors"
 	"log"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -45,11 +46,23 @@ import (
 // ⚠⚠ IT IS ONE FUNCTION WITH ORDERED ARMS AND THAT IS FORCED, not chosen.
 // perm's root registry is process-global, its reset helper (resetMemoryRoots)
 // is UNEXPORTED and therefore unreachable from this package, and InScope SEALS
-// the registry against any further registration. So this binary gets exactly
+// the registry against any further registration. So a process gets exactly
 // one registration sequence, the arms have to run in an order the language
 // guarantees, and that order is: probe the set, probe the kinds, prove the stat
 // can fail, and only then ask InScope anything.
+//
+// ⚠ AND EACH RUN OF IT IS A PROCESS OF ITS OWN. Run twice in one test binary
+// (go test -count=2 or more), the second run registered its roots after the
+// first run's InScope had sealed the registry, perm panicked, and the panic
+// skipped TestMain, which removes the daemon binary the package builds: it was
+// left in $TMPDIR. So the test runs this binary again for the arms, alone, with
+// registrationArmsEnv set, and passes only if that process reports this test
+// passed.
 func TestBootRegistersTheThreeMemoryRootsWithTheirKinds(t *testing.T) {
+	if os.Getenv(registrationArmsEnv) != "1" {
+		runRegistrationArmsInAProcessOfTheirOwn(t)
+		return
+	}
 	// ARM 0 — THE ZERO DENOMINATOR, before any global state is touched.
 	// A loop over an empty registry passes while checking nothing; the identity
 	// design's substrate-only rule carries the same guard in its own words
@@ -235,6 +248,33 @@ func TestBootRegistersTheThreeMemoryRootsWithTheirKinds(t *testing.T) {
 				"wide open to any actor whose Scope names it, and nothing in perm can see that",
 				p.path, err, p.what)
 		}
+	}
+}
+
+// registrationArmsEnv tells a run of this test binary that it is the process the
+// registration arms run in (TestBootRegistersTheThreeMemoryRootsWithTheirKinds).
+const registrationArmsEnv = "DRIVERD_TEST_REGISTRATION_ARMS"
+
+// runRegistrationArmsInAProcessOfTheirOwn runs this test binary again with
+// registrationArmsEnv set and only the registration test selected, so the arms
+// register into a registry no earlier run sealed. It fails with that process's
+// output unless the process exits 0 and reports the test as passed: a selection
+// that matched no test also exits 0.
+func runRegistrationArmsInAProcessOfTheirOwn(t *testing.T) {
+	t.Helper()
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatalf("the path of this test binary, to run the registration arms in a process of their own: %v", err)
+	}
+	const name = "TestBootRegistersTheThreeMemoryRootsWithTheirKinds"
+	cmd := exec.Command(self, "-test.run=^"+name+"$", "-test.count=1", "-test.v")
+	cmd.Env = append(os.Environ(), registrationArmsEnv+"=1")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("the registration arms failed in their own process (%v):\n%s", err, out)
+	}
+	if !strings.Contains(string(out), "--- PASS: "+name+" ") {
+		t.Fatalf("the registration arms' process exited 0 without reporting %s as passed:\n%s", name, out)
 	}
 }
 

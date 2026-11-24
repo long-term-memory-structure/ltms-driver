@@ -47,7 +47,7 @@ const (
 	// group may TRAVERSE var/, reaching an entry under it by name as far as that
 	// entry's own mode allows, and may NOT LIST it or change its entries; anyone
 	// else may do neither. v2 had 0700 uspcs:uspcs, which locks the operator's
-	// own CLI out of the socket — defect S9.
+	// own CLI out of the socket — a defect.
 	//
 	// ⚠ IT IS THE ONLY WRITABLE DIRECTORY IN THE PLAN, and that is the seam
 	// invariant rather than an accident of this list: everything the substrate
@@ -154,7 +154,7 @@ var (
 	// errEmptyDisposition is a -prompt file with no bytes in it.
 	// config.SystemPrompt returns "" and a NIL ERROR for a missing prompt file
 	// (config.go:120-122), so an empty main.md is a silently empty disposition
-	// override — I10's subject, failing open.
+	// override — the disposition-override rule's subject, failing open.
 	errEmptyDisposition = errors.New("driver-install: the disposition override is empty")
 
 	// errModeNotAsSet is the mode that was ASKED FOR against the mode the
@@ -340,13 +340,13 @@ func resolve(in inputs) (*plan, error) {
 		Origins:       origins,
 	}
 
-	// ⛔ MARSHALLED THROUGH THE TYPE Open UNMARSHALS — decision D15. The schema
-	// of this file is defined ONCE, by InstallRecord and its json tags; a
-	// hand-assembled object here would be a second content-bearing definition
-	// of it, and a place the two can disagree the day a field is added.
-	// Indented because the file is world-readable so an admin can enumerate
-	// installs, and an admin reading it is the reason it carries text forms at
-	// all.
+	// ⛔ MARSHALLED THROUGH THE TYPE Open UNMARSHALS — the Go-command decision.
+	// The schema of this file is defined ONCE, by InstallRecord and its json
+	// tags; a hand-assembled object here would be a second content-bearing
+	// definition of it, and a place the two can disagree the day a field is
+	// added. Indented because the file is world-readable so an admin can
+	// enumerate installs, and an admin reading it is the reason it carries text
+	// forms at all.
 	body, err := json.MarshalIndent(record, "", "  ")
 	if err != nil {
 		return nil, fmt.Errorf("%w: encoding the install record: %v", errBuild, err)
@@ -474,10 +474,10 @@ func localPrincipal(account, wantName string, u *user.User, groups []string) (id
 // ⚠⚠ THE MODE ARGUMENT TO MkdirAll AND WriteFile IS A REQUEST, NOT A RESULT.
 // Both pass it through the process umask, so under the common 0022 a 0710
 // request lands as 0710 and under 0027 it lands as 0710 as well — but under
-// 0077 it lands as 0700, and a 0644 request lands as 0600. C3 shipped two
-// negative test arms that were green over a population of ZERO for exactly
-// this: its 0600 fixtures were really 0644. Neither does MkdirAll touch the
-// mode of a directory that already exists.
+// 0077 it lands as 0700, and a 0644 request lands as 0600. The ident.Open
+// change shipped two negative test arms that were green over a population of
+// ZERO for exactly this: its 0600 fixtures were really 0644. Neither does
+// MkdirAll touch the mode of a directory that already exists.
 //
 // ⟹ every mode is set with os.Chmod AFTER creation, which takes no umask, and
 // verifyModes then reads back what the filesystem actually carries.

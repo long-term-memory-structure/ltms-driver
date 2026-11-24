@@ -3,9 +3,9 @@ package main
 // THE MEMORY SEAM TEST — two seams, both of which exist only here.
 //
 //	① REGISTRATION. The three memory roots, their KINDS, and the boot stat.
-//	   C9b: "a root registered with the WRONG kind is a silent, plausible,
-//	   wide-open fence, and perm cannot detect it… Owner: cmd/driverd's
-//	   registration site, beside the stat case ③ already names."
+//	   The root-kind change: "a root registered with the WRONG kind is a silent,
+//	   plausible, wide-open fence, and perm cannot detect it… Owner:
+//	   cmd/driverd's registration site, beside the stat case ③ already names."
 //	② THE SEAL. A memory node that exists on disk has a seal in the DAG, and a
 //	   seal in the DAG names a body that exists. Neither half may be true alone.
 //
@@ -38,8 +38,9 @@ import (
 // ① REGISTRATION — one function, because perm's registry is process-global.
 // ---------------------------------------------------------------------------
 
-// TestBootRegistersTheThreeMemoryRootsWithTheirKinds is A2's I3 plus the two
-// instruments C9 and C9b said belong at this call site and nowhere else.
+// TestBootRegistersTheThreeMemoryRootsWithTheirKinds is the memory design's
+// boot-registration rule plus the two instruments the memory-roots change and
+// the root-kind change said belong at this call site and nowhere else.
 //
 // ⚠⚠ IT IS ONE FUNCTION WITH ORDERED ARMS AND THAT IS FORCED, not chosen.
 // perm's root registry is process-global, its reset helper (resetMemoryRoots)
@@ -50,9 +51,9 @@ import (
 // can fail, and only then ask InScope anything.
 func TestBootRegistersTheThreeMemoryRootsWithTheirKinds(t *testing.T) {
 	// ARM 0 — THE ZERO DENOMINATOR, before any global state is touched.
-	// A loop over an empty registry passes while checking nothing; A1's own I5
-	// carries the same guard in its own words ("the test MUST fail when
-	// len(perm.MemoryRoots()) == 0").
+	// A loop over an empty registry passes while checking nothing; the identity
+	// design's substrate-only rule carries the same guard in its own words
+	// ("the test MUST fail when len(perm.MemoryRoots()) == 0").
 	if err := checkMemoryRoots(nil); err == nil {
 		t.Fatal("checkMemoryRoots(nil) returned nil — an empty registry is a 14(e) fence over nothing, " +
 			"and a check that passes over it has measured no root")
@@ -83,10 +84,10 @@ func TestBootRegistersTheThreeMemoryRootsWithTheirKinds(t *testing.T) {
 		t.Fatalf("boot reported something over a root it could create:\n%s", quiet)
 	}
 
-	// ARM 1 — THE mkdir. C9 case ③: "at daemon boot 'not yet created' is the
-	// NORMAL case… nothing has mkdir'ed anything when NewRoot returns." This is
-	// the line that changes that, and without it the stat in ARM 3 would be
-	// measuring an install the daemon never prepared.
+	// ARM 1 — THE mkdir. RegisterMemoryRoot's case ③: "at daemon boot 'not yet
+	// created' is the NORMAL case… nothing has mkdir'ed anything when NewRoot
+	// returns." This is the line that changes that, and without it the stat in
+	// ARM 3 would be measuring an install the daemon never prepared.
 	for _, p := range mr.Roots() {
 		fi, err := os.Stat(p)
 		if err != nil {
@@ -97,7 +98,7 @@ func TestBootRegistersTheThreeMemoryRootsWithTheirKinds(t *testing.T) {
 		}
 	}
 
-	// ARM 2 — A2's I3 PROBE, run verbatim, PLUS THE ORDER.
+	// ARM 2 — THE BOOT-REGISTRATION PROBE, run verbatim, PLUS THE ORDER.
 	// "len(perm.MemoryRoots()) == 3 and the set equals {Root.Memory(),
 	// Root.Transcripts(), Root.Tasks()}". DeepEqual against Root.Roots() answers
 	// the count, the set and the order in one comparison — and the order is what
@@ -180,9 +181,9 @@ func TestBootRegistersTheThreeMemoryRootsWithTheirKinds(t *testing.T) {
 
 	// ARM 5 — THE KINDS MEAN SOMETHING. Reading an enum back is a fact about a
 	// variable; this asks InScope the question the kind exists to answer, with
-	// ONE actor, ONE mode, and only the root differing. It is C9b's converted
-	// tripwire seen from the other side of the seam, against the REAL paths this
-	// boot registered.
+	// ONE actor, ONE mode, and only the root differing. It is the root-kind
+	// change's converted tripwire seen from the other side of the seam, against
+	// the REAL paths this boot registered.
 	//
 	// ⚠ InScope SEALS the registry. Nothing may register after this line.
 	taskDir, err := mr.TaskDir("t1")
@@ -200,7 +201,8 @@ func TestBootRegistersTheThreeMemoryRootsWithTheirKinds(t *testing.T) {
 
 	// tasks/ is DELEGABLE ⟹ rule ① is silent and rule ② admits the subagent's
 	// own slice. If tasks/ were registered RootExclusive this is refused, which
-	// is precisely C9's shipped over-reach and the defect C9b's ruling closed.
+	// is precisely the memory-roots change's shipped over-reach and the defect
+	// the root-kind ruling closed.
 	if err := perm.InScope(sub, filepath.Join(taskDir, "out.md"), perm.ModeWrite); err != nil {
 		t.Errorf("a subagent's write to its own task directory was refused: %v\n"+
 			"— clause 12(b) permits it, and it is refused exactly when the tasks root is "+
@@ -291,11 +293,12 @@ func sealOneNode(t *testing.T, mr memory.Root, store *dag.Store, ord int, slug, 
 // TestTheSealIsWrittenInTheShapeA2Specifies pins the two constants and the
 // payload against the FROZEN spec rather than against my own code.
 //
-// ★ THE STRINGS ARE NOT MINE TO CHOOSE. A2's own acceptance probes are
-// `grep -c '"type":"transcript"' store/log.jsonl` (§4, I2) and
-// `grep -cE '"type":"(mem_node|transcript)"' store/log.jsonl` (§4, I5), so a
-// different spelling makes two frozen probes read 0 for ever. The payload shape
-// is A2 §1.3: {"uri", "sha256", "supersedes", "bytes"}.
+// ★ THE STRINGS ARE NOT MINE TO CHOOSE. The memory design's own acceptance
+// probes are `grep -c '"type":"transcript"' store/log.jsonl` (the write-once
+// rule's probe) and `grep -cE '"type":"(mem_node|transcript)"' store/log.jsonl`
+// (the seal rule's probe), so a different spelling makes two frozen probes read
+// 0 for ever. The payload shape is the memory design's: {"uri", "sha256",
+// "supersedes", "bytes"}.
 func TestTheSealIsWrittenInTheShapeA2Specifies(t *testing.T) {
 	mr, store := sealTree(t)
 
@@ -327,20 +330,21 @@ func TestTheSealIsWrittenInTheShapeA2Specifies(t *testing.T) {
 		t.Errorf("payload bytes = %v, want %d", got["bytes"], len(body))
 	}
 	// ⚠ supersedes is absent when there is nothing superseded, and a reader must
-	// survive both shapes — C8's RefusalSession precedent, applied at the point
+	// survive both shapes — the RefusalSession precedent, applied at the point
 	// the two shapes are created.
 	if _, present := got["supersedes"]; present {
 		t.Errorf("payload carries a supersedes key over an empty list: %v", got)
 	}
 
-	// ★ AND THE supersedes LIST IS CARRIED, which is A2's R-5 mechanism and not
-	// decoration: "a node is SUPERSEDED: the writer authors a NEW node whose
-	// front matter names this one, and the supersession is itself in the
-	// append-only log." A seal that silently dropped the list would leave the
-	// replacement recorded and the thing it replaced unrecorded — which is the
-	// deletion R-5 forbids, arrived at by omission.
+	// ★ AND THE supersedes LIST IS CARRIED, which is the mechanism of the
+	// memory design's no-deletion rule and not decoration: "a node is
+	// SUPERSEDED: the writer authors a NEW node whose front matter names this
+	// one, and the supersession is itself in the append-only log." A seal that
+	// silently dropped the list would leave the replacement recorded and the
+	// thing it replaced unrecorded — which is the deletion that rule forbids,
+	// arrived at by omission.
 	//
-	// ⚠ THIS ARM EXISTS BECAUSE A MUTANT SURVIVED WITHOUT IT (M18: Supersedes
+	// ⚠ THIS ARM EXISTS BECAUSE A MUTANT SURVIVED WITHOUT IT (Supersedes
 	// hard-wired to nil, suite green).
 	_, sup, err := seal.Node(mr, store, seal.NodeWrite{
 		Envelope: dag.Node{Lineage: seamLineage, Session: seamDaySession, Seq: 2},
@@ -493,8 +497,8 @@ func TestTheSealSeamHoldsInBothDirections(t *testing.T) {
 		}
 	})
 
-	// The digest half of A2's I5: the seal is a statement about BYTES, and a
-	// body edited under it is neither missing nor unsealed.
+	// The digest half of the memory design's seal rule: the seal is a statement
+	// about BYTES, and a body edited under it is neither missing nor unsealed.
 	t.Run("a body edited under its seal is reported", func(t *testing.T) {
 		mr, store := sealTree(t)
 		u := sealOneNode(t, mr, store, 1, "sealed", "sealed\n")
@@ -514,9 +518,9 @@ func TestTheSealSeamHoldsInBothDirections(t *testing.T) {
 		}
 	})
 
-	// A2's I2's other half: O_EXCL fences the CREATION of a transcript address
-	// and does not fence the first writer's own handle. An unsealed transcript
-	// is the state that produces.
+	// The other half of the memory design's write-once rule: O_EXCL fences the
+	// CREATION of a transcript address and does not fence the first writer's
+	// own handle. An unsealed transcript is the state that produces.
 	t.Run("a transcript with no seal is reported", func(t *testing.T) {
 		mr, store := sealTree(t)
 		sealOneNode(t, mr, store, 1, "sealed", "sealed\n")

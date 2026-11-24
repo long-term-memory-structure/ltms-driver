@@ -23,13 +23,13 @@ import (
 // code, because an identity a process minted for itself has nobody behind it
 // but that process.
 //
-// ★★ AND THE INSTRUMENT IS CHOSEN FOR A MEASURED REASON. C4's structural ban on
-// os.Getenv inside internal/ident could not see user.Current() reaching
-// os.Getenv INSIDE THE STANDARD LIBRARY, one frame down: a fence sees the
-// spelling it scans, not the reachability it means. So the primary arm here is
-// not a scan of import lines — it is the TOOLCHAIN'S OWN TRANSITIVE CLOSURE,
-// taken at the substrate's entry points. The AST arm is the secondary one, and
-// its reach is stated where it is written.
+// ★★ AND THE INSTRUMENT IS CHOSEN FOR A MEASURED REASON. The local-issuer
+// change's structural ban on os.Getenv inside internal/ident could not see
+// user.Current() reaching os.Getenv INSIDE THE STANDARD LIBRARY, one frame
+// down: a fence sees the spelling it scans, not the reachability it means. So
+// the primary arm here is not a scan of import lines — it is the TOOLCHAIN'S
+// OWN TRANSITIVE CLOSURE, taken at the substrate's entry points. The AST arm is
+// the secondary one, and its reach is stated where it is written.
 
 // moduleRoot walks up from the test's working directory to the go.mod.
 //

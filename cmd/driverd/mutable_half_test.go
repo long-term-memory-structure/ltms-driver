@@ -1,6 +1,6 @@
 package main
 
-// THE MUTABLE-HALF SEAM TEST — I6's ⓪, in both directions.
+// THE MUTABLE-HALF SEAM TEST — its seam invariant, in both directions.
 //
 //	The installer creates exactly one writable directory, and EVERY path the
 //	substrate writes to at runtime is inside it.
@@ -39,12 +39,13 @@ import (
 // TestTheMutableHalfCheckJudgesEveryBrokenSeating is the integrator gate's
 // first direction: a writable path seated OUTSIDE the mutable half is caught.
 //
-// ★ THE FIRST CASE IS THE PRE-I6 SEATING, SPELLED OUT. config.Default used to
-// return filepath.Join(root, "store") and filepath.Join(root, "workspace") —
-// A2 §2.3's tree, at the top of a root:root 0755 install root — and this arm
-// is what a revert to it runs into. The second case is the live one: every
-// install made before this change carries "run/store" in its driver.json, and
-// after the rename that path is a directory the installer no longer makes.
+// ★ THE FIRST CASE IS THE SEATING BEFORE THE MUTABLE-HALF CHANGE, SPELLED OUT.
+// config.Default used to return filepath.Join(root, "store") and
+// filepath.Join(root, "workspace") — the memory design's on-disk layout, at the
+// top of a root:root 0755 install root — and this arm is what a revert to it
+// runs into. The second case is the live one: every install made before this
+// change carries "run/store" in its driver.json, and after the rename that path
+// is a directory the installer no longer makes.
 func TestTheMutableHalfCheckJudgesEveryBrokenSeating(t *testing.T) {
 	const root = "/opt/driver/dev"
 	mutable := ident.MutableDir(root)
@@ -161,8 +162,9 @@ func TestTheMutableHalfCheckHasAPopulation(t *testing.T) {
 	}
 }
 
-// TestTheTwoWorkspacesAreOneDirectory is the second half of §②(d), and it is an
-// agreement between two packages rather than a restatement of either.
+// TestTheTwoWorkspacesAreOneDirectory is the second half of the memory roots'
+// move into the mutable half, and it is an agreement between two packages
+// rather than a restatement of either.
 //
 // ⛔ THE DEFECT IT CLOSES, both ends of it: internal/session MkdirAll's
 // cfg.Workspace, and memory.Root.Tasks() returns <install>/workspace/tasks.
@@ -224,9 +226,10 @@ func TestTheTwoWorkspacesAreOneDirectory(t *testing.T) {
 // point where it has created everything it creates, and then judges the DISK:
 // the store, the workspace, the three memory roots and the identity files are
 // all inside the mutable half, and NOTHING was made at the top of the install
-// root. The last clause is the one that would have been red before I6 — the
-// memory roots were built from cfg.Root, so a boot tried (and failed) to make
-// <root>/memory, <root>/transcripts and <root>/workspace.
+// root. The last clause is the one that would have been red before the
+// mutable-half change — the memory roots were built from cfg.Root, so a boot
+// tried (and failed) to make <root>/memory, <root>/transcripts and
+// <root>/workspace.
 //
 // ⛔ IT FAILS RATHER THAN SKIPS without an install root; that is this tree's
 // stated rule and seam_test.go's installedRoot carries the message.
@@ -319,7 +322,7 @@ func TestBootRefusesAnUnmigratedConfiguration(t *testing.T) {
 	account := recordOf(t, root).Principal.Name
 
 	// The whole config, exactly as installSubstrateConfig writes it, with the
-	// three paths put back the way they were before I6.
+	// three paths put back the way they were before the mutable-half change.
 	var cfg map[string]any
 	if err := json.Unmarshal(substrateConfig("run/secrets.txt", identityBlock{
 		principalName: account, issuer: "local", leaseTTL: "12h",

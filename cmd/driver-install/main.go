@@ -7,7 +7,7 @@
 //	  -issuer local -prompt prompts/main.md \
 //	  -origin 'chrome-extension://<id>' -profile generic=generic
 //
-// ⛔ IT IS A GO COMMAND AND NOT A SHELL SCRIPT — operator decision D15, and the
+// ⛔ IT IS A GO COMMAND AND NOT A SHELL SCRIPT — an operator decision, and the
 // reason binds the design rather than the taste. identity/install.json's schema
 // is already defined ONCE, by ident.InstallRecord and its json tags. A shell
 // installer composing that JSON by hand would be a SECOND CONTENT-BEARING

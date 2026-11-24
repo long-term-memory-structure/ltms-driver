@@ -105,7 +105,7 @@ func main() {
 		}
 	}
 
-	// ★★ THE SEAM INVARIANT, ENFORCED AT BOOT — I6's ⓪: "the installer creates
+	// ★★ THE SEAM INVARIANT, ENFORCED AT BOOT: "the installer creates
 	// exactly one writable directory, and EVERY path the substrate writes to at
 	// runtime is inside it."
 	//
@@ -152,13 +152,13 @@ func main() {
 		log.Fatalf("no API key for provider %q — add it to %s or set the env var", info.Provider, cfg.SecretsFile)
 	}
 
-	// ★★ THE MEMORY SEAM — A2 §5.1's M2, and it is the FIRST call to
-	// memory.NewRoot anywhere in this tree. The install id is taken off the
-	// identity this process was ISSUED thirty lines up and never assembled from
-	// cfg: it is the authority segment of every mem:// and txt:// address this
-	// daemon will ever write, so an id this process could compose for itself
-	// would be an install id it issued itself — the same reasoning that hands
-	// internal/server the id Open returned rather than a copy.
+	// ★★ THE MEMORY SEAM — the memory design's boot step, and it is the FIRST
+	// call to memory.NewRoot anywhere in this tree. The install id is taken off
+	// the identity this process was ISSUED thirty lines up and never assembled
+	// from cfg: it is the authority segment of every mem:// and txt:// address
+	// this daemon will ever write, so an id this process could compose for
+	// itself would be an install id it issued itself — the same reasoning that
+	// hands internal/server the id Open returned rather than a copy.
 	//
 	// ⚠ IT SITS ABOVE dag.Open AND BELOW openIdentity, and both halves matter.
 	// Below openIdentity because there is no install id before it. Above
@@ -167,22 +167,23 @@ func main() {
 	// store — registering after them would be a fence installed behind the
 	// traffic it is for.
 	//
-	// ★★ AND IT IS BUILT ON ident.MutableDir(cfg.Root), NOT ON cfg.Root — I6's
-	// §②(d), and it is the whole of a live defect's fix rather than a tidy-up.
-	// memory.Root resolves memory/, transcripts/ and workspace/tasks/ against
-	// whatever install path it is handed; handed the install ROOT it produced
-	// three directories at the top of a root:root 0755 tree, where all three
-	// mkdirs below FAILED on every real install, and it produced
-	// <root>/workspace/tasks while internal/session was already creating
-	// cfg.Workspace — TWO directories named workspace/, with different parents,
-	// and internal/memory's own const block requires tasks/ to be "inside the
-	// sandbox root the file tools already operate in". With the defaults now
-	// MutableDir-relative too, cfg.Workspace and mr.Tasks()'s parent are one
-	// directory, and the second workspace is gone.
+	// ★★ AND IT IS BUILT ON ident.MutableDir(cfg.Root), NOT ON cfg.Root — the
+	// memory roots moved into the mutable half, and it is the whole of a live
+	// defect's fix rather than a tidy-up. memory.Root resolves memory/,
+	// transcripts/ and workspace/tasks/ against whatever install path it is
+	// handed; handed the install ROOT it produced three directories at the top
+	// of a root:root 0755 tree, where all three mkdirs below FAILED on every
+	// real install, and it produced <root>/workspace/tasks while
+	// internal/session was already creating cfg.Workspace — TWO directories
+	// named workspace/, with different parents, and internal/memory's own const
+	// block requires tasks/ to be "inside the sandbox root the file tools
+	// already operate in". With the defaults now MutableDir-relative too,
+	// cfg.Workspace and mr.Tasks()'s parent are one directory, and the second
+	// workspace is gone.
 	//
-	// ⛔ internal/memory IS NOT EDITED FOR THIS. What it COMPUTES is C8's and
-	// A2's; what it is CONSTRUCTED WITH is this call site's, and this line is
-	// the only place in the tree that decides it.
+	// ⛔ internal/memory IS NOT EDITED FOR THIS. What it COMPUTES is that
+	// package's and the memory design's; what it is CONSTRUCTED WITH is this
+	// call site's, and this line is the only place in the tree that decides it.
 	//
 	// ⚠ A THIRD REASON THIS CALL MUST STAY BELOW openIdentity, acquired here:
 	// prepareMemoryRoots MkdirAlls under this root, and MkdirAll would now
@@ -196,12 +197,13 @@ func main() {
 	mustHoldingClaim(err)
 	rec, err := metrics.New(cfg.StoreDir)
 	mustHoldingClaim(err)
-	// ★★ THE IDENTITY GOES DOWN, not just in. I1 made this process hold an
-	// issued identity; on its own that is a fact nothing downstream could see.
-	// The engine and the server are both handed the SAME id — the one Open
-	// returned — and never a copy assembled from cfg: internal/server reads
-	// Record().Origins as the closed CORS allow-list, and an allow-list this
-	// process could assemble for itself is an allow-list it issued itself.
+	// ★★ THE IDENTITY GOES DOWN, not just in. The change that wired the
+	// identity into boot made this process hold an issued identity; on its own
+	// that is a fact nothing downstream could see. The engine and the server
+	// are both handed the SAME id — the one Open returned — and never a copy
+	// assembled from cfg: internal/server reads Record().Origins as the closed
+	// CORS allow-list, and an allow-list this process could assemble for itself
+	// is an allow-list it issued itself.
 	eng, err := session.New(cfg, id, memRoot, store, rec)
 	mustHoldingClaim(err)
 
@@ -262,8 +264,9 @@ func main() {
 }
 
 // ---------------------------------------------------------------------------
-// THE MEMORY ROOTS — A2's M2/I3, and the two instruments C9 and C9b named as
-// belonging HERE and nowhere else.
+// THE MEMORY ROOTS — the memory design's boot step and boot-registration rule,
+// and the two instruments the memory-roots change and the root-kind change
+// named as belonging HERE and nowhere else.
 // ---------------------------------------------------------------------------
 
 // memoryRootReg is one root and the KIND it is registered with.
@@ -279,24 +282,24 @@ type memoryRootReg struct {
 // memoryRootRegistrations IS THE LIST, and it is the only place in the tree
 // where a memory root meets a RootKind.
 //
-// ⛔ THE KINDS ARE NOT A PREFERENCE AND THEY ARE NOT DERIVED. C9b's ruling
-// states the geometry: memory/ and transcripts/ admit NO SUBORDINATE SCOPE —
-// nobody gets a slice, so 14(e)'s "only the main UUID" is the whole answer under
-// them. workspace/tasks/ IS A DIRECTORY OF SLICES, one per task, and clause
-// 12(b) grants a subagent exactly its own ("to make/delete files and subfolder
-// only within the a designated task specific folder"). perm refuses to guess
-// this — RegisterMemoryRoot's case ③ and RootKind's own doc both say the
-// registrar states the kind and the package never derives it — so the fact
+// ⛔ THE KINDS ARE NOT A PREFERENCE AND THEY ARE NOT DERIVED. The root-kind
+// ruling states the geometry: memory/ and transcripts/ admit NO SUBORDINATE
+// SCOPE — nobody gets a slice, so 14(e)'s "only the main UUID" is the whole
+// answer under them. workspace/tasks/ IS A DIRECTORY OF SLICES, one per task,
+// and clause 12(b) grants a subagent exactly its own ("to make/delete files and
+// subfolder only within the a designated task specific folder"). perm refuses
+// to guess this — RegisterMemoryRoot's case ③ and RootKind's own doc both say
+// the registrar states the kind and the package never derives it — so the fact
 // lives here, at the one call site, written down once.
 //
-// ⚠⚠ AND THIS IS THE LINE C9b NAMED AS UNGUARDABLE FROM INSIDE perm: "a root
-// registered with the WRONG kind is a silent, plausible, wide-open fence, and
-// perm cannot detect it." Registering memory/ as RootDelegable compiles, boots,
-// passes every test in internal/perm, and opens the memory root to every actor
-// whose Scope happens to name it. The instrument is
-// TestBootRegistersTheThreeMemoryRootsWithTheirKinds, which asserts the kinds
-// BEHAVIOURALLY — it asks InScope the question the kind exists to answer — and
-// it lives beside this list on purpose.
+// ⚠⚠ AND THIS IS THE LINE THE ROOT-KIND CHANGE NAMED AS UNGUARDABLE FROM INSIDE
+// perm: "a root registered with the WRONG kind is a silent, plausible,
+// wide-open fence, and perm cannot detect it." Registering memory/ as
+// RootDelegable compiles, boots, passes every test in internal/perm, and opens
+// the memory root to every actor whose Scope happens to name it. The instrument
+// is TestBootRegistersTheThreeMemoryRootsWithTheirKinds, which asserts the
+// kinds BEHAVIOURALLY — it asks InScope the question the kind exists to answer
+// — and it lives beside this list on purpose.
 func memoryRootRegistrations(mr memory.Root) []memoryRootReg {
 	return []memoryRootReg{
 		{mr.Memory(), perm.RootExclusive},
@@ -320,9 +323,10 @@ func memoryRootRegistrations(mr memory.Root) []memoryRootReg {
 // exist still fences correctly; what is lost is A PLACE FOR THE WRITERS TO
 // WRITE, and that is now a live cost rather than a future one.
 //
-// ⚠ THE WRITERS ARRIVED WITH I7, AND THIS SENTENCE USED TO SAY THERE WERE NONE.
-// Re-measured, same command, and the filter is the comment's own — the question
-// is who calls these from OUTSIDE the package that defines them:
+// ⚠ THE WRITERS ARRIVED WITH THE CLOSE-WRITES CHANGE, AND THIS SENTENCE USED TO
+// SAY THERE WERE NONE. Re-measured, same command, and the filter is the
+// comment's own — the question is who calls these from OUTSIDE the package that
+// defines them:
 //
 //	$ grep -rn 'WriteNode(\|CreateTranscript(' --include='*.go' . \
 //	    | grep -v '^./internal/memory/'                         → 6 lines
@@ -345,13 +349,14 @@ func memoryRootRegistrations(mr memory.Root) []memoryRootReg {
 // still run every window it is asked for.
 //
 // ⚠⚠ ON A ROOT cmd/driver-install BUILT, ALL THREE mkdirs USED TO FAIL, EVERY
-// TIME, AND I6 IS WHY THEY NO LONGER DO. The install root is root:root 0755 and
-// install.go says so in its own words: "the substrate can NEITHER CREATE NOR
-// UNLINK inside it", and A2 §2.3 placed memory/, transcripts/ and workspace/ at
-// the top of that root. The roots are now built on ident.MutableDir(cfg.Root)
-// — see the call to memory.NewRoot above, which carries the ruling — so all
-// three land inside the one writable directory the installer creates and these
-// mkdirs succeed on a real install.
+// TIME, AND THE MUTABLE-HALF CHANGE IS WHY THEY NO LONGER DO. The install root
+// is root:root 0755 and install.go says so in its own words: "the substrate can
+// NEITHER CREATE NOR UNLINK inside it", and the memory design's on-disk layout
+// placed memory/, transcripts/ and workspace/ at the top of that root. The
+// roots are now built on ident.MutableDir(cfg.Root) — see the call to
+// memory.NewRoot above, which carries the ruling — so all three land inside the
+// one writable directory the installer creates and these mkdirs succeed on a
+// real install.
 //
 // ⛔ THE REPORT BELOW IS KEPT ANYWAY, and keeping it is deliberate. Its
 // population did not disappear with the collision: perm accepts a registered
@@ -398,7 +403,7 @@ func prepareMemoryRoots(mr memory.Root) {
 }
 
 // ---------------------------------------------------------------------------
-// ⓪ THE MUTABLE HALF — I6's seam invariant, as a boot-time refusal.
+// ⓪ THE MUTABLE HALF — its seam invariant, as a boot-time refusal.
 // ---------------------------------------------------------------------------
 
 // seatedPath is one runtime write path together with the thing that SEATS it.
@@ -416,11 +421,12 @@ type seatedPath struct {
 // ⛔ IT HOLDS ONLY THE PATHS THAT COME FROM OUTSIDE THIS BINARY. store_dir and
 // workspace are driver.json's — the OPERATOR's file, root:<operator-group>
 // 0644, which this process reads and must never write — and on every install
-// made before I6 they still say run/. Every other runtime writer in the tree
-// derives its path from one of these two (dag.Open, metrics.New,
-// session.MkdirAll(cfg.Workspace), handoff's two files, tools' sandbox and
-// notes.md) or from ident.MutableDir itself (var/lease.json, var/uspcs.lock,
-// and the three memory roots, built from MutableDir forty lines up).
+// made before the mutable-half change they still say run/. Every other runtime
+// writer in the tree derives its path from one of these two (dag.Open,
+// metrics.New, session.MkdirAll(cfg.Workspace), handoff's two files, tools'
+// sandbox and notes.md) or from ident.MutableDir itself (var/lease.json,
+// var/uspcs.lock, and the three memory roots, built from MutableDir forty lines
+// up).
 //
 // ⚠⚠ AND THE ident-DERIVED PATHS ARE LEFT OUT ON PURPOSE. filepath.Join(
 // MutableDir(root), …) is inside MutableDir(root) by arithmetic, so an arm over
@@ -515,12 +521,12 @@ func insideDir(dir, p string) bool {
 	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
-// checkMemoryRoots is C9's case ③ closed, and WHERE IT IS SEATED IS THE WHOLE
-// OF ITS VALUE.
+// checkMemoryRoots is RegisterMemoryRoot's case ③ closed, and WHERE IT IS
+// SEATED IS THE WHOLE OF ITS VALUE.
 //
-// C9's doc comment says the missing instrument is "a stat at boot, beside the
-// mkdir, in cmd/driverd", because perm "cannot tell a typo'd root from a
-// not-yet-created one, and NOTHING IN THIS PACKAGE CAN".
+// RegisterMemoryRoot's doc comment says the missing instrument is "a stat at
+// boot, beside the mkdir, in cmd/driverd", because perm "cannot tell a typo'd
+// root from a not-yet-created one, and NOTHING IN THIS PACKAGE CAN".
 //
 // ⛔⛔ SEATED LITERALLY — stat the same list the mkdir above just created — IT
 // CANNOT FAIL. os.MkdirAll over those three paths makes os.Stat of those three
@@ -531,17 +537,19 @@ func insideDir(dir, p string) bool {
 // perm.MemoryRoots() and not regs.
 //
 // ★ SEATED ON perm.MemoryRoots() IT CAN FAIL, and it fails on exactly the case
-// C9 could not reach: the two lists now come from different sides of the seam,
-// so they can disagree. Everything this boot deliberately created exists by
-// construction — therefore a registered root that is MISSING is, by
-// elimination, a root that came from somewhere other than the mkdir: a fourth
-// registration, a hand-spelled path, a typo. That is the discrimination C9 says
-// perm cannot make, and this is where the two facts finally sit side by side.
+// the memory-roots change could not reach: the two lists now come from
+// different sides of the seam, so they can disagree. Everything this boot
+// deliberately created exists by construction — therefore a registered root
+// that is MISSING is, by elimination, a root that came from somewhere other
+// than the mkdir: a fourth registration, a hand-spelled path, a typo. That is
+// the discrimination RegisterMemoryRoot's doc says perm cannot make, and this
+// is where the two facts finally sit side by side.
 //
 // ⚠ AND THE ZERO DENOMINATOR IS AN ERROR. An empty registry passes a loop over
-// it while checking nothing — the shape A1's own I5 already carries a guard for
-// ("the test MUST fail when len(perm.MemoryRoots()) == 0"). A daemon that
-// reached this line with no roots registered has a 14(e) fence over nothing.
+// it while checking nothing — the shape the identity design's substrate-only
+// rule already carries a guard for ("the test MUST fail when
+// len(perm.MemoryRoots()) == 0"). A daemon that reached this line with no roots
+// registered has a 14(e) fence over nothing.
 func checkMemoryRoots(roots []string) error {
 	if len(roots) == 0 {
 		return errors.New("no memory root is registered: the rule that only the substrate writes under an " +

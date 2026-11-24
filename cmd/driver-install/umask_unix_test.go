@@ -21,11 +21,11 @@ import (
 // lands as 0600, and the world-readable record an admin is supposed to be able
 // to enumerate is readable only by root.
 //
-// This is a MEASURED defect in this project, not a hypothetical: C3 shipped two
-// negative test arms that were green over a population of ZERO because
-// os.WriteFile's mode passed through the umask and its 0600 fixtures were
-// really 0644 — a fixture that does not construct the case it is the negative
-// arm for.
+// This is a MEASURED defect in this project, not a hypothetical: the ident.Open
+// change shipped two negative test arms that were green over a population of
+// ZERO because os.WriteFile's mode passed through the umask and its 0600
+// fixtures were really 0644 — a fixture that does not construct the case it is
+// the negative arm for.
 //
 // ⟹ this test moves the umask to 0077, the most hostile setting an operator can
 // plausibly have, and asserts the modes come out exactly as v3 states them. It

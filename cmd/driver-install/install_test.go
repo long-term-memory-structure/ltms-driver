@@ -205,7 +205,7 @@ func TestTheLayoutCarriesTheOwnersAndModesV3States(t *testing.T) {
 // number is not the point: the operator group must be able to TRAVERSE var/,
 // reaching an entry by name, and must NOT be able to LIST it. v2's 0700
 // uspcs:uspcs is the version that reads almost the same and locks the
-// operator's own CLI out of the socket — defect S9. A mutation to 0700 or to
+// operator's own CLI out of the socket — a defect. A mutation to 0700 or to
 // 0750 fails a different arm here, so the two are distinguishable at the point
 // of observation.
 func TestRunTraversesWithoutListing(t *testing.T) {
@@ -248,9 +248,9 @@ func TestRunTraversesWithoutListing(t *testing.T) {
 // the create-time mode argument is guaranteed to do nothing at all, and only
 // the explicit chmod can be the reason the modes come out right.
 //
-// C3's defect was the same mechanism seen from the other side: its 0600
-// fixtures were really 0644 because os.WriteFile's mode passed through the
-// umask, so two negative arms were green over a population of zero.
+// The ident.Open change's defect was the same mechanism seen from the other
+// side: its 0600 fixtures were really 0644 because os.WriteFile's mode passed
+// through the umask, so two negative arms were green over a population of zero.
 func TestCreateCorrectsModesThatAreAlreadyWrong(t *testing.T) {
 	f := newFixture(t)
 	p, err := resolve(f.in)
@@ -327,12 +327,12 @@ func TestVerifyModesRefusesAModeItDidNotSet(t *testing.T) {
 // authority, name and id. Every one of those is a way for the installer to be
 // wrong, and none of them is a way for this test to be wrong on its own.
 //
-// ⚠ It is also the fence on D-4: the installer builds its Principal with its
-// own user.Lookup and ident's issuer builds one with user.LookupId, and nothing
-// in the type system holds the two constructions together. This test does —
-// agreeWithResolved runs against a live Resolve, so a drift in the "uid:gid"
-// format, in the authority, or in the name turns it red here rather than at a
-// customer's first boot.
+// ⚠ It is also the fence on the decision not to export a Principal constructor
+// from ident: the installer builds its Principal with its own user.Lookup and
+// ident's issuer builds one with user.LookupId, and nothing in the type system
+// holds the two constructions together. This test does — agreeWithResolved runs
+// against a live Resolve, so a drift in the "uid:gid" format, in the authority,
+// or in the name turns it red here rather than at a customer's first boot.
 //
 // ⚠ Reach, stated: it covers the LOCAL track, for THIS machine's own account.
 // It cannot cover the AD track, which has no client in this tree, and it cannot
@@ -566,9 +566,9 @@ func TestAnUnknownSelectorIsIdentsOwnRefusal(t *testing.T) {
 	}
 }
 
-// I10's subject, failing open: config.SystemPrompt() answers "" with a NIL
-// ERROR for a prompt file it cannot read, so an empty override is
-// indistinguishable from no override at every call site downstream.
+// The disposition-override rule's subject, failing open: config.SystemPrompt()
+// answers "" with a NIL ERROR for a prompt file it cannot read, so an empty
+// override is indistinguishable from no override at every call site downstream.
 func TestAnEmptyDispositionIsRefused(t *testing.T) {
 	f := newFixture(t)
 	empty := filepath.Join(t.TempDir(), "main.md")
@@ -926,8 +926,9 @@ func TestTheRecordCarriesTheOperatorsInputsAndNothingElse(t *testing.T) {
 // ★ THE DISPOSITION OVERRIDE'S BYTES. Another mutation-round finding: writing
 // the install record's bytes into identity/prompts/main.md passed the whole
 // suite, because every test asserted the file's MODE and none asserted its
-// CONTENT. I10 is about a disposition the substrate cannot replace, and a file
-// with the wrong disposition in it is not a smaller version of that.
+// CONTENT. The disposition-override rule is about a disposition the substrate
+// cannot replace, and a file with the wrong disposition in it is not a smaller
+// version of that.
 func TestTheDispositionOverrideIsThePromptTheOperatorGave(t *testing.T) {
 	f := newFixture(t)
 	f.install(t)

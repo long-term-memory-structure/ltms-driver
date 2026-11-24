@@ -6,15 +6,18 @@
 // Four properties are load-bearing rather than stylistic, and each one is a
 // decision recorded elsewhere that this package is the implementation of:
 //
-//   - IT IS A LEAF OVER ident. It imports github.com/long-term-memory-structure/ltms-driver/internal/ident and the
-//     standard library and NOTHING else of ours. Not perm, not dag, not
+//   - IT IS A LEAF OVER ident AND owneronly. It imports
+//     github.com/long-term-memory-structure/ltms-driver/internal/ident,
+//     github.com/long-term-memory-structure/ltms-driver/internal/owneronly and
+//     the standard library and NOTHING else of ours. Not perm, not dag, not
 //     session, not config. `go list -deps github.com/long-term-memory-structure/ltms-driver/internal/memory` reaching
 //     github.com/long-term-memory-structure/ltms-driver/internal/dag is a BUILD-LEVEL failure of the placement argument
 //     (the memory design's argument and its import rule), not a style
 //     complaint, so it is left as a build fact a reader can check with one
-//     command rather than as a promise in a comment. ident is the one internal
-//     import and it is here for one value: the install UUID that the authority
-//     segment of every URI renders.
+//     command rather than as a promise in a comment. ident is here for one
+//     value: the install UUID that the authority segment of every URI
+//     renders; owneronly for the owner-only modes the writers create
+//     directories and files with.
 //
 //   - THE SCHEME WORD IS THE DISCIPLINE. mem:// is authored and may be
 //     SUPERSEDED, never overwritten. txt:// is an authored path over a FROZEN
@@ -37,13 +40,11 @@
 //     sitemap.jsonl: there is no code path by which a stored index is an input.
 //
 // ⚠ THIS PACKAGE REGISTERS NOTHING. The design's boot step hands Memory(),
-// Transcripts() and Tasks() to perm.RegisterMemoryRoot at daemon boot. Those
-// three functions DO NOT EXIST — `go doc github.com/long-term-memory-structure/ltms-driver/internal/perm InScope` prints
-// "no symbol", and perm's own package doc says the path-containment half is
-// "NOT in this activation's build list". internal/perm is frozen. So this
-// package builds the address, the layout and the writers, and a later
-// integrator wires the boot. Nothing here calls a permission predicate and
-// nothing here decides who may write (the memory design's refusal list).
+// Transcripts() and Tasks() to perm.RegisterMemoryRoot at daemon boot, and
+// cmd/driverd's boot makes those three calls (memoryRootRegistrations,
+// prepareMemoryRoots). So this package builds the address, the layout and the
+// writers. Nothing here calls a permission predicate and nothing here decides
+// who may write (the memory design's refusal list).
 //
 // ⛔ WHAT THIS PACKAGE DELIBERATELY DOES NOT DO, each with its owner:
 //

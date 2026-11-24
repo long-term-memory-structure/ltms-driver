@@ -72,8 +72,9 @@ const (
 // internal/ident has nothing to do with the disposition override and
 // internal/config's SystemPromptFile default ("prompts/main.md",
 // config.go:65) is a path relative to a FLAT root that this layout replaces.
-// Wiring that default to this location is the next activation's, with
-// ident.Open.
+// The default still is that path: an installed root reaches this location
+// because `make install` writes "system_prompt_file":
+// "identity/prompts/main.md" into its driver.json.
 const (
 	promptsDirName = "prompts"
 	promptFileName = "main.md"
@@ -152,9 +153,9 @@ var (
 	errNoAuthorityClient = errors.New("driver-install: there is no client for that authority here")
 
 	// errEmptyDisposition is a -prompt file with no bytes in it.
-	// config.SystemPrompt returns "" and a NIL ERROR for a missing prompt file
-	// (config.go:120-122), so an empty main.md is a silently empty disposition
-	// override — the disposition-override rule's subject, failing open.
+	// config.SystemPrompt returns "" and a NIL ERROR for a missing prompt file,
+	// so an empty main.md is a silently empty disposition override — the
+	// disposition-override rule's subject, failing open.
 	errEmptyDisposition = errors.New("driver-install: the disposition override is empty")
 
 	// errModeNotAsSet is the mode that was ASKED FOR against the mode the

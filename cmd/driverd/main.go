@@ -329,12 +329,13 @@ func memoryRootRegistrations(mr memory.Root) []memoryRootReg {
 // defines them:
 //
 //	$ grep -rn 'WriteNode(\|CreateTranscript(' --include='*.go' . \
-//	    | grep -v '^./internal/memory/'                         → 6 lines
+//	    | grep -v '^./internal/memory/'                         → 7 lines
 //	    internal/session/close.go:149  e.mem.CreateTranscript    ← PRODUCTION
 //	    internal/seal/seal.go:182      r.WriteNode               ← PRODUCTION
 //	    cmd/driverd/memory_seam_test.go:364,395,437,523          ← this package's tests
+//	    cmd/driverd/main.go            the $ line of this comment ← the command itself
 //
-// (Unfiltered, the same pattern is 22 lines: the 6 above, internal/memory's own
+// (Unfiltered, the same pattern is 25 lines: the 7 above, internal/memory's own
 // tests, and the two definitions. The filter narrows, so the denominator is
 // written down beside it.) The close ritual freezes its transcript at a txt://
 // address and seals it, so an unwritable transcripts/ root no longer costs a

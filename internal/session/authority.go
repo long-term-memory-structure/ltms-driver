@@ -127,8 +127,8 @@ var ErrNoIdentity = errors.New("the engine holds no identity, so no authority ca
 // ② WHERE THAT FACT IS FENCED, BY TEST NAME:
 // TestOpenRefusesAVerdictThatIsNotOne, in internal/ident/open_test.go. It
 // hands Open an issuer answering StatusUnset and requires ErrNoVerdict back
-// and no claim left on the root. internal/ident is read-only and finished:
-// that test is CITED here, never touched.
+// and no claim left on the root. internal/ident was outside the change that
+// wrote this: that test is CITED here, never touched.
 // ⚠ Cited BY FUNCTION NAME and not by line. Line numbers in this tree move,
 // and a witness whose citation rots is a witness nobody can check — which is
 // the same failure as having no citation at all.
@@ -253,11 +253,11 @@ func refusal(l ident.Lease) (error, string) {
 	}
 }
 
-// statusText renders an ident.Status for the refusal record. internal/ident is
-// read-only and finished and has no String method on Status, so the rendering
-// lives here, in the package that writes the record, and carries the numeric
-// value beside the name so a status this switch does not know still lands in
-// the record as something an operator can look up.
+// statusText renders an ident.Status for the refusal record. internal/ident was
+// outside the change that wrote this and has no String method on Status, so
+// the rendering lives here, in the package that writes the record, and carries
+// the numeric value beside the name so a status this switch does not know
+// still lands in the record as something an operator can look up.
 func statusText(s ident.Status) string {
 	switch s {
 	case ident.StatusUnset:

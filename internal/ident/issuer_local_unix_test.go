@@ -652,8 +652,9 @@ func TestTheLocalIssuerConcreteTypeHasNoProducerEither(t *testing.T) {
 // that "looked up p" and "looked up me" give different answers. That is also
 // the only arm in this file whose live population is TWO.
 //
-// ⚠ It matters beyond tidiness: internal/session will call Verify at every
-// window boundary with the ROOT-OWNED record's principal (open.go:119). A
+// ⚠ It matters beyond tidiness: internal/session calls Verify, through
+// Identity.Reverify, at every window boundary where the lease in force is no
+// longer live, with the ROOT-OWNED record's principal (open.go:119). A
 // Verify that answered about the running process would report StatusValid for a
 // principal it had never looked at, and the lease would be renewed forever on
 // an account that had been deleted.

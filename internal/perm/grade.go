@@ -8,7 +8,7 @@ package perm
 type Grade uint8
 
 const (
-	GradeUnset     Grade = iota // Registry.Add PANICS on this.
+	GradeUnset     Grade = iota // INVALID: MayUse is false for it. Registry.Add takes no Grade.
 	GradeSubstrate              // USPCS only. NEVER grantable to a subagent, at any role.
 	GradeTask                   // grantable to a subagent; executed inside its own Scope
 	GradeResearch               // GradeTask, AND the actor's role must be RoleResearch

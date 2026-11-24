@@ -117,8 +117,9 @@ func (localIssuer) Resolve(ctx context.Context) (Principal, error) {
 //
 // ⚠ ITS SUBJECT IS THE ARGUMENT, NEVER THIS PROCESS. Open calls it with
 // rec.Principal — the ROOT-OWNED record's principal (open.go:119) — not with
-// what Resolve returned, and internal/session will call it at the window
-// boundary with the same value. A Verify that consulted os.Getuid would be
+// what Resolve returned, and internal/session calls it, through
+// Identity.Reverify, at a window boundary where the lease in force is no longer
+// live, with the same value. A Verify that consulted os.Getuid would be
 // answering a question about the caller instead of about p, and would report
 // StatusValid for a principal it had never looked at.
 //

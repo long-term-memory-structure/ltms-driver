@@ -57,11 +57,12 @@ var (
 var (
 	// ErrRootNotAbsolute is the relative-path (and empty-path) refusal.
 	//
-	// ★ A relative root can never match. InScope is handed absolute,
-	// symlink-resolved paths by internal/tools' Ctx.resolve, and a relative
-	// root compared against an absolute path is not "sometimes wrong" — it is
-	// never right, for every path, forever. It is a permission boundary
-	// pointed at nothing.
+	// ★ A relative root can never match. InScope answers only for an
+	// absolute path — it refuses a relative one — and the caller it was
+	// written for, internal/tools' Ctx.resolve, produces absolute,
+	// symlink-resolved paths; a relative root compared against an absolute
+	// path is not "sometimes wrong" — it is never right, for every path,
+	// forever. It is a permission boundary pointed at nothing.
 	//
 	// ⛔ filepath.Abs was CONSIDERED AND REJECTED as the repair. It resolves
 	// against the calling PROCESS's working directory, which is not a fact
@@ -222,12 +223,13 @@ func RegisterMemoryRoot(p string, k RootKind) {
 // boot-registration probe is exactly such an observer. Reading the set is not
 // using it as a boundary. InScope is.
 //
-// ⚠ AN EMPTY RESULT IS THE STATE OF THIS TREE TODAY, and it is why the identity
-// design's substrate-only rule says "the test MUST fail when
-// len(perm.MemoryRoots()) == 0": a loop over an empty set passes while checking
-// nothing. This function reports the emptiness faithfully and does not disguise
-// it; the guard against reading green over it belongs to the caller, where the
-// population is known.
+// ⚠ AN EMPTY RESULT IS WHAT A PROCESS SEES UNTIL SOMETHING REGISTERS A ROOT — in
+// the daemon, cmd/driverd's boot registers three (prepareMemoryRoots) — and it
+// is why the identity design's substrate-only rule says "the test MUST fail
+// when len(perm.MemoryRoots()) == 0": a loop over an empty set passes while
+// checking nothing. This function reports the emptiness faithfully and does
+// not disguise it; the guard against reading green over it belongs to the
+// caller, where the population is known.
 func MemoryRoots() []string {
 	rootsMu.RLock()
 	defer rootsMu.RUnlock()

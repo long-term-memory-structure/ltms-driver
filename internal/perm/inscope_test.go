@@ -334,12 +334,13 @@ func TestTheTASKSRootIsDelegableAndAdmitsTheWriteTheTaskFolderRequirementPermits
 // InScope NEVER TOUCHES THE DISK. Every case above runs against paths that do
 // not exist, and this states it as a property rather than an accident: the
 // symlink resolution belongs to internal/tools' Ctx.resolve (tools.go:122),
-// which does it on the deepest existing ancestor before this function is
-// reached. Doing it twice would put two answers where one belongs.
+// which does it on the deepest existing ancestor — and which decides
+// containment itself today and never reaches this function. Doing it twice
+// would put two answers where one belongs.
 //
 // ⚠ ITS COST, NAMED: hand InScope an unresolved path and a symlink pointing out
-// of scope is admitted. That is the caller's resolution to perform, and the
-// caller is where it is performed today.
+// of scope is admitted. That is the caller's resolution to perform, and
+// Ctx.resolve, the caller InScope was written for, performs it.
 func TestInScopeAnswersWithoutTouchingTheFilesystem(t *testing.T) {
 	resetMemoryRoots(t)
 

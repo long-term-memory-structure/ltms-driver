@@ -647,7 +647,8 @@ func (e *Engine) openWindow(ctx context.Context, modelKey, handoffDoc, parent, r
 	// window is nil or closed — that is the spec's chosen granularity, put on
 	// the loop that already decides when the substrate stops so that there is
 	// not a second such place, and interrupting an in-flight window belongs to
-	// lifecycle close, which has no spec yet.
+	// lifecycle close, which the close design specifies and which declines it: a
+	// close begins only after the turn in flight completes.
 	if err := e.checkAuthority(reason); err != nil {
 		return nil, err
 	}
@@ -921,9 +922,11 @@ func (e *Engine) Send(ctx context.Context, text string) (*IterationResult, error
 	return res, nil
 }
 
-// rollbackPending drops messages appended since the last measured response.
-// Used when a request never reached the model: the window must not keep a turn
-// the provider never saw.
+// rollbackPending drops the window's last message if it is a user message, and
+// only that one — the turn itself when the refused request was the turn's
+// first, the tool results when it followed a tool step — and zeroes
+// PendingEst. Used when a request never reached the model: the window must not
+// keep a turn the provider never saw.
 func (e *Engine) rollbackPending() {
 	s := e.cur
 	for len(s.Messages) > 0 {

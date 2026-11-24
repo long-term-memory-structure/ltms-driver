@@ -94,17 +94,18 @@ var (
 // requirement rather than an economy:
 //
 //   - THE SEAM: internal/tools' `Ctx.resolve` (tools.go:122, anchor "resolve
-//     contains a path inside the workspace") is this function's eventual
-//     caller, and TODAY IT DOES ITS OWN CONTAINMENT without consulting perm —
-//     against c.Workspace, with symlinks resolved on the deepest existing
-//     ancestor first. Moving that decision here is the memory-seam change's
-//     work, a seam and not a package. ⛔ Not this activation's, and Ctx.resolve
-//     is untouched.
+//     contains a path inside the workspace") is the caller this function was
+//     written for, and TODAY IT DOES ITS OWN CONTAINMENT without consulting
+//     perm — against c.Workspace, with symlinks resolved on the deepest
+//     existing ancestor first. Moving that decision here is a seam's work and
+//     not a package's, and it is still open: the memory-seam change, which
+//     wired the roots at boot, left it, and nothing outside the tests calls
+//     InScope. ⛔ Not this activation's, and Ctx.resolve is untouched.
 //   - Because the caller resolves symlinks, doing it again here would put two
 //     answers where one belongs, and the second could disagree with the first.
 //   - ⚠ THE HONEST CONSEQUENCE: hand InScope an unresolved path and a symlink
 //     pointing out of scope is admitted. The resolution is the caller's, and
-//     today the caller is Ctx.resolve.
+//     Ctx.resolve, the caller this function was written for, does it.
 //
 // The two rules are CONJUNCTIVE and both must pass:
 //
@@ -158,8 +159,9 @@ var (
 // instrument for it here: perm must not learn the memory design's geography
 // (see memRoot's own comment), so it cannot tell which root is which except by
 // being told. The instrument belongs beside the registration in cmd/driverd,
-// with the stat that case ③ already names, and it is the memory-seam change's.
-// Named here; not built here.
+// with the stat that case ③ already names, and the memory-seam change built it
+// there: TestBootRegistersTheThreeMemoryRootsWithTheirKinds asks InScope the
+// question each kind exists to answer. Named here; not built here.
 //
 // ⚠ AND ONE STATEMENT UPSTREAM IS NOW FALSE: the identity design's
 // substrate-only rule reads "only the substrate writes under the memory roots".

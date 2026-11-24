@@ -107,9 +107,9 @@ func TestTheDuplicateCheckIsOnTheCLEANEDPath(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 // A relative root can never match anything InScope is handed, because
-// Ctx.resolve hands it absolute paths. It is not a fence that is sometimes
-// wrong; it is a fence that is wrong for every path, forever — the contract's
-// "permission boundary pointed at nothing", exactly.
+// InScope refuses every path that is not absolute. It is not a fence that is
+// sometimes wrong; it is a fence that is wrong for every path, forever — the
+// contract's "permission boundary pointed at nothing", exactly.
 //
 // ⛔ The alternative — filepath.Abs — is the failure and not the fix: it
 // resolves against the calling PROCESS's working directory, producing a
@@ -287,11 +287,13 @@ func TestSealHandsOutACopyOfTheRegistryToo(t *testing.T) {
 	}
 }
 
-// ⚠ THE STATE OF THIS TREE, PINNED AS A FACT RATHER THAN LEFT AS A SURPRISE.
-// Nothing calls RegisterMemoryRoot anywhere in the repository yet — boot wiring
-// is the next integrator's — so the clause-14(e) arm of InScope refuses NOTHING
-// today. This test exists so that the day the arm goes live is a day this test
-// changes, rather than a day nobody notices.
+// ⚠ AN EMPTY REGISTRY, PINNED AS A FACT RATHER THAN LEFT AS A SURPRISE.
+// Until something calls RegisterMemoryRoot, the clause-14(e) arm of InScope
+// refuses NOTHING. In the daemon it is live: cmd/driverd's boot registers the
+// three roots (prepareMemoryRoots), and
+// TestBootRegistersTheThreeMemoryRootsWithTheirKinds asks InScope under each.
+// This test resets the registry first, so it pins the empty case, and it did
+// not change when the boot wiring landed.
 func TestAnEmptyRegistryRefusesNothingUnderTheMemoryWriteRequirement(t *testing.T) {
 	resetMemoryRoots(t)
 

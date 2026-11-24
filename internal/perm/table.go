@@ -110,9 +110,11 @@ func Can(k ident.Kind, r Role, c Capability) bool {
 // SEMANTICS, stated because their absence was measured and handed over:
 // MayUse(k, r, g) reports whether an actor of kind k at role r may be HANDED a
 // tool carrying grade g. It is not a statement about the tool's effect, it is
-// not transitive, and it is consulted exactly once per tool per registry
-// build. A false cell means the tool is ABSENT from that actor's registry —
-// not present-and-refused.
+// not transitive, and it is meant to be consulted exactly once per tool per
+// registry build — though no registry build in this tree consults it:
+// internal/tools' Tool carries no grade, and nothing outside this package's
+// tests calls MayUse. A false cell means the tool is to be ABSENT from that
+// actor's registry — not present-and-refused.
 //
 // Out-of-range arguments answer false, for the reason Can's do.
 func MayUse(k ident.Kind, r Role, g Grade) bool {

@@ -54,10 +54,9 @@ func TestNewRootRefusesWhatItCannotAddressFrom(t *testing.T) {
 	}
 }
 
-// TestTheThreeRootsAreTheLayout pins the three strings a later integrator will
-// hand to perm.RegisterMemoryRoot — which is the whole of this package's part
-// in the memory design's boot step, since that function does not exist and
-// internal/perm is frozen.
+// TestTheThreeRootsAreTheLayout pins the three strings cmd/driverd's boot
+// hands to perm.RegisterMemoryRoot — which is the whole of this package's part
+// in the memory design's boot step.
 func TestTheThreeRootsAreTheLayout(t *testing.T) {
 	r, _ := testRoot(t)
 	in := r.Install()

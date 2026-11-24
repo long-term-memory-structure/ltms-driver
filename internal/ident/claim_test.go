@@ -12,8 +12,9 @@ import (
 
 // ★ ONE SUBSTRATE PER ROOT, and the claim is what enforces it rather than what
 // asserts it. Two live substrates over one store is a corruption born at
-// authorship — no lock is taken today anywhere in this tree — and first visible
-// much later, which is why the claim is taken at Open and held for the process.
+// authorship — before the claim, no lock was taken anywhere in this tree — and
+// first visible much later, which is why the claim is taken at Open and held
+// for the process.
 func TestTheRootCanBeClaimedOnlyOnce(t *testing.T) {
 	root := newRoot(t, testRecord(t))
 	exp := testExpectation()

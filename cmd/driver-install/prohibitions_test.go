@@ -148,8 +148,9 @@ func (c closure) faults() []string {
 	}
 	// `go list -deps X` always includes X. Holding the answer to that is a
 	// control that pins no part of TODAY's import graph — which matters,
-	// because internal/ident is not in driverd's closure yet and joins it in
-	// the next activation, when ident.Open is wired in.
+	// because that graph moves: internal/ident was not in driverd's closure
+	// when this was written, and joined it when ident.Open was wired into
+	// boot.
 	var sawSelf bool
 	for _, dep := range c.deps {
 		if dep == c.self {

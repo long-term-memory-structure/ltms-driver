@@ -133,12 +133,12 @@ func (s *Session) injection(now time.Time) int {
 // withheld at window open so the window can afford to close itself.
 //
 // ⚠ z_ritual IS ZERO HERE AND THAT IS A GAP, NOT A CHOICE. The close design
-// sizes it as `CloseReserve × Window`, and CloseReserve has exactly one
-// occurrence in this repository: the spec line that proposes it. It would live
-// in internal/config, whose values are policy and are not this unit's to set.
-// So Reserve is z_handoff alone — HandoffMaxTokens + 768, the number
-// openWindow's own threshold clamp already uses (session.go:632) — which is the
-// only value re-derivable from this tree today.
+// sizes it as `CloseReserve × Window`, and CloseReserve is defined nowhere in
+// this tree: the close design's line that proposes it is its only occurrence.
+// It would live in internal/config, whose values are policy and are not this
+// unit's to set. So Reserve is z_handoff alone — HandoffMaxTokens + 768, the
+// number openWindow's own threshold clamp already uses (session.go:632) — which
+// is the only value re-derivable from this tree today.
 //
 // ⚠ AND THE RESERVE IS CURRENTLY EXPRESSED IN TWO COORDINATE SYSTEMS AT ONCE:
 // as this subtraction, and as openWindow's clamp on the Handoff FRACTION. The

@@ -115,8 +115,9 @@ func (e *Engine) endWindow(s *Session, reason string, handoffWritten bool) error
 //	seal.Transcript — the memory design's transcript step: "transcripts/
 //	written at session close ([the close design's] WHEN, my WHERE)". The close
 //	design's on-disk render: "transcripts/ ← [the memory design's] geography,
-//	SEALED AT CLOSE". The body is the window's own message list; it exists
-//	already, it is lost at close today, and freezing it invents nothing.
+//	SEALED AT CLOSE". The body is the window's own message list; it existed
+//	already, it was lost at close until this function froze it, and freezing
+//	it invents nothing.
 //
 //	seal.Node — a memory node is a CONSOLIDATION, and consolidation is a
 //	judgement about what was worth remembering. That judgement is the

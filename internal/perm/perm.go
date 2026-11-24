@@ -41,8 +41,9 @@
 //
 // ⚠ THIS PACKAGE IS THE DECISION AND NOT ITS ENFORCEMENT. Can and MayUse
 // answer; nothing here calls them. InScope answers, and nothing here calls it
-// either — its caller is internal/tools' Ctx.resolve, which today does its own
-// path containment without consulting this package. Moving that decision is a
+// either — the caller it was written for is internal/tools' Ctx.resolve, which
+// today does its own path containment without consulting this package, and
+// nothing outside the tests calls InScope at all. Moving that decision is a
 // seam's work and not this package's.
 //
 // ⚠ MemoryRoots() IS EMPTY UNTIL cmd/driverd CALLS RegisterMemoryRoot AT BOOT,

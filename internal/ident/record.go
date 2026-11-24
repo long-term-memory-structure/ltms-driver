@@ -14,10 +14,10 @@ import (
 // itself.
 // RecordSchema is EXPORTED because the record now has two parties: the
 // elevated installer WRITES this field and loadInstallRecord READS it. A `2`
-// typed into the installer would be the same defect D15 removed one field over
-// — a second content-bearing definition of an on-disk fact, in the one place
-// where disagreement means "this binary reads schema 2" against a file that
-// says something else.
+// typed into the installer would be the same defect the Go-command decision
+// removed one field over — a second content-bearing definition of an on-disk
+// fact, in the one place where disagreement means "this binary reads schema 2"
+// against a file that says something else.
 const RecordSchema = 2
 
 // recordSchema is this package's own spelling. It is an ALIAS and not a second
@@ -66,7 +66,7 @@ type InstallRecord struct {
 // The origin allow-list is the case that makes this load-bearing rather than
 // hygienic: internal/server reads Record().Origins and nothing else reads it,
 // and "a set the substrate can widen is a set the substrate issued" is the
-// defect (S7) that put that list in a root-owned file in the first place.
+// defect that put that list in a root-owned file in the first place.
 //
 // nil is preserved as nil in both cases. An absent list and an empty list are
 // different facts on a file that decides who may talk to this daemon, and a

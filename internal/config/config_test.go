@@ -13,13 +13,13 @@ import (
 
 // ⛔⛔ THE IDENTITY BLOCK'S DEFAULTS, WHICH ARE NOT ONE RULE FOR THREE FIELDS.
 //
-// This package had no test file before C7. It acquires one here because a
-// DEFAULT IS A DECISION — it decides what an absent key means — and a decision
-// with no test is a decision nobody can find later. The thing being fenced is
-// not "does 1h come out"; it is THE SPLIT: lease_ttl is a tolerance and gets a
-// default, principal_name and issuer are identity and never will, and a
-// successor tidying this into symmetry is the failure these tests exist to
-// stop.
+// This package had no test file before the lease-TTL change. It acquires one
+// here because a DEFAULT IS A DECISION — it decides what an absent key means —
+// and a decision with no test is a decision nobody can find later. The thing
+// being fenced is not "does 1h come out"; it is THE SPLIT: lease_ttl is a
+// tolerance and gets a default, principal_name and issuer are identity and
+// never will, and a successor tidying this into symmetry is the failure these
+// tests exist to stop.
 
 // writeConfig lays out a root with a driver.json containing exactly the given
 // body, and no secrets file. Load tolerates a missing secrets file, so the only
@@ -164,12 +164,12 @@ func TestABareNumberIsStillRefusedAndDoesNotFallBackToTheDefault(t *testing.T) {
 // STRING, so a config written out and read in again does not turn an hour into
 // a nanosecond count.
 //
-// ⚠ IT USED TO CALL Config.Save() AND THAT FUNCTION IS GONE — I6 deleted it
-// (see config.go, where the reason is written down: a writer aimed at the
-// immutable half, at a file with a different owner, with no production caller).
-// BOTH ARMS ARE UNCHANGED: lease_ttl is still asserted to be the string
-// "1h0m0s" ON DISK, and Load must still read it back as an hour. What changed
-// is only WHO produced the bytes — this test now marshals the same
+// ⚠ IT USED TO CALL Config.Save() AND THAT FUNCTION IS GONE — the mutable-half
+// change deleted it (see config.go, where the reason is written down: a writer
+// aimed at the immutable half, at a file with a different owner, with no
+// production caller). BOTH ARMS ARE UNCHANGED: lease_ttl is still asserted to
+// be the string "1h0m0s" ON DISK, and Load must still read it back as an hour.
+// What changed is only WHO produced the bytes — this test now marshals the same
 // json.MarshalIndent output Save produced and writes it itself, because the
 // property under test is the CODEC's, never the writer's.
 func TestTheDefaultSurvivesAWriteAndLoad(t *testing.T) {
@@ -212,16 +212,16 @@ func TestTheDefaultSurvivesAWriteAndLoad(t *testing.T) {
 // ⓪ THE SEAM INVARIANT, THIS PACKAGE'S HALF.
 // ---------------------------------------------------------------------------
 
-// TestTheDefaultsAreBuildable is CONTRACT §⑥⑦, and it is a test about a
-// LAYOUT rather than about two strings.
+// TestTheDefaultsAreBuildable is an acceptance item of the mutable-half change,
+// and it is a test about a LAYOUT rather than about two strings.
 //
 // ⛔ WHAT IT REPLACES IS THE POINT. Default() used to return <root>/store and
-// <root>/workspace — A2 §2.3's tree, at the top of a root that is root:root
-// 0755, which the substrate can neither create in nor unlink in. Those defaults
-// COULD NOT BE BOOTED, and nothing said so: every real start overrode both from
-// driver.json, so the failure had no population and no test could acquire one.
-// This is that population, manufactured by asking the question the boot never
-// gets to ask.
+// <root>/workspace — the memory design's on-disk layout, at the top of a root
+// that is root:root 0755, which the substrate can neither create in nor unlink
+// in. Those defaults COULD NOT BE BOOTED, and nothing said so: every real start
+// overrode both from driver.json, so the failure had no population and no test
+// could acquire one. This is that population, manufactured by asking the
+// question the boot never gets to ask.
 //
 // ★ AND IT COMPARES AGAINST ident.MutableDir RATHER THAN AGAINST "var".
 // A literal here would pass against a Default() that had drifted to its own
@@ -251,7 +251,7 @@ func TestTheDefaultsAreBuildable(t *testing.T) {
 
 	// ⚠ AND THE OLD SEATING IS NAMED, so that a revert is caught by this arm
 	// rather than by an operator. filepath.Join(root, "store") is exactly what
-	// this function returned before I6.
+	// this function returned before the mutable-half change.
 	if cfg.StoreDir == filepath.Join(root, "store") || cfg.Workspace == filepath.Join(root, "workspace") {
 		t.Errorf("the defaults are back at the top of the install root (%q, %q) — that is A2 §2.3's "+
 			"tree, and cmd/driver-install owns that directory root:root 0755", cfg.StoreDir, cfg.Workspace)

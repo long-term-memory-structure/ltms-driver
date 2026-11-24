@@ -63,22 +63,23 @@ const (
 
 	// TypeMemNode is the SEAL over one authored memory node: the mem:// address
 	// the body was written at, the SHA-256 of the bytes at that address, the
-	// addresses it supersedes, and its length. A2 §1.3 is the authority for the
-	// payload shape, and A2 §4's own acceptance probe
+	// addresses it supersedes, and its length. The memory design is the
+	// authority for the payload shape, and its own acceptance probe
 	// (`grep -cE '"type":"(mem_node|transcript)"' store/log.jsonl`) is the
 	// authority for this string, so the spelling is not this package's to choose.
 	//
-	// ⛔ IT IS NOT AN INDEX. Nothing resolves a name through it. A2 §1.3: "it is
-	// not an index: nothing resolves a name through it, and §4's I7 is what keeps
-	// that true". The body lives at an address internal/memory computes; this
-	// node is a caused, immutable statement that those bytes were sealed, and the
-	// only question it answers is "does what is on disk still hash to this".
+	// ⛔ IT IS NOT AN INDEX. Nothing resolves a name through it. The memory
+	// design: "it is not an index: nothing resolves a name through it, and [the
+	// import rule] is what keeps that true". The body lives at an address
+	// internal/memory computes; this node is a caused, immutable statement that
+	// those bytes were sealed, and the only question it answers is "does what is
+	// on disk still hash to this".
 	//
-	// ⚠ THE BODY IS NOT IN THE PAYLOAD AND MUST NOT BE. A2's I6b is "no
-	// transcript text in a memory node's body"; a seal that carried the body
-	// would put the text in the DAG as well, in the one record that can never be
-	// superseded. It carries a DIGEST, which is the whole of the difference
-	// between a seal and a copy.
+	// ⚠ THE BODY IS NOT IN THE PAYLOAD AND MUST NOT BE. The memory design's
+	// rule is "no transcript text in a memory node's body"; a seal that carried
+	// the body would put the text in the DAG as well, in the one record that
+	// can never be superseded. It carries a DIGEST, which is the whole of the
+	// difference between a seal and a copy.
 	TypeMemNode = "mem_node"
 
 	// TypeTranscript is the same seal over a frozen txt:// transcript body. It is
@@ -87,11 +88,12 @@ const (
 	// transcript seals offline should be able to filter log.jsonl on the type,
 	// not substring-search a payload.
 	//
-	// ⚠ It is what closes A2's I2. internal/memory's O_EXCL fences the CREATION
-	// of a transcript address and explicitly does NOT fence writes through the
-	// handle the first writer already holds (internal/memory/write.go says so on
-	// CreateTranscript). Re-hashing the frozen body against this seal is the
-	// other half, and it is a read, not a lock.
+	// ⚠ It is what closes the memory design's write-once rule.
+	// internal/memory's O_EXCL fences the CREATION of a transcript address and
+	// explicitly does NOT fence writes through the handle the first writer
+	// already holds (internal/memory/write.go says so on CreateTranscript).
+	// Re-hashing the frozen body against this seal is the other half, and it is
+	// a read, not a lock.
 	TypeTranscript = "transcript"
 )
 

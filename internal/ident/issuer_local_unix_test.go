@@ -275,15 +275,15 @@ func TestVerifyRefusesAPrincipalItCannotAskAbout(t *testing.T) {
 		f(&p)
 		return p
 	}
-	// ⚠ EACH CASE ASSERTS THE MESSAGE IT IS ENTITLED TO, and that is C3's fix
-	// applied before the same defect could land here. Several of these inputs
-	// are refusable by more than one arm — "1000:1000:1000" is caught by the
-	// gid's canonical check, not by any third-field guard; "" is caught by the
-	// separator's absence and would also be caught by the uid's — and a table
-	// that asserted only "it refused" could not tell which fired, so deleting
-	// an arm would leave it green. The fragment is checked ALONGSIDE the
-	// sentinel, never instead of it: the sentinel is the behaviour, the
-	// fragment is which door.
+	// ⚠ EACH CASE ASSERTS THE MESSAGE IT IS ENTITLED TO, and that is the
+	// ident.Open change's fix applied before the same defect could land here.
+	// Several of these inputs are refusable by more than one arm —
+	// "1000:1000:1000" is caught by the gid's canonical check, not by any
+	// third-field guard; "" is caught by the separator's absence and would also
+	// be caught by the uid's — and a table that asserted only "it refused"
+	// could not tell which fired, so deleting an arm would leave it green. The
+	// fragment is checked ALONGSIDE the sentinel, never instead of it: the
+	// sentinel is the behaviour, the fragment is which door.
 	cases := []struct {
 		name     string
 		p        Principal
@@ -319,9 +319,10 @@ func TestVerifyRefusesAPrincipalItCannotAskAbout(t *testing.T) {
 		if !strings.Contains(err.Error(), c.fragment) {
 			t.Errorf("%s: refused by the wrong arm — the message is %q and this case is entitled to one naming %q", c.name, err, c.fragment)
 		}
-		// ⛔ THE PROPERTY C1 ESTABLISHED AND THIS FILE HOLDS: the named error
-		// arrives WITH the type's invalid zero value, so a caller who drops the
-		// error still cannot proceed as though the authority had answered.
+		// ⛔ THE PROPERTY THE VALUE-TYPES CHANGE ESTABLISHED AND THIS FILE
+		// HOLDS: the named error arrives WITH the type's invalid zero value, so
+		// a caller who drops the error still cannot proceed as though the
+		// authority had answered.
 		if status != StatusUnset {
 			t.Errorf("%s: Verify returned Status(%d) beside its error; a refusal is not a verdict", c.name, status)
 		}
@@ -643,8 +644,9 @@ func TestTheLocalIssuerConcreteTypeHasNoProducerEither(t *testing.T) {
 // TELL. Replacing the lookup key with os.Getuid() left every other test in this
 // file GREEN: the live case names this process anyway, and both revoked cases
 // were caught by localVerdict's name and id comparisons before the wrong lookup
-// could show. Two mechanisms, one outcome, exactly the shape C1, C2b and C3
-// each met once.
+// could show. Two mechanisms, one outcome, exactly the shape the value-types
+// change, the permission model's second build and the ident.Open change each
+// met once.
 //
 // Separating them needs a SECOND REAL ACCOUNT — one this process is not — so
 // that "looked up p" and "looked up me" give different answers. That is also

@@ -152,9 +152,9 @@ func TestThePIDIsReadInOnePlaceOnly(t *testing.T) {
 
 // ⚠⚠ THIS TEST WAS TestIdentityHasFiveReadersAndNoWriters, AND ITS OLD COMMENT
 // SAID IN SO MANY WORDS THAT "a setter, A REFRESHER or a Mint added here would
-// make the identity something this process revises". D17 (Ohav, 2026-09-01,
-// option (a)) adds a refresher. The test is AMENDED AND REPORTED, never quietly
-// dropped, and the reconciliation is this:
+// make the identity something this process revises". A design decision of
+// 2026-09-01, option (a), adds a refresher. The test is AMENDED AND REPORTED,
+// never quietly dropped, and the reconciliation is this:
 //
 // The old fence was aimed at the identity being REVISED BY THIS PROCESS. The
 // three objects requirement 8 names — InstallID, Principal, pid — are still
@@ -247,11 +247,12 @@ func TestRecordAndPrincipalHandOutValues(t *testing.T) {
 	}
 }
 
-// ★ I9's SUBJECT PROBE, as a compile-and-reflect fact: Open takes THREE
-// parameters and the third is the Issuer interface. That is the injection point
-// the whole revocation suite rests on — a fake Open constructed from a selector
-// string would not be a fake, it would be a build tag, reachable only by
-// rebuilding the binary under a condition production never has.
+// ★ THE REVOCATION RULE'S SUBJECT PROBE, as a compile-and-reflect fact: Open
+// takes THREE parameters and the third is the Issuer interface. That is the
+// injection point the whole revocation suite rests on — a fake Open constructed
+// from a selector string would not be a fake, it would be a build tag,
+// reachable only by rebuilding the binary under a condition production never
+// has.
 func TestOpenTakesTheAuthorityAsAParameter(t *testing.T) {
 	ft := reflect.TypeOf(Open)
 	if ft.NumIn() != 3 {
@@ -663,8 +664,8 @@ func TestTheLocalIssuerPairCannotDrift(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// ⛔ SIX — THE THREE ABSENCES D17 INTRODUCES, AND WHY NONE OF THEM IS TESTABLE
-//         BY USE.
+// ⛔ SIX — THE THREE ABSENCES THE DECISION TO KEEP THE Issuer INTRODUCES, AND
+//         WHY NONE OF THEM IS TESTABLE BY USE.
 // ---------------------------------------------------------------------------
 //
 // ★★ EACH ONE IS HERE BECAUSE ITS OUTCOME TEST IS BLIND, AND THAT IS THE SHAPE
@@ -758,11 +759,12 @@ func TestOnlyOneFileDerivesTheAuthorityReference(t *testing.T) {
 	}
 }
 
-// ⛔ TWO — THE MUTABLE STATE IS SEALED IN ONE FILE. D17 makes installIdentity
-// mutable, and internal/server reads Identity.Record() live on every HTTP
-// request. The cell's field is reachable from anywhere in the package — Go has
-// no visibility below the package — so "every reader goes through load()" is a
-// claim about where the identifier appears, and that is what is measured.
+// ⛔ TWO — THE MUTABLE STATE IS SEALED IN ONE FILE. The decision to keep the
+// Issuer makes installIdentity mutable, and internal/server reads
+// Identity.Record() live on every HTTP request. The cell's field is reachable
+// from anywhere in the package — Go has no visibility below the package — so
+// "every reader goes through load()" is a claim about where the identifier
+// appears, and that is what is measured.
 //
 // ⚠ Reach, stated: it sees the identifier, so a reader that reached the field
 // through reflection or through an alias would not appear. It is the same

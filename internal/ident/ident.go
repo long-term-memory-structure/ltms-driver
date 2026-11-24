@@ -55,7 +55,7 @@ var (
 
 	// ErrIssuerNotImplemented is the AD stub's error. A STUB IS A PATH: it
 	// returns this, never a zero Status and never a usable zero Principal.
-	// A7 implements the authority behind it.
+	// The enterprise track implements the authority behind it.
 	ErrIssuerNotImplemented = errors.New("ident: the AD issuer is not implemented")
 
 	// ErrLocalIssuerNotImplemented is the local track's error — the same shape

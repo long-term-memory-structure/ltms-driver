@@ -137,7 +137,7 @@ func TestCheckListenRefusesEveryNameButLocalhost(t *testing.T) {
 		{"localhost.example.com:8178", "localhost.example.com"},
 		{"127.0.0.1.attacker.example:8178", "127.0.0.1.attacker.example"},
 		{"[::1%lo]:8178", "::1%lo"},
-		// F7 (S388): U+017F LATIN SMALL LETTER LONG S folds to "s" under Unicode simple case folding, so
+		// U+017F LATIN SMALL LETTER LONG S folds to "s" under Unicode simple case folding, so
 		// strings.EqualFold took these as localhost and resolved them.
 		{"localho\u017ft:8178", "localho\u017ft"},
 		{"LOCALHO\u017fT:8178", "LOCALHO\u017fT"},
@@ -175,7 +175,7 @@ func TestCheckListenRefusesEveryNameButLocalhost(t *testing.T) {
 	}
 }
 
-// F7 (S388): EqualFoldASCII folds A-Z to a-z and nothing else. Each false row is a pair some other comparison takes as
+// EqualFoldASCII folds A-Z to a-z and nothing else. Each false row is a pair some other comparison takes as
 // equal: strings.EqualFold (U+017F and "s", U+212A KELVIN SIGN and "k", "\u00e9" and "\u00c9"), a comparison that
 // ignores the 0x20 bit of every byte ("[" and "{", "@" and "`"), or one that compares only a prefix.
 func TestEqualFoldASCIIFoldsOnlyASCIILetters(t *testing.T) {
@@ -245,7 +245,7 @@ func foldReference(x, y byte) bool {
 	return i >= 0 && lower[i] == x
 }
 
-// Round 9 (S388): EqualFoldASCII compares every position. Round 8's check found that the test above fences the fold of
+// EqualFoldASCII compares every position. A review found that the test above fences the fold of
 // each single byte but not the loop over positions: with the loop stopped after the first 8 bytes, or after the first
 // 2, the unprivileged set passed, and the guard took Host localhosz:8178 (after 2 bytes, loopy.org:8178 too) as
 // localhost, and Origin http://1x.attacker.io (after 2 bytes, https://attacker.exam too) as the daemon's own

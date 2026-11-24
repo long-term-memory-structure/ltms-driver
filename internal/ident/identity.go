@@ -25,9 +25,10 @@ type Identity interface {
 	Record() InstallRecord // the root-owned install record, as a DEEP COPY
 
 	// Reverify RE-ASKS the authority and replaces the lease in force with the
-	// answer. D17: it is the ONLY method here that is not a pure reader, and
-	// it is not a writer either — it takes no arguments, so nothing can be
-	// handed to it. See reverify.go, which is the whole of its reasoning.
+	// answer. By the decision to keep the Issuer, it is the ONLY method here
+	// that is not a pure reader, and it is not a writer either — it takes no
+	// arguments, so nothing can be handed to it. See reverify.go, which is the
+	// whole of its reasoning.
 	Reverify() (IssuerInfo, error)
 }
 
@@ -36,24 +37,24 @@ type Identity interface {
 // SETTABLE BY THIS PROCESS: there is no path by which the substrate revises who
 // it is.
 //
-// ⚠ ONE FIELD IS MUTABLE AND IT IS NOT AN EXCEPTION TO THAT SENTENCE. D17 made
-// the cached VERDICT replaceable, and the verdict was never this process's to
-// hold: the only value that can ever be written into it is what the authority
-// returned to a Verify call this object made through the handle Open gave it.
-// The three objects requirement 8 names — the InstallID, the Principal and the
-// pid — are as immutable as they were. See verdictCell in reverify.go for how
-// the mutability is made safe by construction rather than by an argument about
-// today's call graph.
+// ⚠ ONE FIELD IS MUTABLE AND IT IS NOT AN EXCEPTION TO THAT SENTENCE. The
+// decision to keep the Issuer made the cached VERDICT replaceable, and the
+// verdict was never this process's to hold: the only value that can ever be
+// written into it is what the authority returned to a Verify call this object
+// made through the handle Open gave it. The three objects requirement 8 names —
+// the InstallID, the Principal and the pid — are as immutable as they were. See
+// verdictCell in reverify.go for how the mutability is made safe by
+// construction rather than by an argument about today's call graph.
 type installIdentity struct {
 	record InstallRecord
 	pid    int
 
 	// authority is THE AUTHORITY HANDLE, KEPT. Open used to call Verify once
 	// and throw this away, which is why a revocation after boot was invisible
-	// until the next restart. D17, option (a): this object holds it, and it is
-	// the ONLY holder — the rejected alternative handed a second copy to
-	// internal/session, and two holders are two places a substrate can be
-	// asked who it is.
+	// until the next restart. The decision to keep the Issuer, option (a): this
+	// object holds it, and it is the ONLY holder — the rejected alternative
+	// handed a second copy to internal/session, and two holders are two places
+	// a substrate can be asked who it is.
 	authority Issuer
 
 	// leaseTTL is the operator's Expectation.LeaseTTL, HELD rather than passed
@@ -88,10 +89,11 @@ func (i *installIdentity) PID() int { return i.pid }
 // no clone and Record() does, and TestIssuerInfoIsAllValueTypes is what keeps
 // that true as the struct changes.
 //
-// ⚠ IT READS THROUGH THE CELL AND CACHES NOTHING. Since D17 the lease can be
-// replaced under a running process, so a value copied out at construction time
-// would be the boot verdict wearing the current one's name — the invisible
-// revocation this whole change exists to remove, moved one field along.
+// ⚠ IT READS THROUGH THE CELL AND CACHES NOTHING. Since the decision to keep
+// the Issuer, the lease can be replaced under a running process, so a value
+// copied out at construction time would be the boot verdict wearing the current
+// one's name — the invisible revocation this whole change exists to remove,
+// moved one field along.
 func (i *installIdentity) Issuer() IssuerInfo { return i.verdict.load() }
 
 // Record hands out a DEEP COPY of the root-owned install record.

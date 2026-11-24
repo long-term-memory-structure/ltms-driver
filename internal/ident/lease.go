@@ -45,10 +45,10 @@ type Lease struct {
 // ⚠ AND THAT DIFFERENCE LIVES IN Reverify, NOT HERE. This method reads an
 // expiry; it does not set one. Putting StatusValid and StatusUnreachable on one
 // arm is only safe while the expiry an unreachable lease carries is the one the
-// last GOOD verdict set — which is C7's fix, and before it every unreachable
-// refresh minted a full new TTL and this arm was an unbounded pass. If the two
-// statuses ever need different arms here, the thing that changed is in
-// reverify.go.
+// last GOOD verdict set — which is the lease-TTL change's fix, and before it
+// every unreachable refresh minted a full new TTL and this arm was an unbounded
+// pass. If the two statuses ever need different arms here, the thing that
+// changed is in reverify.go.
 func (l Lease) Live(now time.Time) bool {
 	switch l.Status {
 	case StatusValid, StatusUnreachable:
@@ -93,8 +93,8 @@ type IssuerInfo struct {
 // self-issuance this package exists to prevent, one field down.
 //
 // So the AD branch is a PATH, in this package's established register: a named
-// error out of a real function, never a plausible string. A7 owns the AD
-// track, and the field's producer belongs with it.
+// error out of a real function, never a plausible string. The enterprise track
+// owns the AD track, and the field's producer belongs with it.
 func issuerRef(a AuthorityKind) (string, error) {
 	switch a {
 	case AuthorityLocal:

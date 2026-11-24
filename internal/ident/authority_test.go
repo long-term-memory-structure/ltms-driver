@@ -90,9 +90,10 @@ func TestAuthorityUnsetHasNoOnDiskForm(t *testing.T) {
 	}
 }
 
-// This is the defect C-2 exists to close, in its own words: install.json's
-// on-disk form is `"authority":"local"`, a STRING, and the type is a uint8.
-// Without the codec, encoding/json refuses the string and writes 1 back.
+// This is the defect the identity design's codec item exists to close, in its
+// own words: install.json's on-disk form is `"authority":"local"`, a STRING,
+// and the type is a uint8. Without the codec, encoding/json refuses the string
+// and writes 1 back.
 func TestPrincipalCrossesInstallJSONAsText(t *testing.T) {
 	p := Principal{
 		Authority: AuthorityLocal,

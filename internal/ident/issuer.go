@@ -35,7 +35,7 @@ type Issuer interface {
 // rule:
 //
 //	"local" → issuer_local_{unix,other}.go     (the local OS account authority)
-//	"ad"    → issuer_ad.go                      (stubbed here; A7 implements)
+//	"ad"    → issuer_ad.go                      (stubbed here; the enterprise track implements)
 //
 // AN UNKNOWN SELECTOR IS AN ERROR, NEVER A DEFAULT.
 //
@@ -44,8 +44,8 @@ type Issuer interface {
 // account database is a real authority that needs no directory service; on
 // every other platform it returns the stub, with the same shape and a different
 // error. "ad" is still the stub everywhere: it needs a directory, which go test
-// cannot supply, and A7 owns it. The two error values stay distinct so a caller
-// can tell which of the two tracks it is missing.
+// cannot supply, and the enterprise track owns it. The two error values stay
+// distinct so a caller can tell which of the two tracks it is missing.
 //
 // A STUB IS A PATH. NewIssuer never returns a nil Issuer with a nil error for
 // a selector it recognises — a selector that silently returns nil is the

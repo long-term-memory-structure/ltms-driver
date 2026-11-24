@@ -10,8 +10,8 @@ import (
 // ⛔⛔ THIS FILE IS THE ONE MUTABLE CELL IN THIS PACKAGE, AND THE ONE QUESTION
 // THAT REOPENS AFTER Open HAS RETURNED.
 //
-// D17 (Ohav, 2026-09-01, option (a)): installIdentity KEEPS the Issuer, and
-// Identity grows ONE method. ONE HOLDER OF THE AUTHORITY HANDLE.
+// A design decision of 2026-09-01, option (a): installIdentity KEEPS the
+// Issuer, and Identity grows ONE method. ONE HOLDER OF THE AUTHORITY HANDLE.
 //
 // The gap it closes, stated as it was measured: Open called Verify once, stored
 // the verdict, and DISCARDED THE INTERFACE. So the lease was minted at boot and
@@ -26,8 +26,8 @@ import (
 // it, and two holders are two places a substrate can be asked who it is.
 
 // verdictCell is the ONE mutable cell in this package, and it exists so that
-// the mutability D17 introduces is safe BY CONSTRUCTION rather than by an
-// argument about today's call graph.
+// the mutability the decision to keep the Issuer introduces is safe BY
+// CONSTRUCTION rather than by an argument about today's call graph.
 //
 // ★ THE ARGUMENT THAT IS DELIBERATELY NOT RELIED ON. Measured honestly, there
 // is no data race today: the field the refresh writes (the Lease) and the field
@@ -144,16 +144,17 @@ func (c *verdictCell) replaceLease(l Lease) IssuerInfo {
 // how many consecutive unreachable windows the engine will tolerate is a
 // decision, so it belongs to the party that acts. Not here.
 //
-// ⛔⛔ AND ONLY StatusValid MOVES THE EXPIRY. This is the whole of C7, and it was
-// a live defect: the fresh lease used to be built with ExpiresAt = now+TTL
-// BEFORE the switch, so every branch inherited a full new expiry — including all
-// three that end in StatusUnreachable. Since Lease.Live puts StatusValid and
-// StatusUnreachable on the SAME arm, an authority that could not be reached was
-// live forever: each refresh pushed the expiry out by another TTL, and
-// StatusUnreachable was behaviourally identical to StatusValid. The TTL priced
-// nothing, and the two comments that say otherwise — Live's "the difference the
-// TTL exists to price" and the default branch's "it is never widened into a
-// pass" — were both correct as design and both defeated by this function.
+// ⛔⛔ AND ONLY StatusValid MOVES THE EXPIRY. This is the whole of the lease-TTL
+// change, and it was a live defect: the fresh lease used to be built with
+// ExpiresAt = now+TTL BEFORE the switch, so every branch inherited a full new
+// expiry — including all three that end in StatusUnreachable. Since Lease.Live
+// puts StatusValid and StatusUnreachable on the SAME arm, an authority that
+// could not be reached was live forever: each refresh pushed the expiry out by
+// another TTL, and StatusUnreachable was behaviourally identical to
+// StatusValid. The TTL priced nothing, and the two comments that say otherwise
+// — Live's "the difference the TTL exists to price" and the default branch's
+// "it is never widened into a pass" — were both correct as design and both
+// defeated by this function.
 //
 // So the expiry a refresh carries is THE ONE ALREADY IN FORCE, and exactly one
 // line below moves it. "How many unreachable windows are tolerated" therefore

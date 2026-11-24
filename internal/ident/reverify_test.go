@@ -10,8 +10,8 @@ import (
 	"time"
 )
 
-// ⛔⛔ THE FOUR SAFETY PROPERTIES OF D17, EACH AS ITS OWN TEST, PLUS THE
-// MUTABILITY IT INTRODUCES.
+// ⛔⛔ THE FOUR SAFETY PROPERTIES OF THE DECISION TO KEEP THE Issuer, EACH AS ITS
+// OWN TEST, PLUS THE MUTABILITY IT INTRODUCES.
 //
 // The gap these close was measured, not supposed: Open called Verify ONCE and
 // discarded the interface, so the lease was minted at boot and never refreshed.
@@ -193,7 +193,7 @@ func TestARevocationAfterBootReachesTheLeaseAndStopsNothing(t *testing.T) {
 // The three objects requirement 8 names are NOT what a refresh replaces. A
 // refresh that reached the record would be the substrate revising who it is,
 // which is the defect the old five-reader fence was written against and which
-// D17 does not license.
+// the decision to keep the Issuer does not license.
 func TestARefreshReplacesTheVERDICTAndNothingElse(t *testing.T) {
 	id, iss, _ := reverifyRoot(t, StatusValid)
 
@@ -362,13 +362,14 @@ func TestAFailureToReachTheAuthorityIsNeverAPass(t *testing.T) {
 	// whole difference between "the authority says no" and "the authority could
 	// not be asked".
 	//
-	// ⛔⛔ AND THE EXPIRY IS THE ONE ALREADY IN FORCE — C7. These three arms used
-	// to read `l.CheckedAt.Add(exp.LeaseTTL)`, which is the expiry an unreachable
-	// refresh would have if it MINTED ITSELF A NEW TTL, and that is precisely the
-	// defect C7 removed: it asserted the extension. They now measure against the
-	// BOOT lease's expiry, which the refresh must have carried forward untouched.
-	// The distinction is asserted on its own in
-	// TestUnreachableNeverMovesTheExpiryAndValidDoes, at production magnitude.
+	// ⛔⛔ AND THE EXPIRY IS THE ONE ALREADY IN FORCE — THE LEASE-TTL CHANGE. These
+	// three arms used to read `l.CheckedAt.Add(exp.LeaseTTL)`, which is the
+	// expiry an unreachable refresh would have if it MINTED ITSELF A NEW TTL, and
+	// that is precisely the defect the lease-TTL change removed: it asserted the
+	// extension. They now measure against the BOOT lease's expiry, which the
+	// refresh must have carried forward untouched. The distinction is asserted on
+	// its own in TestUnreachableNeverMovesTheExpiryAndValidDoes, at production
+	// magnitude.
 	l := info.Lease
 	if !l.ExpiresAt.Equal(boot.ExpiresAt) {
 		t.Errorf("the unreachable refresh moved the expiry from %v to %v. An authority that could "+
@@ -430,7 +431,8 @@ func TestAVerdictThatIsNotOneIsNotAPass(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// THE MUTABILITY D17 INTRODUCES — proved, not argued.
+// THE MUTABILITY THE DECISION TO KEEP THE Issuer INTRODUCES — proved, not
+// argued.
 // ---------------------------------------------------------------------------
 
 // ★ THE -race CLAUSE'S SUBJECT. internal/server reads Identity.Record() live on
@@ -648,8 +650,8 @@ func TestIssuerInfoIsAllValueTypes(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// C7 — THE EXPIRY. Only StatusValid moves it, and the delay is proved at
-// PRODUCTION MAGNITUDE with a fake clock rather than by waiting.
+// THE LEASE-TTL CHANGE — THE EXPIRY. Only StatusValid moves it, and the delay
+// is proved at PRODUCTION MAGNITUDE with a fake clock rather than by waiting.
 // ---------------------------------------------------------------------------
 
 // ⛔⛔⛔ THE TEST THIS ACTIVATION EXISTS FOR, AND THE REASON IT USES ONE HOUR.
@@ -659,13 +661,13 @@ func TestIssuerInfoIsAllValueTypes(t *testing.T) {
 // implemented. They are decoupled by THE INSTRUMENT, not by the value.
 //
 // ★ A SHORT DEV TTL MAKES A BROKEN MECHANISM INDISTINGUISHABLE FROM A WORKING
-// ONE. Run the pre-C7 code with a five-second TTL and watch: nothing ever
-// stops — and the honest observer credits a reachable authority, because that
-// is also what a healthy substrate looks like. The short TTL COLLAPSES THE
-// DISTINCTION IT WAS SUPPOSED TO MAKE VISIBLE. So the mechanism is proved here,
-// at the number that will actually ship, by driving a clock rather than a
-// process; the wall-clock value is then free to be seconds in development,
-// because the mechanism is known good independently of it.
+// ONE. Run the code from before the lease-TTL change with a five-second TTL and
+// watch: nothing ever stops — and the honest observer credits a reachable
+// authority, because that is also what a healthy substrate looks like. The
+// short TTL COLLAPSES THE DISTINCTION IT WAS SUPPOSED TO MAKE VISIBLE. So the
+// mechanism is proved here, at the number that will actually ship, by driving a
+// clock rather than a process; the wall-clock value is then free to be seconds
+// in development, because the mechanism is known good independently of it.
 //
 // THE FAKE CLOCK IS Lease.Live's `now` PARAMETER. That is what it was written
 // as, and it is the only clock this needs: the expiry is a value on the lease,

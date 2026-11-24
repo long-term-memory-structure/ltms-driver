@@ -180,7 +180,7 @@ func TestOpenRefusesAVerdictThatIsNotOne(t *testing.T) {
 	}
 }
 
-// ★ I9 check C — THE EMPTY-POPULATION RULE APPLIED TO A PRODUCER.
+// ★ A revocation-rule check — THE EMPTY-POPULATION RULE APPLIED TO A PRODUCER.
 //
 // ⚠ A lease that is never minted is Lease{}: StatusUnset, a zero ExpiresAt, so
 // Live(now) is false, the engine stops, and "revocation stops the substrate"

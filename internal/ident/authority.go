@@ -83,7 +83,7 @@ func (a *AuthorityKind) UnmarshalText(b []byte) error {
 // JSON key is a fact about an on-disk record two other parties read.
 type Principal struct {
 	Authority AuthorityKind `json:"authority"` // "local" | "ad" on disk, via the codec above
-	Name      string        `json:"name"`      // "driver-uspcs" | "DOMAIN\\svc-uspcs" | "ohav"
+	Name      string        `json:"name"`      // "driver-uspcs" | "DOMAIN\\svc-uspcs" | "alice"
 	ID        string        `json:"id"`        // POSIX: "uid:gid"  |  Windows/AD: SID
 	GUID      string        `json:"guid"`      // AD objectGUID; EMPTY on the local track
 	Groups    []string      `json:"groups"`    // the policy handles — opaque to us, meaningful to the authority

@@ -130,7 +130,7 @@ type Identity struct {
 // not symmetric. TOO SHORT costs a re-ask. TOO LONG means an account revoked at
 // 09:00 keeps a shell-holding daemon running until the TTL runs out.
 //
-// ⚠ IT IS CAPTURED AT ident.Open AND A RESTART IS HOW IT CHANGES (D18). There
+// ⚠ IT IS CAPTURED AT ident.Open AND A RESTART IS HOW IT CHANGES. There
 // is no live reader, deliberately: a tolerance that can be widened under a
 // running process is a tolerance the running process can widen.
 const defaultLeaseTTL = Duration(time.Hour)
@@ -414,7 +414,7 @@ func CheckListen(seat, addr, next string) (string, error) {
 // EqualFoldASCII reports whether a and b are equal when the ASCII letters A-Z are taken as a-z, and every other byte
 // must be the same byte. A host name is compared this way, here and in the server's guard: strings.EqualFold applies
 // Unicode simple case folding, under which U+017F LATIN SMALL LETTER LONG S equals "s", so localhost spelled with it
-// was taken as localhost, resolved, and accepted (F7, measured on s386-trust7).
+// was taken as localhost, resolved, and accepted (measured on an earlier version of the tree).
 func EqualFoldASCII(a, b string) bool {
 	if len(a) != len(b) {
 		return false

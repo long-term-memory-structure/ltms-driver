@@ -55,7 +55,7 @@ type Expectation struct {
 //	  fatal start error, not a degraded mode.
 //	③ store the lease at IssuerInfo.Lease and persist it to var/lease.json.
 //
-// ⛔ AND IT KEEPS THE Issuer (D17). The handle is what Identity.Reverify
+// ⛔ AND IT KEEPS THE Issuer. The handle is what Identity.Reverify
 // re-asks, so that a revocation can reach a RUNNING substrate rather than
 // waiting for the next restart. Open still asks exactly once; the second and
 // every later question is Reverify's, and calling it is internal/session's
@@ -170,7 +170,7 @@ func Open(root string, exp Expectation, iss Issuer) (Identity, Claim, error) {
 	// to os.Getpid would be a second content-bearing copy of it — two places
 	// that can disagree, over the number whose only job is the singleton.
 	//
-	// ⛔ AND THE Issuer IS KEPT (D17). This line used to end the handle's life:
+	// ⛔ AND THE Issuer IS KEPT. This line used to end the handle's life:
 	// Open called Verify once and dropped the interface, so the lease was
 	// minted at boot and never refreshed and a revocation after boot was
 	// invisible until the next restart. The TTL is kept beside it because the
@@ -195,15 +195,15 @@ func Open(root string, exp Expectation, iss Issuer) (Identity, Claim, error) {
 // would pass over it. A producer whose output is empty is the failure this
 // validation exists to make loud.
 //
-// ⚠ WHAT A ZERO TTL MEANS HERE CHANGED IN C7, AND THIS ARM DID NOT. internal
-// /config now defaults identity.lease_ttl (and that field alone — the identity
-// fields still have no default), so a caller assembling an Expectation from a
-// loaded Config no longer reaches this arm by OMITTING the key: an omitted key
-// is an hour. A zero arriving here is therefore an EXPLICIT `"lease_ttl": "0s"`,
-// or an assembler that built an Expectation without filling it — and both are
-// exactly what this arm should refuse. The default decides what "nobody said"
-// means; this function decides whether what was said is usable, and it remains
-// the only place that decides that.
+// ⚠ WHAT A ZERO TTL MEANS HERE CHANGED WITH THE LEASE-TTL CHANGE, AND THIS ARM
+// DID NOT. internal/config now defaults identity.lease_ttl (and that field
+// alone — the identity fields still have no default), so a caller assembling an
+// Expectation from a loaded Config no longer reaches this arm by OMITTING the
+// key: an omitted key is an hour. A zero arriving here is therefore an EXPLICIT
+// `"lease_ttl": "0s"`, or an assembler that built an Expectation without
+// filling it — and both are exactly what this arm should refuse. The default
+// decides what "nobody said" means; this function decides whether what was said
+// is usable, and it remains the only place that decides that.
 func (e Expectation) validate() error {
 	switch {
 	case e.PrincipalName == "":

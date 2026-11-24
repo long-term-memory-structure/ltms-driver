@@ -384,7 +384,7 @@ func TestSessionIDIsOneSegment(t *testing.T) {
 		"s-20260901T175405.000",       // newID's format before the session-id change, no Z
 	} {
 		if _, err := NewURITxt(id, day, good, LineSpan{}); err != nil {
-			t.Errorf("NewURITxt refused a session id this tree mints: %q: %v", good, err)
+			t.Errorf("NewURITxt refused a session id of a shape it must address: %q: %v", good, err)
 		}
 	}
 }

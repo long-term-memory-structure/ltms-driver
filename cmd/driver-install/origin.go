@@ -155,8 +155,12 @@ func chromeExtensionProblem(scheme, rest string) string {
 		}
 	}
 	if len(id) != 32 {
-		return fmt.Sprintf("its extension id %q is %d letters long, and an extension id is 32 lower-case letters "+
-			"from a to p", id, len(id))
+		letters := "letters"
+		if len(id) == 1 {
+			letters = "letter"
+		}
+		return fmt.Sprintf("its extension id %q is %d %s long, and an extension id is 32 lower-case letters "+
+			"from a to p", id, len(id), letters)
 	}
 	if after != "" {
 		return fmt.Sprintf("%q follows its extension id, and nothing follows the id in an extension's origin: no "+

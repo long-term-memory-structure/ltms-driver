@@ -114,7 +114,7 @@ func TestOpenIsFatalWhenTheAuthorityResolvesADifferentAccount(t *testing.T) {
 		edit  func(p *Principal)
 		names []string
 	}{
-		{"a different name", func(p *Principal) { p.Name = "ohav" }, []string{"ohav", "driver-uspcs"}},
+		{"a different name", func(p *Principal) { p.Name = "alice" }, []string{"alice", "driver-uspcs"}},
 		{"a different uid", func(p *Principal) { p.ID = "1001:1001" }, []string{"1001:1001", "1000:1000"}},
 		{"a different authority", func(p *Principal) { p.Authority = AuthorityAD }, []string{"install.json"}},
 	} {

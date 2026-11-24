@@ -85,7 +85,7 @@ func TestAuthorityUnsetHasNoOnDiskForm(t *testing.T) {
 	if b, err := AuthorityKind(200).MarshalText(); err == nil {
 		t.Errorf("an out-of-range AuthorityKind marshalled to %q", b)
 	}
-	if _, err := json.Marshal(Principal{Name: "ohav"}); err == nil {
+	if _, err := json.Marshal(Principal{Name: "alice"}); err == nil {
 		t.Error("a Principal with no authority marshalled cleanly")
 	}
 }

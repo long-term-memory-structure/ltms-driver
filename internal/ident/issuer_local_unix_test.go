@@ -525,11 +525,11 @@ func TestLocalPrincipalRefusesARecordItCannotMirror(t *testing.T) {
 		{"no record at all", nil, groups},
 		{"a record with no username", &user.User{Uid: "1000", Gid: "1000"}, groups},
 		{"a uid that is not decimal", &user.User{Uid: "root", Gid: "1000", Username: "root"}, groups},
-		{"a gid that is not decimal", &user.User{Uid: "1000", Gid: "wheel", Username: "ohav"}, groups},
-		{"a zero-padded uid, which would not compare equal to install.json's", &user.User{Uid: "01000", Gid: "1000", Username: "ohav"}, groups},
-		{"a negative uid", &user.User{Uid: "-1", Gid: "1000", Username: "ohav"}, groups},
-		{"NO GROUPS AT ALL — an instrument that did not measure", &user.User{Uid: "1000", Gid: "1000", Username: "ohav"}, nil},
-		{"an empty, non-nil group list, which is the same absence", &user.User{Uid: "1000", Gid: "1000", Username: "ohav"}, []string{}},
+		{"a gid that is not decimal", &user.User{Uid: "1000", Gid: "wheel", Username: "alice"}, groups},
+		{"a zero-padded uid, which would not compare equal to install.json's", &user.User{Uid: "01000", Gid: "1000", Username: "alice"}, groups},
+		{"a negative uid", &user.User{Uid: "-1", Gid: "1000", Username: "alice"}, groups},
+		{"NO GROUPS AT ALL — an instrument that did not measure", &user.User{Uid: "1000", Gid: "1000", Username: "alice"}, nil},
+		{"an empty, non-nil group list, which is the same absence", &user.User{Uid: "1000", Gid: "1000", Username: "alice"}, []string{}},
 	}
 	for _, c := range cases {
 		p, err := localPrincipal(c.u, c.groups)

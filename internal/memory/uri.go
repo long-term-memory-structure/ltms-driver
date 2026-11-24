@@ -26,8 +26,8 @@ const (
 	SchemeUnset Scheme = iota
 
 	// SchemeMem names a memory node. AUTHORED, and it may be SUPERSEDED —
-	// never overwritten and never deleted (A2 R-5): a node removed to remove
-	// its content also removes the record that a decision was made.
+	// never overwritten and never deleted (the memory design): a node removed
+	// to remove its content also removes the record that a decision was made.
 	SchemeMem
 
 	// SchemeTxt names a transcript. The PATH is authored; the BODY is FROZEN.
@@ -93,19 +93,20 @@ func Schemes() []Scheme {
 }
 
 // Day is the SUBJECT-TIME day segment of an address: the day of the session
-// being written about, never the day the writing happened. A2 §2.2 is the
-// whole of the reasoning — the authorship day lives in the seal, which is
-// caused, and the two are deliberately not derivable from each other, so a
-// consolidation that ran three days late is visible as exactly that.
+// being written about, never the day the writing happened. The memory design's
+// day-segment section is the whole of the reasoning — the authorship day lives
+// in the seal, which is caused, and the two are deliberately not derivable from
+// each other, so a consolidation that ran three days late is visible as exactly
+// that.
 //
-// ★ IT IS THREE INTS AND NOT A time.Time, AND I1 IS WHY. I1 is
-// ParseURI(u.String()) == u, an equality over the whole struct. time.Time is
-// comparable with == and compares WRONG for this purpose: it carries a
-// monotonic reading and a *Location, so a value from time.Now() never equals
-// the parsed value even when both name the same calendar day. A URI with a
-// time.Time field could not satisfy I1 even with a perfectly correct parser.
-// The constructors still take a time.Time, because that is what a caller has;
-// DayOf is the door where it narrows.
+// ★ IT IS THREE INTS AND NOT A time.Time, AND THE ROUND-TRIP RULE IS WHY. That
+// rule is ParseURI(u.String()) == u, an equality over the whole struct.
+// time.Time is comparable with == and compares WRONG for this purpose: it
+// carries a monotonic reading and a *Location, so a value from time.Now() never
+// equals the parsed value even when both name the same calendar day. A URI with
+// a time.Time field could not satisfy the round-trip rule even with a perfectly
+// correct parser. The constructors still take a time.Time, because that is what
+// a caller has; DayOf is the door where it narrows.
 type Day struct {
 	Year  int
 	Month int
@@ -115,7 +116,8 @@ type Day struct {
 // DayOf takes the calendar day of t IN ITS OWN LOCATION. It does not convert
 // to UTC: the caller decides which clock names the subject day, and a silent
 // conversion here would move a node between two directories depending on the
-// hour it was written — the authorship-time leak A2 §2.2 separates out.
+// hour it was written — the authorship-time leak the memory design's
+// day-segment section separates out.
 func DayOf(t time.Time) Day {
 	y, m, d := t.Date()
 	return Day{Year: y, Month: int(m), Dom: d}
@@ -180,12 +182,12 @@ func (l LineSpan) String() string {
 	return fmt.Sprintf("#L%d-L%d", l.From, l.To)
 }
 
-// closeSuffix is the directory-name suffix A2 §2.1 gives a memory node's
-// parent: "<session-id>.close". It is written down ONCE, here, because the
-// renderer and the parser must strip and add the same string, and because
-// NewURIMem refuses a session id that already ends in it — an id ending in
-// ".close" would make the directory name ambiguous, and an ambiguous segment
-// is not an address.
+// closeSuffix is the directory-name suffix the memory design's URI section
+// gives a memory node's parent: "<session-id>.close". It is written down ONCE,
+// here, because the renderer and the parser must strip and add the same string,
+// and because NewURIMem refuses a session id that already ends in it — an id
+// ending in ".close" would make the directory name ambiguous, and an ambiguous
+// segment is not an address.
 const closeSuffix = ".close"
 
 // transcriptExt and nodeExt are the leaf extensions of the two authored file
@@ -197,8 +199,9 @@ const (
 )
 
 // URI is a parsed address. Every field is comparable, so a URI is comparable
-// with ==, which is what makes I1 a property over the whole value rather than
-// a field-by-field comparison somebody has to keep in step with the struct.
+// with ==, which is what makes the round-trip rule a property over the whole
+// value rather than a field-by-field comparison somebody has to keep in step
+// with the struct.
 //
 // Which fields are populated is decided ENTIRELY by Scheme:
 //
@@ -224,8 +227,8 @@ type URI struct {
 }
 
 // NewURIMem builds a memory-node address and is the only door to one that
-// validates. The session id is checked for segment-hood, never against I10's
-// UTC pattern — see ErrNotASegment.
+// validates. The session id is checked for segment-hood, never against the
+// session-id rule's UTC pattern — see ErrNotASegment.
 func NewURIMem(authority ident.UUID, day Day, session string, ord int, slug string) (URI, error) {
 	u := URI{Scheme: SchemeMem, Authority: authority, Day: day, Session: session, Ordinal: ord, Slug: slug}
 	if err := u.validate(); err != nil {
@@ -261,7 +264,8 @@ func NewURIDag(authority ident.UUID, digest string) (URI, error) {
 // validate is the ONE place a URI's well-formedness is decided. The
 // constructors call it, and ParseURI calls it on the value it has assembled —
 // so a parsed URI and a constructed URI are held to exactly one grammar, and
-// I1 cannot be satisfied by a parser that is laxer than the constructor.
+// the round-trip rule cannot be satisfied by a parser that is laxer than the
+// constructor.
 func (u URI) validate() error {
 	if u.Scheme <= SchemeUnset || u.Scheme >= schemeMax {
 		return fmt.Errorf("%w: %d", ErrScheme, u.Scheme)
@@ -375,8 +379,8 @@ func (u URI) String() string {
 // published ruling verbatim: "the all-zero text parses to UUID{} and returns
 // no error; UUID{} is rejected by IsZero at the sites that care, not here, so
 // that the codec pair round-trips over every value of the type." Rejecting the
-// zero authority here would make I1 FALSE for a value the type admits.
-// Root.Resolve and NewRoot are the sites that care.
+// zero authority here would make the round-trip rule FALSE for a value the type
+// admits. Root.Resolve and NewRoot are the sites that care.
 func ParseURI(s string) (URI, error) {
 	scheme, rest, ok := strings.Cut(s, "://")
 	if !ok {
@@ -533,8 +537,9 @@ func fixedDigits(s string, n int) (int, error) {
 	return v, nil
 }
 
-// checkSegment is the single-path-segment predicate, and it is A2 I10's
-// segment half. It is used for the session id and for every task-path element.
+// checkSegment is the single-path-segment predicate, and it is the memory
+// design's session-id rule's segment half. It is used for the session id and
+// for every task-path element.
 func checkSegment(s string) error {
 	switch {
 	case s == "":
@@ -566,10 +571,11 @@ func checkSegment(s string) error {
 // disabled and the suite stayed green.
 const maxSlug = 64
 
-// checkSlug holds the leaf name to [a-z0-9-]{1,maxSlug}, the shape §2.1 names.
-// It is separate from Slugify: Slugify PRODUCES a slug from prose, this
-// ACCEPTS one, and the two are separate so that a slug arriving from a parsed
-// URI is held to the same shape as one this package generated.
+// checkSlug holds the leaf name to [a-z0-9-]{1,maxSlug}, the shape the memory
+// design's URI section names. It is separate from Slugify: Slugify PRODUCES a
+// slug from prose, this ACCEPTS one, and the two are separate so that a slug
+// arriving from a parsed URI is held to the same shape as one this package
+// generated.
 func checkSlug(s string) error {
 	if len(s) < 1 || len(s) > maxSlug {
 		return fmt.Errorf("%w: slug %q is %d bytes, want 1..%d", ErrMalformedURI, s, len(s), maxSlug)

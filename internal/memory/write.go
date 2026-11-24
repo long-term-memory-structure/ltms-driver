@@ -25,11 +25,12 @@ const (
 // CreateTranscript creates the transcript file for one session-day and
 // REFUSES a path that already exists.
 //
-// ★ THIS IS A2's I2, and the mechanism is O_CREATE|O_EXCL — one syscall, no
-// stat-then-open window, so two processes racing to create one transcript
-// produce one file and one ErrExists rather than two writers on one body.
+// ★ THIS IS THE MEMORY DESIGN'S WRITE-ONCE RULE, and the mechanism is
+// O_CREATE|O_EXCL — one syscall, no stat-then-open window, so two processes
+// racing to create one transcript produce one file and one ErrExists rather
+// than two writers on one body.
 //
-// ⚠ AND HERE IS THE HONEST SCOPE OF THE FENCE, because I2 is worded more
+// ⚠ AND HERE IS THE HONEST SCOPE OF THE FENCE, because that rule is worded more
 // broadly than any code in this package can deliver. O_EXCL fences the
 // CREATION of the address: the second Create of one transcript is an error.
 // It does NOT fence writes through a handle already held — the returned *os.File
@@ -67,13 +68,13 @@ func (r Root) CreateTranscript(day time.Time, session string) (*os.File, error) 
 // WriteNode writes one memory node's body at its address and REFUSES a path
 // that already exists.
 //
-// ★ THE REFUSAL IS A2's R-5, not a safety belt. 14(a) is "monotonically rising
-// additive only", and a node removed or overwritten to remove its content also
-// removes the record that a decision was made — after which the next
-// consolidation re-derives it from the transcript and writes it back, so the
-// deletion did not even hold. A node is SUPERSEDED: the writer authors a NEW
-// node whose front matter names this one, and the supersession is itself in
-// the append-only log.
+// ★ THE REFUSAL IS THE MEMORY DESIGN'S NO-DELETION RULE, not a safety belt.
+// 14(a) is "monotonically rising additive only", and a node removed or
+// overwritten to remove its content also removes the record that a decision was
+// made — after which the next consolidation re-derives it from the transcript
+// and writes it back, so the deletion did not even hold. A node is SUPERSEDED:
+// the writer authors a NEW node whose front matter names this one, and the
+// supersession is itself in the append-only log.
 //
 // ⛔ IT DOES NOT DECIDE WHAT THE BODY SAYS. body arrives from the caller and is
 // written unexamined. No summarisation, no compaction, no selection of what is
@@ -112,9 +113,9 @@ func (r Root) WriteNode(day time.Time, session string, ord int, slug string, bod
 // ⚠ IT IS THE ONE WRITER IN THIS PACKAGE THAT OVERWRITES, AND THE ASYMMETRY IS
 // THE POINT. A memory node and a transcript are AUTHORED, so a second write to
 // one address is two authors on one name and is refused. The sitemap is
-// AUTHORED BY NOBODY — it is a projection of the tree, and A2 §0.1⑤'s rule is
-// that nothing may be authored twice, not that nothing may be written twice.
-// Refusing to overwrite it would freeze the index against the tree it
+// AUTHORED BY NOBODY — it is a projection of the tree, and the memory design's
+// rule is that nothing may be authored twice, not that nothing may be written
+// twice. Refusing to overwrite it would freeze the index against the tree it
 // describes, which is the stale-index failure the whole design is arranged to
 // prevent.
 //

@@ -63,7 +63,7 @@ func (e *Entry) UnmarshalJSON(b []byte) error {
 // returns it can be called twice — once to write and once to compare — and the
 // comparison is the only thing that makes the index a PROJECTION rather than a
 // second store that can be fresh over a body that is stale. That comparison is
-// A2's I4, and Matches is it.
+// the memory design's projection rule, and Matches is it.
 type Sitemap struct {
 	entries []Entry
 }
@@ -80,7 +80,7 @@ func (s Sitemap) Entries() []Entry {
 // Len is the number of memory nodes projected. It is here so that a caller —
 // and a subject probe — can assert the population is NON-EMPTY before reading
 // anything as evidence: a comparison that passes over an empty tree has
-// measured nothing, and I4's own subject-probe column says so.
+// measured nothing, and the projection rule's own subject-probe column says so.
 func (s Sitemap) Len() int { return len(s.entries) }
 
 // Project walks the memory root and returns what is there.
@@ -162,8 +162,9 @@ func (r Root) uriOfNodePath(p string) (URI, error) {
 // per line, in Project's order, each line newline-terminated.
 //
 // It is deterministic — no map iteration, no timestamp, no host — because a
-// renderer that varied between two runs would make I4 fail over a tree nobody
-// touched, and a check that cries wolf is a check that gets turned off.
+// renderer that varied between two runs would make the projection rule fail
+// over a tree nobody touched, and a check that cries wolf is a check that gets
+// turned off.
 func (s Sitemap) Render() []byte {
 	var b bytes.Buffer
 	enc := json.NewEncoder(&b)
@@ -175,13 +176,14 @@ func (s Sitemap) Render() []byte {
 	return b.Bytes()
 }
 
-// Matches is A2's I4 as a predicate: the stored sitemap's bytes equal a fresh
-// projection's. It returns the two byte slices on mismatch so a caller can
-// print the diff rather than only the verdict.
+// Matches is the memory design's projection rule as a predicate: the stored
+// sitemap's bytes equal a fresh projection's. It returns the two byte slices on
+// mismatch so a caller can print the diff rather than only the verdict.
 //
 // ⚠ A MISSING sitemap.jsonl OVER A NON-EMPTY TREE IS A MISMATCH, not an
-// absence. That is the direction I4's subject-probe column exists to protect:
-// "a green over an empty tree is the failure this column exists for."
+// absence. That is the direction the projection rule's subject-probe column
+// exists to protect: "a green over an empty tree is the failure this column
+// exists for."
 func (r Root) Matches() (ok bool, want, got []byte, err error) {
 	sm, err := r.Project()
 	if err != nil {

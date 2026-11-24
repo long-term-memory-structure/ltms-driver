@@ -10,19 +10,20 @@ import (
 	"testing"
 )
 
-// ⛔⛔ THIS FILE IS THE FENCE FOR THE ABSENCES, AND IT IS ALSO WHERE A2 §9.2's
-// UNSWEPT PROBES ARE REPLACED.
+// ⛔⛔ THIS FILE IS THE FENCE FOR THE ABSENCES, AND IT IS ALSO WHERE THE MEMORY
+// DESIGN'S UNSWEPT PROBES ARE REPLACED.
 //
 // An absence cannot be tested by using it. No input exercises a field that is
 // not there and no call reaches a function nobody wrote, so each prohibition
 // below is tested by INSPECTING the package — by parsing its source into an
 // AST rather than by grepping its text.
 //
-// ★ THE INSTRUMENT IS THE FINDING. A2 §9.2 recorded that three times in one
-// document a `grep -c` over a Go symbol counted a COMMENT as code, entered it
-// as a class, and amended §4's probes — and a later measurement found that
-// the sweep reached §4 and stopped. R4's own instruments are still bare
-// name-greps over this package's files:
+// ★ THE INSTRUMENT IS THE FINDING. The memory design's own evidence recorded
+// that three times in one document a `grep -c` over a Go symbol counted a
+// COMMENT as code, entered it as a class, and amended its invariant table's
+// probes — and a later measurement found that the sweep reached that table and
+// stopped. The refusal list's own instruments are still bare name-greps over
+// this package's files:
 //
 //	N2: /usr/bin/grep -c 'S1.close\|consolidat' internal/memory/*.go   must be 0
 //	N6: /usr/bin/grep -rcE 'summari[sz]e|compact' internal/memory/     must be 0
@@ -35,8 +36,8 @@ import (
 // "route"; it is reported as 0 rather than folded into the claim, since a
 // count restated without re-running is the failure next door.
 //
-// A probe that fires on the sentence declaring the refusal is A2 §9.2's class
-// exactly, and declaring it swept did not sweep it.
+// A probe that fires on the sentence declaring the refusal is that recorded
+// class exactly, and declaring it swept did not sweep it.
 // TestTheNameGrepsInR4FireOnThisPackagesOwnDoc runs all three and records the
 // numbers; every fence in this file is anchored on SYNTAX instead.
 
@@ -93,25 +94,26 @@ func importsOf(f *ast.File) []string {
 }
 
 // ---------------------------------------------------------------------------
-// ⛔ ONE — I7, and the source arm covers what the build arm cannot.
+// ⛔ ONE — the import rule, and the source arm covers what the build arm cannot.
 // ---------------------------------------------------------------------------
 
-// TestNoForbiddenInternalImports is I7 plus its neighbours, and it is a SECOND
-// INSTRUMENT rather than a restatement of the first.
+// TestNoForbiddenInternalImports is the import rule plus its neighbours, and it
+// is a SECOND INSTRUMENT rather than a restatement of the first.
 //
-// ★ A2 I7's command is `go list -deps github.com/long-term-memory-structure/ltms-driver/internal/memory | grep -c
+// ★ The memory design's import rule's command is `go list -deps github.com/long-term-memory-structure/ltms-driver/internal/memory | grep -c
 // 'github.com/long-term-memory-structure/ltms-driver/internal/dag'` → 0. That command reads the package's dependency
 // closure, and `go list -deps` on a package DOES NOT INCLUDE ITS TEST
 // IMPORTS. So a _test.go file in this directory could import internal/dag,
-// couple the two packages, and I7's own command would still print 0. This arm
-// reads every file including the test files, which is the hole the build-level
-// check leaves. Both are run and both are pasted; neither replaces the other.
+// couple the two packages, and the import rule's own command would still print
+// 0. This arm reads every file including the test files, which is the hole the
+// build-level check leaves. Both are run and both are pasted; neither replaces
+// the other.
 func TestNoForbiddenInternalImports(t *testing.T) {
 	nonTest, testOnly := parseOurs(t)
 
-	// ⛔ Not ours, and not importable from here. dag is I7's subject; the rest
-	// are the packages whose direction would invert if this leaf reached for
-	// them.
+	// ⛔ Not ours, and not importable from here. dag is the import rule's
+	// subject; the rest are the packages whose direction would invert if this
+	// leaf reached for them.
 	forbidden := []string{
 		"github.com/long-term-memory-structure/ltms-driver/internal/dag",
 		"github.com/long-term-memory-structure/ltms-driver/internal/perm",
@@ -147,8 +149,8 @@ func TestTheImportListIsJustified(t *testing.T) {
 	allowed := map[string]string{
 		// The one internal import, and its whole content is the install UUID
 		// that every URI's authority segment renders. ident is itself a leaf
-		// ("IT IS A LEAF. It imports nothing internal"), so I7 cannot be
-		// violated through it.
+		// ("IT IS A LEAF. It imports nothing internal"), so the import rule
+		// cannot be violated through it.
 		"github.com/long-term-memory-structure/ltms-driver/internal/ident": "the install UUID that is the URI authority segment",
 		// mark cites a transcript by memory.URI; that is the whole of the
 		// dependency and it runs one way.
@@ -191,9 +193,10 @@ func TestTheImportListIsJustified(t *testing.T) {
 	t.Logf("non-test imports, all justified: %d distinct", len(seen))
 }
 
-// TestMarkCannotTouchTheFilesystem is A2 R-4 as a structural fact rather than
-// as a promise: "there is no Add, no store and no file" is enforced by the
-// mark package importing nothing that can open one.
+// TestMarkCannotTouchTheFilesystem is the memory design's rejection of a mark
+// store as a structural fact rather than as a promise: "there is no Add, no
+// store and no file" is enforced by the mark package importing nothing that can
+// open one.
 func TestMarkCannotTouchTheFilesystem(t *testing.T) {
 	fset := token.NewFileSet()
 	pkgs, err := parser.ParseDir(fset, "./mark", nil, parser.ParseComments)
@@ -221,10 +224,10 @@ func TestMarkCannotTouchTheFilesystem(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// ⛔ TWO — N2: no lifecycle trigger. This package says WHERE, never WHEN.
+// ⛔ TWO — no lifecycle trigger. This package says WHERE, never WHEN.
 // ---------------------------------------------------------------------------
 
-// TestNothingHereReadsAClock is N2 with a syntactic instrument.
+// TestNothingHereReadsAClock is that refusal with a syntactic instrument.
 //
 // A lifecycle trigger needs to know what time it is. This package takes a
 // time.Time as a PARAMETER — the subject day, handed in by the caller — and
@@ -267,14 +270,14 @@ func TestNothingHereReadsAClock(t *testing.T) {
 	}
 }
 
-// TestNoLifecycleOrSelectorDeclarations is N2 and N6 read off the DECLARED
-// NAMES rather than off the file's text.
+// TestNoLifecycleOrSelectorDeclarations is the lifecycle and selector refusals
+// read off the DECLARED NAMES rather than off the file's text.
 //
 // ⚠ The distinction the name-grep cannot make is the whole point: memory.go's
 // doc comment contains the word "consolidation" — in the sentence that REFUSES
-// to implement one — and R4's N2 grep counts it. This arm reads func, type,
-// var and const names out of the AST, so prose is invisible to it and a
-// declaration is not.
+// to implement one — and the refusal list's lifecycle grep counts it. This arm
+// reads func, type, var and const names out of the AST, so prose is invisible
+// to it and a declaration is not.
 func TestNoLifecycleOrSelectorDeclarations(t *testing.T) {
 	nonTest, _ := parseOurs(t)
 
@@ -366,15 +369,16 @@ func TestNoOrderingOnScheme(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// ⚠ FOUR — the three R4 name-greps, RUN, so the numbers are on the record.
+// ⚠ FOUR — the three name-greps of the refusal list, RUN, so the numbers are on
+// the record.
 // ---------------------------------------------------------------------------
 
-// TestTheNameGrepsInR4FireOnThisPackagesOwnDoc runs A2 R4's own instruments
-// and records what they print. It does NOT fail on them: the finding is that
-// the instrument is wrong, not that the package is.
+// TestTheNameGrepsInR4FireOnThisPackagesOwnDoc runs the memory design's own
+// refusal-list instruments and records what they print. It does NOT fail on
+// them: the finding is that the instrument is wrong, not that the package is.
 //
-// This is A2 §9.2's class, caught a fourth, fifth and sixth time, in the
-// section that declared it swept.
+// This is the class the memory design's own evidence recorded, caught a fourth,
+// fifth and sixth time, in the section that declared it swept.
 func TestTheNameGrepsInR4FireOnThisPackagesOwnDoc(t *testing.T) {
 	if _, err := exec.LookPath("/usr/bin/grep"); err != nil {
 		t.Skip("/usr/bin/grep is not available")

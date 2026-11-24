@@ -10,7 +10,8 @@ import (
 )
 
 // The three root directory names, relative to the install root, written down
-// once each. A2 §2.3's render is the authority for all three.
+// once each. The render in the memory design's on-disk layout is the authority
+// for all three.
 //
 // ⚠ tasks/ is under workspace/, not beside it. That is 12(b)'s "designated
 // task specific folder" and it is inside the sandbox root the file tools
@@ -35,9 +36,10 @@ const (
 // then produced would be well-formed text naming nothing.
 //
 // ⚠ NOTHING HERE IS REGISTERED. Memory(), Transcripts() and Tasks() are the
-// three strings A2 §5.1's M2 hands to perm.RegisterMemoryRoot. That function
-// does not exist and internal/perm is frozen, so producing the strings is the
-// whole of this package's part and a later integrator does the wiring.
+// three strings the memory design's boot step hands to perm.RegisterMemoryRoot.
+// That function does not exist and internal/perm is frozen, so producing the
+// strings is the whole of this package's part and a later integrator does the
+// wiring.
 type Root struct {
 	install string
 	id      ident.UUID
@@ -104,9 +106,9 @@ func (r Root) Roots() []string { return []string{r.Memory(), r.Transcripts(), r.
 // not an omission. A dag:// URI resolves to store/objects/<h[:2]>/<h>.json or
 // store/blobs/<h[:2]>/<h>, and that layout is internal/dag's — written down in
 // dag.objectPath and nowhere else. Spelling it a second time HERE, in the one
-// package that is forbidden by I7 to import dag, would put a copy of dag's
-// layout on the far side of a wall built precisely so the two cannot drift
-// into agreement-by-luck. A caller holding a dag:// citation resolves it
+// package that is forbidden by the import rule to import dag, would put a copy
+// of dag's layout on the far side of a wall built precisely so the two cannot
+// drift into agreement-by-luck. A caller holding a dag:// citation resolves it
 // through the store, which is the party that caused the name.
 func (r Root) Resolve(u URI) (string, error) {
 	if err := u.validate(); err != nil {
@@ -159,14 +161,15 @@ func (r Root) TranscriptPath(day time.Time, session string) (string, error) {
 }
 
 // URITranscript is the transcript address, with an optional line span. It is
-// the value a memory node CITES: A2 §2.5's deliberate absence is that a node
-// carries this URI and never a copy of the lines it names.
+// the value a memory node CITES: the deliberate absence in the memory design's
+// file formats is that a node carries this URI and never a copy of the lines it
+// names.
 func (r Root) URITranscript(day time.Time, session string, lines LineSpan) (URI, error) {
 	return NewURITxt(r.id, DayOf(day), session, lines)
 }
 
-// TaskDir is <install-root>/workspace/tasks/<name...>, and it is where A2's I8
-// lives.
+// TaskDir is <install-root>/workspace/tasks/<name...>, and it is where the
+// memory design's no-date rule lives.
 //
 // ⛔ NO ELEMENT OF name MAY BE DATE-SHAPED. 15(e) puts subagent work on the
 // NAME axis and deliberately off the time axis; a date segment under tasks/ is
@@ -175,13 +178,13 @@ func (r Root) URITranscript(day time.Time, session string, lines LineSpan) (URI,
 // grep over the tree can see the segment, the directory exists and something
 // has written into it.
 //
-// ⚠ AND THE CONSTRUCTOR IS STRICTER THAN A2 I8's OWN INTEGRATION GREP, on
-// purpose. That grep is /(19|20)[0-9]{2}(-?[0-9]{2}){0,2}(/|$), and it does
-// NOT match "s-20260901T175405.000Z" — which is the fourth case I8's unit arm
-// explicitly names — because the date is followed by "T" rather than by "/" or
-// end-of-string. isDateShaped below matches a date-shaped RUN anywhere in a
-// segment, so all four of I8's named cases are refused. The discrepancy is
-// stated here rather than fixed silently.
+// ⚠ AND THE CONSTRUCTOR IS STRICTER THAN THE NO-DATE RULE'S OWN INTEGRATION
+// GREP, on purpose. That grep is /(19|20)[0-9]{2}(-?[0-9]{2}){0,2}(/|$), and it
+// does NOT match "s-20260901T175405.000Z" — which is the fourth case that
+// rule's unit arm explicitly names — because the date is followed by "T" rather
+// than by "/" or end-of-string. isDateShaped below matches a date-shaped RUN
+// anywhere in a segment, so all four of that rule's named cases are refused.
+// The discrepancy is stated here rather than fixed silently.
 func (r Root) TaskDir(name ...string) (string, error) {
 	if len(name) == 0 {
 		return "", fmt.Errorf("%w: empty task name", ErrNotASegment)
@@ -206,9 +209,9 @@ func (r Root) TaskDir(name ...string) (string, error) {
 // ⚠ It is a SYNTACTIC predicate over digits and it is honest about its reach:
 // it cannot tell "2026-09-01" from a version number that happens to look like
 // one, and it will refuse "release-2024". That direction is the safe one here
-// — I8's failure mode is a date segment that got through, and a task named for
-// a year can be renamed, while a time axis that leaked back in cannot be
-// found by any instrument in this package.
+// — the no-date rule's failure mode is a date segment that got through, and a
+// task named for a year can be renamed, while a time axis that leaked back in
+// cannot be found by any instrument in this package.
 func isDateShaped(seg string) bool {
 	for i := 0; i+4 <= len(seg); i++ {
 		if !(seg[i] == '1' && seg[i+1] == '9' || seg[i] == '2' && seg[i+1] == '0') {

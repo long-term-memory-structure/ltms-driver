@@ -56,8 +56,8 @@ func TestNewRootRefusesWhatItCannotAddressFrom(t *testing.T) {
 
 // TestTheThreeRootsAreTheLayout pins the three strings a later integrator will
 // hand to perm.RegisterMemoryRoot — which is the whole of this package's part
-// in A2 §5.1's M2, since that function does not exist and internal/perm is
-// frozen.
+// in the memory design's boot step, since that function does not exist and
+// internal/perm is frozen.
 func TestTheThreeRootsAreTheLayout(t *testing.T) {
 	r, _ := testRoot(t)
 	in := r.Install()
@@ -226,13 +226,15 @@ func TestNodePathAndResolveCannotDrift(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// I8 — no path under workspace/tasks/ carries a date-shaped segment (15(e)).
+// The no-date rule — no path under workspace/tasks/ carries a date-shaped
+// segment (15(e)).
 // ---------------------------------------------------------------------------
 
-// TestTaskDirRefusesADateSegment is I8's unit arm, and it runs the four cases
-// I8 names by hand.
+// TestTaskDirRefusesADateSegment is the no-date rule's unit arm, and it runs
+// the four cases that rule names by hand.
 //
-// ⚠ THE FOURTH CASE IS THE ONE I8's OWN INTEGRATION GREP MISSES. That grep is
+// ⚠ THE FOURTH CASE IS THE ONE THE NO-DATE RULE'S OWN INTEGRATION GREP MISSES.
+// That grep is
 //
 //	/(19|20)[0-9]{2}(-?[0-9]{2}){0,2}(/|$)
 //

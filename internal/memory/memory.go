@@ -10,10 +10,11 @@
 //     standard library and NOTHING else of ours. Not perm, not dag, not
 //     session, not config. `go list -deps github.com/long-term-memory-structure/ltms-driver/internal/memory` reaching
 //     github.com/long-term-memory-structure/ltms-driver/internal/dag is a BUILD-LEVEL failure of the placement argument
-//     (A2 §0.1④ / I7), not a style complaint, so it is left as a build fact a
-//     reader can check with one command rather than as a promise in a comment.
-//     ident is the one internal import and it is here for one value: the
-//     install UUID that the authority segment of every URI renders.
+//     (the memory design's argument and its import rule), not a style
+//     complaint, so it is left as a build fact a reader can check with one
+//     command rather than as a promise in a comment. ident is the one internal
+//     import and it is here for one value: the install UUID that the authority
+//     segment of every URI renders.
 //
 //   - THE SCHEME WORD IS THE DISCIPLINE. mem:// is authored and may be
 //     SUPERSEDED, never overwritten. txt:// is an authored path over a FROZEN
@@ -35,26 +36,28 @@
 //     rather than a second content-bearing store. Project never reads
 //     sitemap.jsonl: there is no code path by which a stored index is an input.
 //
-// ⚠ THIS PACKAGE REGISTERS NOTHING. A2 §5.1's step M2 hands Memory(),
+// ⚠ THIS PACKAGE REGISTERS NOTHING. The design's boot step hands Memory(),
 // Transcripts() and Tasks() to perm.RegisterMemoryRoot at daemon boot. Those
 // three functions DO NOT EXIST — `go doc github.com/long-term-memory-structure/ltms-driver/internal/perm InScope` prints
 // "no symbol", and perm's own package doc says the path-containment half is
 // "NOT in this activation's build list". internal/perm is frozen. So this
 // package builds the address, the layout and the writers, and a later
 // integrator wires the boot. Nothing here calls a permission predicate and
-// nothing here decides who may write (A2 R4 N1).
+// nothing here decides who may write (the memory design's refusal list).
 //
 // ⛔ WHAT THIS PACKAGE DELIBERATELY DOES NOT DO, each with its owner:
 //
 //   - NO LIFECYCLE TRIGGER. It says WHERE a consolidation writes and never
-//     WHEN it runs. That is internal/session's, per A2 R4 N2.
+//     WHEN it runs. That is internal/session's, per the memory design's refusal
+//     list.
 //   - NO SELECTOR FOR WHAT IS WORTH REMEMBERING. No compaction, no
 //     summarisation, no ranking of insights. Deciding what is worth keeping
 //     belongs to the substrate's own judgement, and this package refuses it.
-//   - NO SEARCH, EMBEDDING OR RETRIEVAL INDEX (N7). Retrieval is tree, grep,
-//     the path, and the sitemap projection.
-//   - NO DELETION OR OVERWRITE OF A MEMORY NODE (A2 R-5). WriteNode opens
-//     O_EXCL. A node is superseded by a new node that names it, never edited.
+//   - NO SEARCH, EMBEDDING OR RETRIEVAL INDEX (the same list). Retrieval is
+//     tree, grep, the path, and the sitemap projection.
+//   - NO DELETION OR OVERWRITE OF A MEMORY NODE (the memory design). WriteNode
+//     opens O_EXCL. A node is superseded by a new node that names it, never
+//     edited.
 //
 // ⚠ AND ONE CLAIM THIS PACKAGE DOES NOT MAKE: memory/ is NOT the only durable
 // prose store on this tree. workspace/notes.md is durable, authored, and
@@ -80,10 +83,11 @@ var (
 	// scheme word carries the mutability rule, so a URI that fell back to one
 	// would be an address governed by a discipline nobody chose.
 	//
-	// ⚠ The spec spells the transcript scheme "txn" at §1.2 and §1.4 and
-	// "txt" from §2 onward, correcting itself in §2's opening line. "txt" is
-	// the one implemented; "txn" reads as "transaction" and is refused by this
-	// error like any other unknown word.
+	// ⚠ The spec spells the transcript scheme "txn" in its mark and
+	// history-read sections and "txt" from its layout section onward,
+	// correcting itself in that section's opening line. "txt" is the one
+	// implemented; "txn" reads as "transaction" and is refused by this error
+	// like any other unknown word.
 	ErrScheme = errors.New("memory: unknown URI scheme")
 
 	// ErrMalformedURI is the base of every other ParseURI refusal — a missing
@@ -98,17 +102,18 @@ var (
 	// it is empty, it contains "/", "\", a NUL or any other control byte, or
 	// it is "." or "..".
 	//
-	// ★ This is the half of A2's I10 that lives in THIS package. The other
-	// half — that a session id is minted in UTC — is a rule about
-	// internal/session's newID, which is not mine and is not asserted here.
+	// ★ This is the half of the memory design's session-id rule that lives in
+	// THIS package. The other half — that a session id is minted in UTC — is a
+	// rule about internal/session's newID, which is not mine and is not
+	// asserted here.
 	//
 	// ⚠ AND THE UTC PATTERN IS NOT APPLIED AS A PARSE RULE, deliberately.
-	// I10's regex is ^[a-z]+-[0-9]{8}T[0-9]{6}\.[0-9]{3}Z$ and it REJECTS ids
-	// this tree mints today: internal/session/subagent.go builds "%s.sub%d"
-	// off its parent's id, and A2's own layout renders a "<session>.close"
-	// directory. A parser enforcing that pattern would refuse to address files
-	// the tree already has. Segment-hood is the property that is actually
-	// load-bearing for an ADDRESS, and it is the property checked.
+	// That rule's regex is ^[a-z]+-[0-9]{8}T[0-9]{6}\.[0-9]{3}Z$ and it REJECTS
+	// ids this tree mints today: internal/session/subagent.go builds "%s.sub%d"
+	// off its parent's id, and the memory design's own layout renders a
+	// "<session>.close" directory. A parser enforcing that pattern would refuse
+	// to address files the tree already has. Segment-hood is the property that
+	// is actually load-bearing for an ADDRESS, and it is the property checked.
 	ErrNotASegment = errors.New("memory: value is not a single path segment")
 
 	// ErrForeignAuthority is Root.Resolve on a URI whose authority is not this
@@ -138,9 +143,10 @@ var (
 	// produce an impossible one.
 	ErrDay = errors.New("memory: day is out of range")
 
-	// ErrTaskDateSegment is TaskDir's refusal, and it is A2's I8 in one place:
-	// 15(e) puts subagent work on the NAME axis and off the time axis, so no
-	// path under workspace/tasks/ may carry a date-shaped segment.
+	// ErrTaskDateSegment is TaskDir's refusal, and it is the memory design's
+	// no-date rule in one place: 15(e) puts subagent work on the NAME axis and
+	// off the time axis, so no path under workspace/tasks/ may carry a
+	// date-shaped segment.
 	ErrTaskDateSegment = errors.New("memory: a task path may not carry a date segment")
 
 	// ErrNotResolvableHere is Root.Resolve on a dag:// URI. See Resolve's own
@@ -151,9 +157,10 @@ var (
 	ErrNotResolvableHere = errors.New("memory: this scheme does not resolve to a path in this package")
 
 	// ErrExists is a writer refusing a path that is already there. It is the
-	// mechanism of A2's I2 on the transcript side and of A2's R-5 on the
-	// memory-node side: both writers open O_CREATE|O_EXCL, so the second
-	// creation of one address is an error rather than a silent replacement.
+	// mechanism of the memory design's write-once rule on the transcript side
+	// and of its no-deletion rule on the memory-node side: both writers open
+	// O_CREATE|O_EXCL, so the second creation of one address is an error rather
+	// than a silent replacement.
 	ErrExists = errors.New("memory: the address is already written")
 
 	// ErrInstallRoot is NewRoot's refusal of a root it cannot address from —

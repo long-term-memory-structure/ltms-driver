@@ -12,12 +12,12 @@ import (
 )
 
 // ---------------------------------------------------------------------------
-// A2 §2.3 / clause 15(b) — THE RENDER, ACTUALLY RUN.
+// The memory design's on-disk layout / clause 15(b) — THE RENDER, ACTUALLY RUN.
 // ---------------------------------------------------------------------------
 //
-// §2.3 is the section whose whole claim is that its output is mechanically
-// checkable, and A2x measured that the output was a HAND-DRAWING: the command
-// it names is
+// The layout section is the section whose whole claim is that its output is
+// mechanically checkable, and a review of the memory design measured that the
+// output was a HAND-DRAWING: the command it names is
 //
 //	/usr/bin/tree -L 4 --noreport <install-root>/memory <install-root>/transcripts
 //
@@ -40,8 +40,8 @@ import (
 //     — RENDER A, the corrected two-argument command, which is what
 //     acceptance ⑨ actually names and which shows the two NEW roots; and
 //     — RENDER B, one argument at <install-root> and -L 6, which is the
-//     picture §2.3 drew, and which needs the deeper limit because every
-//     path gains the memory/ segment.
+//     picture the layout section drew, and which needs the deeper limit because
+//     every path gains the memory/ segment.
 //
 // The fixture is built by the package's own constructors — no path under
 // memory/, transcripts/ or workspace/tasks/ is spelled as a literal here — so
@@ -106,10 +106,11 @@ func TestTheLayoutRenders(t *testing.T) {
 	}
 	writeFileForTest(t, filepath.Join(td, "spec.md"), "spec\n")
 
-	// The neighbours §2.3 draws that this package does not own. They are
-	// fixture scaffolding, created as plain directories, and they are NOT a
-	// claim about those roots' layout — identity/ and run/ are A1's, store/
-	// is internal/dag's, workspace/handoffs/ is internal/session's.
+	// The neighbours the layout section draws that this package does not own.
+	// They are fixture scaffolding, created as plain directories, and they are
+	// NOT a claim about those roots' layout — identity/ and run/ are the
+	// identity design's, store/ is internal/dag's, workspace/handoffs/ is
+	// internal/session's.
 	for _, p := range []string{
 		"identity", "run", "store/objects/0a", "store/objects/f1",
 		"store/blobs/7c", "store/refs", "store/sessions/" + s1, "workspace/handoffs",
@@ -128,9 +129,9 @@ func TestTheLayoutRenders(t *testing.T) {
 		{"store/sessions/" + s1 + "/handoff.md", "h\n"},
 		{"workspace/handoffs/window-03.md", "w\n"},
 		// ⚠ AND THE PROSE STORE THAT ALREADY EXISTS. It is in the fixture
-		// deliberately: A2 §0.2 says no prose store exists today and that is
-		// false, and a render that quietly omitted notes.md would be this
-		// package agreeing with the false sentence. It sits in workspace/,
+		// deliberately: the memory design says no prose store exists today and
+		// that is false, and a render that quietly omitted notes.md would be
+		// this package agreeing with the false sentence. It sits in workspace/,
 		// its lifecycle is internal/session's, and nothing here manages it.
 		{"workspace/notes.md", "the notebook OUTLIVES this context window\n"},
 	} {
@@ -149,8 +150,8 @@ func TestTheLayoutRenders(t *testing.T) {
 		return s
 	}
 
-	// ⛔ THE COMMAND AS §2.3 WRITES IT, run first so the defect is on the
-	// record rather than described.
+	// ⛔ THE COMMAND AS THE LAYOUT SECTION WRITES IT, run first so the defect is
+	// on the record rather than described.
 	broken := run("§2.3 AS WRITTEN (-L 4)",
 		"-L", "4", "--noreport", r.Memory(), r.Transcripts())
 	if strings.Contains(broken, "0001-a-handoff-is-an-edge-not-a-break.md") {
@@ -178,16 +179,16 @@ func TestTheLayoutRenders(t *testing.T) {
 			t.Errorf("RENDER A does not contain %q", want)
 		}
 	}
-	// And it prints NEITHER of the roots §2.3's drawing showed, which is the
-	// half of the defect that a depth change cannot fix.
+	// And it prints NEITHER of the roots the layout section's drawing showed,
+	// which is the half of the defect that a depth change cannot fix.
 	for _, absent := range []string{"identity", "install.json", "lease.json", "log.jsonl", "handoffs"} {
 		if strings.Contains(a, absent) {
 			t.Errorf("RENDER A contains %q, which the two-argument form cannot print", absent)
 		}
 	}
 
-	// ⭐ RENDER B — the picture §2.3 actually drew: one argument, the install
-	// root, and -L 6 because every path gained the memory/ segment.
+	// ⭐ RENDER B — the picture the layout section actually drew: one argument,
+	// the install root, and -L 6 because every path gained the memory/ segment.
 	b := run("RENDER B — THE DRAWN PICTURE (-L 6, one argument)", "-L", "6", "--noreport", root)
 	for _, want := range []string{
 		"identity", "install.json", "run", "lease.json",

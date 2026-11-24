@@ -1,10 +1,11 @@
 // Package mark is the transcript CITATION: a line span in one frozen
 // transcript, derived by reading that transcript and never stored.
 //
-// ⛔ THERE IS NO Add, NO STORE AND NO FILE. A2 R-4 rejected marks.jsonl as an
-// artifact and accepted marks as a derivation, for one reason: a stored mark
-// is an authored index over an immutable body, which is the fresh-index-over-
-// stale-body shape, and this time over the file 15(c) calls ground truth.
+// ⛔ THERE IS NO Add, NO STORE AND NO FILE. The memory design rejected
+// marks.jsonl as an artifact and accepted marks as a derivation, for one
+// reason: a stored mark is an authored index over an immutable body, which is
+// the fresh-index-over-stale-body shape, and this time over the file 15(c)
+// calls ground truth.
 //
 //	A mark that cannot be re-derived from the transcript does not exist.
 //
@@ -12,39 +13,40 @@
 // way to obtain a Mark.
 //
 // ---------------------------------------------------------------------------
-// ★ I6, AND IT IS DOWNGRADED HERE RATHER THAN ASSERTED
+// ★ THE NO-TRANSCRIPT-TEXT RULE, AND IT IS DOWNGRADED HERE RATHER THAN ASSERTED
 // ---------------------------------------------------------------------------
 //
-// A2's I6 reads: "no transcript text can reach a memory node's body —
-// structurally, not by review", and the spec calls it mechanical twice (§0.3
-// "I6 forbids it mechanically", §2.5 "I6 checks this mechanically"). Its check
-// constrains a TYPE in this package. Its claim is about the BYTES OF A FILE
-// under memory/**. There is no path between the two, so no state of the world
-// falsifies the invariant while its test passes — which is not a strong
-// invariant, it is an unfalsifiable one.
+// The memory design's no-transcript-text rule reads: "no transcript text can
+// reach a memory node's body — structurally, not by review", and the spec calls
+// it mechanical twice ("[the rule] forbids it mechanically", "[the rule] checks
+// this mechanically"). Its check constrains a TYPE in this package. Its claim
+// is about the BYTES OF A FILE under memory/**. There is no path between the
+// two, so no state of the world falsifies the invariant while its test passes —
+// which is not a strong invariant, it is an unfalsifiable one.
 //
 // ⟹ IT IS SPLIT, and only the half that can fail is claimed:
 //
-//   - I6a — KEPT, NARROWED, AND REALLY CHECKED. Nothing in this package can
-//     carry transcript text. Mark's field set is exactly {URI, From, To}; URI's
-//     own string fields are address components and nothing else; and Scan's
-//     return value, walked to every string it transitively contains, never
-//     holds a byte that came out of the reader. All three are asserted by
-//     reflection over the live types and values in mark_test.go, so ADDING a
-//     Text field, or capturing a line into any existing one, turns the suite
-//     RED. That is a falsifier, and it is the falsifier I6's original check
-//     did not have.
+//   - THE MARK HALF — KEPT, NARROWED, AND REALLY CHECKED. Nothing in this
+//     package can carry transcript text. Mark's field set is exactly {URI,
+//     From, To}; URI's own string fields are address components and nothing
+//     else; and Scan's return value, walked to every string it transitively
+//     contains, never holds a byte that came out of the reader. All three are
+//     asserted by reflection over the live types and values in mark_test.go, so
+//     ADDING a Text field, or capturing a line into any existing one, turns the
+//     suite RED. That is a falsifier, and it is the falsifier the rule's
+//     original check did not have.
 //
-//   - I6b — NOT CLAIMED HERE. "No transcript text reaches a memory node's
-//     body" is a property of the bytes under memory/**, and neither this
+//   - THE memory/ HALF — NOT CLAIMED HERE. "No transcript text reaches a memory
+//     node's body" is a property of the bytes under memory/**, and neither this
 //     package nor internal/memory can enforce it: memory.Root.WriteNode takes
 //     the body from its caller and writes it unexamined, and a caller that
-//     pastes forty transcript lines into that argument has violated I6 without
-//     touching a line of either package. Enforcing it needs a check that reads
-//     a node body AND the transcript it cites — the same two-file shape as I5's
-//     verify arm, at LIVE stage, in a package permitted to read the DAG.
-//     ⟹ I6b's owner is `driver memory verify`, and it is UNBUILT. It is
-//     recorded as unbuilt rather than left standing as a compile-stage claim.
+//     pastes forty transcript lines into that argument has violated the rule
+//     without touching a line of either package. Enforcing it needs a check
+//     that reads a node body AND the transcript it cites — the same two-file
+//     shape as the seal rule's verify arm, at LIVE stage, in a package
+//     permitted to read the DAG. ⟹ the memory/ half's owner is
+//     `driver memory verify`, and it is UNBUILT. It is recorded as unbuilt
+//     rather than left standing as a compile-stage claim.
 //
 // What survives, stated so that a reader can check it rather than trust it:
 // BETWEEN THESE TWO PACKAGES THERE IS NO DATA PATH FROM TRANSCRIPT BYTES TO A
@@ -65,10 +67,10 @@ import (
 )
 
 // ErrNotATranscript is Scan's refusal of a reader whose lines are not the
-// one-JSON-object-per-turn shape A2 §2.5 gives a transcript. It is an error
-// rather than a skipped line because a line Scan could not read is a line
-// whose marks are silently absent, and an absent mark is indistinguishable
-// from an insight nobody had.
+// one-JSON-object-per-turn shape the memory design's file formats give a
+// transcript. It is an error rather than a skipped line because a line Scan
+// could not read is a line whose marks are silently absent, and an absent mark
+// is indistinguishable from an insight nobody had.
 var ErrNotATranscript = errors.New("mark: not a transcript line")
 
 // ErrNotATranscriptURI is Scan's refusal of a URI that is not a txt:// address
@@ -89,8 +91,9 @@ var ErrNotATranscriptURI = errors.New("mark: the subject is not a whole-transcri
 //
 // From and To are ONE-BASED and INCLUSIVE, matching the "#L12-L40" fragment
 // and matching what an editor shows. They are line numbers in the transcript
-// as written, which is why §2.5's "line numbers are stable" is load-bearing:
-// the body is frozen, so a number recorded today addresses the same line later.
+// as written, which is why the memory design's "line numbers are stable" is
+// load-bearing: the body is frozen, so a number recorded today addresses the
+// same line later.
 type Mark struct {
 	URI      memory.URI
 	From, To int
@@ -112,16 +115,16 @@ const markKey = "mark"
 // turn is the only shape Scan reads out of a transcript line, and it is the
 // whole of it: one boolean. Every other key in the object — role, content,
 // tool results, the prose itself — is left in the decoder and never enters a
-// Go value this package holds. That is I6a at the level of the data structure
-// rather than at the level of anyone's care.
+// Go value this package holds. That is the no-transcript-text rule's mark half
+// at the level of the data structure rather than at the level of anyone's care.
 type turn struct {
 	Mark bool `json:"mark"`
 }
 
 // Scan derives the marks in one transcript.
 //
-// ⚠ THE SIGNATURE TAKES THE SUBJECT URI, AND A2 §1.2's DOES NOT. §1.2 gives
-// `Scan(transcript io.Reader) ([]Mark, error)` while the type it returns
+// ⚠ THE SIGNATURE TAKES THE SUBJECT URI, AND THE MEMORY DESIGN'S DOES NOT. It
+// gives `Scan(transcript io.Reader) ([]Mark, error)` while the type it returns
 // carries `URI memory.URI` — so the specified signature can only ever produce
 // Marks whose URI is the zero value, and a zero URI is refused by ParseURI and
 // by memory.Root.Resolve alike. Every value it could return would be
@@ -129,10 +132,10 @@ type turn struct {
 // specified signature, made on purpose and said here rather than silently.
 //
 // The rule, and it is the whole rule: a transcript is one JSON object per line
-// (§2.5); a line whose object carries "mark": true is marked; a MAXIMAL RUN of
-// consecutive marked lines is ONE Mark spanning it. Runs collapse because an
-// insight that spans four turns is one insight, and four adjacent citations of
-// one thought are four names for it.
+// (the memory design's file formats); a line whose object carries "mark": true
+// is marked; a MAXIMAL RUN of consecutive marked lines is ONE Mark spanning it.
+// Runs collapse because an insight that spans four turns is one insight, and
+// four adjacent citations of one thought are four names for it.
 //
 // Line numbers are one-based and count EVERY line, marked or not, so a Mark's
 // span addresses the transcript as a file — which is what makes it survive

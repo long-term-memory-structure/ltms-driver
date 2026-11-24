@@ -11,10 +11,11 @@ import (
 )
 
 // ---------------------------------------------------------------------------
-// I4 — sitemap.jsonl is a PROJECTION: its bytes equal Project().Render().
+// The projection rule — sitemap.jsonl is a PROJECTION: its bytes equal
+// Project().Render().
 // ---------------------------------------------------------------------------
 
-// TestSitemapIsRegenerable is I4's unit half. The live half is
+// TestSitemapIsRegenerable is the projection rule's unit half. The live half is
 // `driver memory verify` arm 1, which is not this package's and is UNBUILT.
 func TestSitemapIsRegenerable(t *testing.T) {
 	r, _ := testRoot(t)
@@ -42,8 +43,8 @@ func TestSitemapIsRegenerable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// ⚠ THE SUBJECT PROBE FIRST. I4's own column says it: "a green over an
-	// empty tree is the failure this column exists for."
+	// ⚠ THE SUBJECT PROBE FIRST. The projection rule's own column says it: "a
+	// green over an empty tree is the failure this column exists for."
 	if sm.Len() != 4 {
 		t.Fatalf("the projection has %d entries, want 4 — everything below would be green over nothing", sm.Len())
 	}
@@ -220,8 +221,8 @@ func TestProjectOverAnAbsentRootIsEmptyAndNotAnError(t *testing.T) {
 		t.Errorf("Render of an empty projection is %q, want empty", sm.Render())
 	}
 	// ⚠ And Matches over an EMPTY tree with no index reads TRUE, which is
-	// correct and is exactly why I4's subject probe exists: a caller must
-	// assert the population before reading this green as evidence.
+	// correct and is exactly why the projection rule's subject probe exists: a
+	// caller must assert the population before reading this green as evidence.
 	ok, _, _, err := r.Matches()
 	if err != nil {
 		t.Fatal(err)
@@ -355,8 +356,8 @@ func TestTheProjectionIsOrderedByAddressNotByWalk(t *testing.T) {
 
 // TestProjectRefusesAnUnaddressableFile is the direction the walk must not
 // swallow: a .md file under memory/ that no URI can name is an ERROR, because
-// silently skipping it would make the projection quietly incomplete and I4
-// would still read green.
+// silently skipping it would make the projection quietly incomplete and the
+// projection rule would still read green.
 func TestProjectRefusesAnUnaddressableFile(t *testing.T) {
 	r, _ := testRoot(t)
 	when := time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)

@@ -11,8 +11,8 @@ import (
 )
 
 // ---------------------------------------------------------------------------
-// I1 — ParseURI(u.String()) == u for every constructible u, and ParseURI
-// refuses an unknown scheme.
+// The round-trip rule — ParseURI(u.String()) == u for every constructible u,
+// and ParseURI refuses an unknown scheme.
 // ---------------------------------------------------------------------------
 
 // gen is the generator for the property test. It is SEEDED FROM A CONSTANT, so
@@ -21,16 +21,17 @@ import (
 const genSeed = 0x0a2c8
 
 // randomURI produces a value from the constructors, never by filling the
-// struct. That is the definition of "constructible" I1 quantifies over: a
-// hand-built URI can carry a field its scheme has no place to render, and the
-// round trip is not claimed for one — see TestURIHandBuiltMalformedDoesNotRoundTrip,
-// which asserts the parser REPORTS such a value rather than accepting it.
+// struct. That is the definition of "constructible" the round-trip rule
+// quantifies over: a hand-built URI can carry a field its scheme has no place
+// to render, and the round trip is not claimed for one — see
+// TestURIHandBuiltMalformedDoesNotRoundTrip, which asserts the parser REPORTS
+// such a value rather than accepting it.
 func randomURI(t *testing.T, rng *rand.Rand) URI {
 	t.Helper()
 	var auth ident.UUID
 	// Byte 0 is drawn from the full range including zero, so the all-zero
-	// authority is in the population — ParseURI's parse is syntactic and I1
-	// must hold over it. See ParseURI's comment.
+	// authority is in the population — ParseURI's parse is syntactic and the
+	// round-trip rule must hold over it. See ParseURI's comment.
 	for i := range auth {
 		auth[i] = byte(rng.Intn(256))
 	}
@@ -77,9 +78,9 @@ func randomURI(t *testing.T, rng *rand.Rand) URI {
 func randomSession(rng *rand.Rand) string {
 	// Three real shapes plus a fuzzed one. The first is what newID mints, the
 	// second is what subagent.go mints TODAY off its parent's id, and the
-	// third is the shape A2 I10's regex rejects — all three must be
-	// addressable, because refusing to address a file the tree already has is
-	// not a fence, it is a blind spot.
+	// third is the shape the memory design's session-id regex rejects — all
+	// three must be addressable, because refusing to address a file the tree
+	// already has is not a fence, it is a blind spot.
 	switch rng.Intn(4) {
 	case 0:
 		return "s-20260901T175405.000Z"
@@ -119,14 +120,15 @@ func randomSlug(rng *rand.Rand) string {
 	return s
 }
 
-// TestURIRoundTrips is I1, as a property over generated values.
+// TestURIRoundTrips is the round-trip rule, as a property over generated
+// values.
 func TestURIRoundTrips(t *testing.T) {
 	rng := rand.New(rand.NewSource(genSeed))
 	const n = 5000
 
 	// ⚠ The population is asserted before the property. A property test that
 	// generated nothing would pass, and a green over an empty population has
-	// measured nothing — A2 §4's own subject-probe rule.
+	// measured nothing — the memory design's own subject-probe rule.
 	seen := map[Scheme]int{}
 	for i := 0; i < n; i++ {
 		u := randomURI(t, rng)
@@ -154,8 +156,9 @@ func TestURIRoundTrips(t *testing.T) {
 }
 
 // TestParseURIRefusesUnknownScheme asserts an ERROR, not a value. This is the
-// half of I1 that a round-trip test cannot reach: a parser that defaulted an
-// unknown scheme to mem would round-trip perfectly and would be wrong.
+// half of the round-trip rule that a round-trip test cannot reach: a parser
+// that defaulted an unknown scheme to mem would round-trip perfectly and would
+// be wrong.
 func TestParseURIRefusesUnknownScheme(t *testing.T) {
 	id, err := ident.NewUUID()
 	if err != nil {
@@ -232,14 +235,15 @@ func TestParseURIRefusesMalformed(t *testing.T) {
 	}
 }
 
-// TestURIHandBuiltMalformedDoesNotRoundTrip is the honest boundary of I1, and
-// it is the test that FOUND the defect String now carries a fence against.
+// TestURIHandBuiltMalformedDoesNotRoundTrip is the honest boundary of the
+// round-trip rule, and it is the test that FOUND the defect String now carries
+// a fence against.
 //
-// I1 quantifies over CONSTRUCTIBLE values. A URI assembled field by field can
-// hold a fact its scheme has no place to render — a slug on a dag address, a
-// line span on a mem address. Rendering such a value BY FIELD produced a
-// perfectly valid address with the extra field silently dropped, and ParseURI
-// accepted it: this test went red on exactly that, against the first
+// That rule quantifies over CONSTRUCTIBLE values. A URI assembled field by
+// field can hold a fact its scheme has no place to render — a slug on a dag
+// address, a line span on a mem address. Rendering such a value BY FIELD
+// produced a perfectly valid address with the extra field silently dropped, and
+// ParseURI accepted it: this test went red on exactly that, against the first
 // implementation. String now renders an invalid URI as invalidURIText, so the
 // malformation is reported rather than laundered into a plausible name.
 func TestURIHandBuiltMalformedDoesNotRoundTrip(t *testing.T) {
@@ -302,10 +306,10 @@ func TestSchemeHasNoOrdering(t *testing.T) {
 	}
 }
 
-// TestDayIsSubjectTimeAndComparable pins the two properties I1 depends on: a
-// Day is comparable with == across construction routes, and DayOf takes the
-// day in the value's OWN location rather than converting to UTC — A2 §2.2's
-// separation of subject time from authorship time.
+// TestDayIsSubjectTimeAndComparable pins the two properties the round-trip rule
+// depends on: a Day is comparable with == across construction routes, and DayOf
+// takes the day in the value's OWN location rather than converting to UTC — the
+// memory design's separation of subject time from authorship time.
 func TestDayIsSubjectTimeAndComparable(t *testing.T) {
 	built, err := NewDay(2026, 9, 1)
 	if err != nil {
@@ -333,9 +337,10 @@ func TestDayIsSubjectTimeAndComparable(t *testing.T) {
 	}
 }
 
-// TestSessionIDIsOneSegment is the half of A2's I10 that lives in this
-// package. The other half — the UTC pattern — is internal/session's newID and
-// is deliberately NOT asserted here; see ErrNotASegment's comment.
+// TestSessionIDIsOneSegment is the half of the memory design's session-id rule
+// that lives in this package. The other half — the UTC pattern — is
+// internal/session's newID and is deliberately NOT asserted here; see
+// ErrNotASegment's comment.
 func TestSessionIDIsOneSegment(t *testing.T) {
 	id, err := ident.NewUUID()
 	if err != nil {
@@ -361,9 +366,9 @@ func TestSessionIDIsOneSegment(t *testing.T) {
 	if _, err := NewURITxt(id, day, "s-1"+closeSuffix, LineSpan{}); err != nil {
 		t.Errorf("NewURITxt refused the close session's own transcript: %v", err)
 	}
-	// ⚠ AND THE IDS THIS TREE MINTS TODAY MUST BE ADDRESSABLE. A2 I10's regex
-	// rejects both of these; a parser that enforced it could not name files
-	// the store already writes.
+	// ⚠ AND THE IDS THIS TREE MINTS TODAY MUST BE ADDRESSABLE. The memory
+	// design's session-id regex rejects both of these; a parser that enforced
+	// it could not name files the store already writes.
 	for _, good := range []string{
 		"s-20260901T175405.000Z",      // newID's target format
 		"s-20260901T175405.000Z.sub1", // subagent.go:45 today

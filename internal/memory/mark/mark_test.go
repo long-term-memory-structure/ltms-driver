@@ -79,8 +79,9 @@ func TestScanDerivesRunsAsSingleMarks(t *testing.T) {
 	}
 }
 
-// TestScanIsRederivable is R-4's whole argument as a test: running Scan twice
-// over the same bytes gives the same marks, so nothing needs to be stored.
+// TestScanIsRederivable is the memory design's whole argument against a mark
+// store, as a test: running Scan twice over the same bytes gives the same
+// marks, so nothing needs to be stored.
 func TestScanIsRederivable(t *testing.T) {
 	u := subject(t)
 	transcript := `{"a":1,"mark":true}` + "\n" + `{"b":2}` + "\n" + `{"c":3,"mark":true}` + "\n"
@@ -169,19 +170,19 @@ func TestMarkURICarriesNoSpan(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// ⛔ I6a — NARROWED, AND REALLY CHECKED.
+// ⛔ THE NO-TRANSCRIPT-TEXT RULE'S MARK HALF — NARROWED, AND REALLY CHECKED.
 //
 // The claim asserted here is exactly this and no more: NOTHING IN THIS PACKAGE
-// CAN CARRY TRANSCRIPT TEXT. The system-level claim I6 is worded as — no
+// CAN CARRY TRANSCRIPT TEXT. The system-level claim the rule is worded as — no
 // transcript text reaches a memory node's BODY — is NOT asserted, because
 // memory.Root.WriteNode takes its body from a caller this package cannot see.
-// See the package doc for I6b's owner.
+// See the package doc for the memory/ half's owner.
 // ---------------------------------------------------------------------------
 
-// TestMarkCarriesNoContent is I6a's structural half, and it is the arm A2's
-// original check was missing a falsifier for. It reads the LIVE TYPE: adding a
-// Text field to Mark, or widening any existing field to a string, turns this
-// red.
+// TestMarkCarriesNoContent is the mark half's structural half, and it is the
+// arm the memory design's original check was missing a falsifier for. It reads
+// the LIVE TYPE: adding a Text field to Mark, or widening any existing field to
+// a string, turns this red.
 func TestMarkCarriesNoContent(t *testing.T) {
 	mt := reflect.TypeOf(Mark{})
 	if mt.Kind() != reflect.Struct {
@@ -223,9 +224,9 @@ func TestMarkCarriesNoContent(t *testing.T) {
 	}
 }
 
-// TestScanReturnsNoTranscriptBytes is I6a's VALUE half, and it is the one that
-// makes the invariant falsifiable against a state of the world rather than
-// against a struct definition.
+// TestScanReturnsNoTranscriptBytes is the mark half's VALUE half, and it is the
+// one that makes the invariant falsifiable against a state of the world rather
+// than against a struct definition.
 //
 // The transcript is seeded with a token that appears nowhere else. Every string
 // reachable from Scan's return value — transitively, through the URI, through
@@ -321,10 +322,10 @@ func walkStrings(v reflect.Value, visit func(path, s string)) {
 	rec(v, v.Type().Name())
 }
 
-// TestNoStoreInThisPackage is R-4 as an absence: there is no Add, no store and
-// no file. An absence cannot be tested by using it, so the package's own
-// exported surface is read — the register is internal/perm's
-// prohibitions_test.go.
+// TestNoStoreInThisPackage is the memory design's rejection of a mark store as
+// an absence: there is no Add, no store and no file. An absence cannot be
+// tested by using it, so the package's own exported surface is read — the
+// register is internal/perm's prohibitions_test.go.
 func TestNoStoreInThisPackage(t *testing.T) {
 	// Reflection can see the methods on the one type this package declares.
 	mt := reflect.TypeOf(Mark{})

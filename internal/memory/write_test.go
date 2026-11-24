@@ -21,19 +21,20 @@ func writeFileForTest(t *testing.T, p, body string) {
 }
 
 // ---------------------------------------------------------------------------
-// I2 — a txt:// body is never rewritten. One write, then frozen.
+// The write-once rule — a txt:// body is never rewritten. One write, then
+// frozen.
 // ---------------------------------------------------------------------------
 
-// TestTranscriptWriteRefusesExistingPath is I2's unit arm.
+// TestTranscriptWriteRefusesExistingPath is the write-once rule's unit arm.
 //
 // ⚠ IT ASSERTS THE FENCE THIS PACKAGE ACTUALLY HAS, WHICH IS NARROWER THAN
-// I2's WORDING. O_CREATE|O_EXCL fences the CREATION of the address: a second
-// CreateTranscript for one session-day is an error. It does not fence writes
-// through the handle the FIRST caller holds — that handle is how a live
-// session appends its turns. The remaining half is I5's, at live stage, in a
-// package permitted to read the DAG. This test asserts the half that is real
-// and the sub-test below asserts, as a fact rather than as a hope, that the
-// other half is NOT covered here.
+// THE WRITE-ONCE RULE'S WORDING. O_CREATE|O_EXCL fences the CREATION of the
+// address: a second CreateTranscript for one session-day is an error. It does
+// not fence writes through the handle the FIRST caller holds — that handle is
+// how a live session appends its turns. The remaining half is the seal rule's,
+// at live stage, in a package permitted to read the DAG. This test asserts the
+// half that is real and the sub-test below asserts, as a fact rather than as a
+// hope, that the other half is NOT covered here.
 func TestTranscriptWriteRefusesExistingPath(t *testing.T) {
 	r, _ := testRoot(t)
 	when := time.Date(2026, 9, 1, 17, 54, 5, 0, time.UTC)
@@ -91,7 +92,8 @@ func TestTranscriptWriteRefusesExistingPath(t *testing.T) {
 	t.Run("the fence's honest limit, asserted rather than assumed", func(t *testing.T) {
 		// A caller that still holds the first handle can write more. This is
 		// not a defect — it is how a session appends its turns — and it is
-		// asserted here so that nobody reads I2's wording as covering it.
+		// asserted here so that nobody reads the write-once rule's wording as
+		// covering it.
 		g, err := os.OpenFile(p, os.O_APPEND|os.O_WRONLY, fileMode)
 		if err != nil {
 			t.Fatal(err)
@@ -113,8 +115,8 @@ func TestTranscriptWriteRefusesExistingPath(t *testing.T) {
 	})
 }
 
-// TestWriteNodeRefusesOverwrite is A2 R-5 as a mechanism: a memory node is
-// superseded, never edited and never deleted.
+// TestWriteNodeRefusesOverwrite is the memory design's no-deletion rule as a
+// mechanism: a memory node is superseded, never edited and never deleted.
 func TestWriteNodeRefusesOverwrite(t *testing.T) {
 	r, _ := testRoot(t)
 	when := time.Date(2026, 9, 1, 17, 54, 5, 0, time.UTC)

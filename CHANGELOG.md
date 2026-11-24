@@ -2,7 +2,7 @@
 
 ## 1.0.0 (not yet released)
 
-ltms-driver is an agent session driver written in Go. Each session is one context window. When a window is nearly full, the driver does not compact it: the window gets one last turn, without tools, to write a handoff document for its successor, and that document becomes part of the next window's system prompt. It works across providers at a low level: it talks to each provider (Anthropic, DeepSeek, xAI and Google Gemini) over that provider's own HTTP API, with no provider SDK, and keeps the transcript in a provider-neutral form that it renders into the provider's format for every call, so a window can switch to another provider's model, and after a handoff the next window keeps that model. Every event is kept in an append-only store whose nodes are named by their SHA-256 hashes.
+ltms-driver is an agent session driver written in Go, designed first for the handoff from one context window to the next, and second for working across providers at the HTTP level, with no provider SDK. Each session is one context window. When a window is nearly full, the driver does not compact it: the window gets one last turn, without tools, to write a handoff document for its successor, and that document becomes part of the next window's system prompt. It talks to Anthropic, DeepSeek, xAI and Google Gemini, each over that provider's own HTTP API, and keeps the transcript in a provider-neutral form that it renders into the provider's format for every call, so a window can switch to another provider's model, and after a handoff the next window keeps that model. Every event is kept in an append-only store whose nodes are named by their SHA-256 hashes.
 
 ### What 1.0 holds
 

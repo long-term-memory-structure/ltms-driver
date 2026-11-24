@@ -4,7 +4,9 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -137,6 +139,48 @@ func TestNoForbiddenInternalImports(t *testing.T) {
 	}
 	check("non-test", nonTest)
 	check("TEST — invisible to `go list -deps`", testOnly)
+
+	// The positive control: each forbidden path is a package of this module, as `go list` prints the module's
+	// packages under internal/. A path that named no package, the path before a rename say, matched no import, and
+	// this test passed.
+	cmd := exec.Command("go", "list", "./internal/...")
+	cmd.Dir = moduleRoot(t)
+	out, err := cmd.Output()
+	if err != nil {
+		var stderr []byte
+		if exit, ok := err.(*exec.ExitError); ok {
+			stderr = exit.Stderr
+		}
+		t.Fatalf("go list ./internal/... in %s failed, so the forbidden paths are unchecked: %v\n%s", cmd.Dir, err, stderr)
+	}
+	listed := map[string]bool{}
+	for _, p := range strings.Fields(string(out)) {
+		listed[p] = true
+	}
+	for _, bad := range forbidden {
+		if !listed[bad] {
+			t.Errorf("%s is not among the %d packages `go list ./internal/...` prints, so no import can match it", bad, len(listed))
+		}
+	}
+}
+
+// moduleRoot walks up from the test's working directory to the go.mod.
+func moduleRoot(t *testing.T) string {
+	t.Helper()
+	dir, err := os.Getwd()
+	if err != nil {
+		t.Fatalf("getting the working directory: %v", err)
+	}
+	for {
+		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
+			return dir
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			t.Fatal("walked to the filesystem root without finding a go.mod")
+		}
+		dir = parent
+	}
 }
 
 // TestTheImportListIsJustified makes "keep the import list minimal and justify

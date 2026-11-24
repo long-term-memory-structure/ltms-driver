@@ -1,10 +1,12 @@
 package ident
 
 import (
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"reflect"
 	"sort"
@@ -287,22 +289,69 @@ func TestOpenTakesTheAuthorityAsAParameter(t *testing.T) {
 // dependency acquired by a test file is not a dependency of the package, and is
 // deliberately out of scope.
 func TestThePackageIsStillALeaf(t *testing.T) {
+	// The positive control: an import of this module, its path as go.mod's module line names it, draws the one
+	// complaint for an internal import. A prefix that named no module, the path before a rename say, matched no
+	// import, and this test passed.
+	own := modulePathFromGoMod(t) + "/internal/owneronly"
+	if got := leafFaults("x.go", own); len(got) != 1 || !strings.Contains(got[0], "it imports nothing internal") {
+		t.Errorf("an import of %s draws %q, want the one complaint for an internal import", own, got)
+	}
 	for name, f := range ownSource(t) {
 		for _, imp := range f.Imports {
 			path, err := strconv.Unquote(imp.Path.Value)
 			if err != nil {
 				t.Fatalf("%s: unquoting an import: %v", name, err)
 			}
-			if strings.HasPrefix(path, "github.com/long-term-memory-structure/ltms-driver/") {
-				t.Errorf("%s imports %s. This package is the thing the rings are drawn around, and it imports nothing internal", name, path)
-				continue
-			}
-			// A third-party module path has a dot in its first segment; the
-			// standard library never does.
-			if first, _, _ := strings.Cut(path, "/"); strings.Contains(first, ".") {
-				t.Errorf("%s imports %s — this tree's first third-party dependency, landing in the package that argues the fence must be outside the process", name, path)
+			for _, fault := range leafFaults(name, path) {
+				t.Error(fault)
 			}
 		}
+	}
+}
+
+// leafFaults: what is wrong with the import of path by the file name, in a package that imports nothing of this module
+// and no third-party module.
+func leafFaults(name, path string) []string {
+	if strings.HasPrefix(path, "github.com/long-term-memory-structure/ltms-driver/") {
+		return []string{fmt.Sprintf("%s imports %s. This package is the thing the rings are drawn around, and it imports nothing internal", name, path)}
+	}
+	// A third-party module path has a dot in its first segment; the
+	// standard library never does.
+	if first, _, _ := strings.Cut(path, "/"); strings.Contains(first, ".") {
+		return []string{fmt.Sprintf("%s imports %s — this tree's first third-party dependency, landing in the package that argues the fence must be outside the process", name, path)}
+	}
+	return nil
+}
+
+// modulePathFromGoMod is the module path that the module line of the go.mod above the test's working directory names.
+func modulePathFromGoMod(t *testing.T) string {
+	t.Helper()
+	dir, err := os.Getwd()
+	if err != nil {
+		t.Fatalf("getting the working directory: %v", err)
+	}
+	for {
+		gomod := filepath.Join(dir, "go.mod")
+		if _, err := os.Stat(gomod); err == nil {
+			b, err := os.ReadFile(gomod)
+			if err != nil {
+				t.Fatalf("reading %s: %v", gomod, err)
+			}
+			for _, line := range strings.Split(string(b), "\n") {
+				if f := strings.Fields(line); len(f) >= 2 && f[0] == "module" {
+					if p, err := strconv.Unquote(f[1]); err == nil {
+						return p
+					}
+					return f[1]
+				}
+			}
+			t.Fatalf("%s has no module line", gomod)
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			t.Fatal("walked to the filesystem root without finding a go.mod")
+		}
+		dir = parent
 	}
 }
 

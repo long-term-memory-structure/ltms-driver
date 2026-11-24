@@ -102,6 +102,22 @@ func TestTheSubstrateCannotReachTheInstaller(t *testing.T) {
 			t.Logf("POPULATION %d packages in %s's transitive closure, none of them the installer's", len(c.deps), entry)
 		})
 	}
+
+	// The positive control on installerPkg itself: it must be the path `go list` prints for this command. A constant
+	// that named no package, the path before a rename say, matched nothing in any closure, and this test passed.
+	cmd := exec.Command("go", "list", "./cmd/driver-install")
+	cmd.Dir = root
+	out, err := cmd.Output()
+	if err != nil {
+		var stderr []byte
+		if exit, ok := err.(*exec.ExitError); ok {
+			stderr = exit.Stderr
+		}
+		t.Fatalf("go list ./cmd/driver-install failed, so installerPkg is unchecked: %v\n%s", err, stderr)
+	}
+	if got := strings.TrimSpace(string(out)); got != installerPkg {
+		t.Errorf("go list ./cmd/driver-install prints %q, and installerPkg is %q, which no closure can contain", got, installerPkg)
+	}
 }
 
 // installerPkg is the package path nothing the substrate runs may reach.

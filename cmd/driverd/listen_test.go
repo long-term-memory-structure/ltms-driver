@@ -1,6 +1,7 @@
 package main
 
 import (
+	"net"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -67,5 +68,51 @@ func TestAListenNameOtherThanLocalhostIsRefusedFromEitherSeat(t *testing.T) {
 				t.Errorf("the refusal (from the flag: %v) does not say %q: %v", fromFlag, s, err)
 			}
 		}
+	}
+}
+
+// A listen port that is empty or 0 is refused from either seat, naming the seat, the value and the fix: net.Listen
+// would bind a port the system picked, one nobody chose. localhost: is refused before localhost is resolved.
+func TestAListenPortNobodyChoseIsRefusedFromEitherSeat(t *testing.T) {
+	root := t.TempDir()
+	cfg := config.Default(root)
+	path := filepath.Join(root, "driver.json")
+	for _, listen := range []string{"127.0.0.1:0", "localhost:", "[::1]:"} {
+		cfg.Listen = listen
+		for _, fromFlag := range []bool{false, true} {
+			got, err := checkListen(cfg, fromFlag)
+			if err == nil || got != "" {
+				t.Fatalf("listen %s (from the flag: %v) gave %q, %v; want it refused", listen, fromFlag, got, err)
+			}
+			says := []string{`driver.json listen = "` + listen + `"`, "sudoedit " + path, "driverd -root " + root}
+			if fromFlag {
+				says = []string{`the -listen flag = "` + listen + `"`, "-listen 127.0.0.1:8178", "without -listen"}
+			}
+			for _, s := range append(says, "a decimal number from 1 to 65535") {
+				if !strings.Contains(err.Error(), s) {
+					t.Errorf("the refusal of %s (from the flag: %v) does not say %q: %v", listen, fromFlag, s, err)
+				}
+			}
+		}
+	}
+}
+
+// THE ARMS LISTEN ON A PORT THEY CHOSE. runDriverd and startDriverd used to start the daemon with -listen 127.0.0.1:0
+// for a free port; the daemon refuses port 0 now, so they pick a free loopback port themselves (freeLoopbackAddr).
+// The four arms that reach the daemon's listen step need an install root and passwordless sudo, so this checks the
+// address they hand over without them: the daemon's own check accepts it as it stands, and it can be listened on.
+func TestTheArmsHandTheDaemonAListenAddressItAccepts(t *testing.T) {
+	cfg := config.Default(t.TempDir())
+	for i := 0; i < 3; i++ {
+		cfg.Listen = freeLoopbackAddr(t)
+		got, err := checkListen(cfg, true)
+		if err != nil || got != cfg.Listen {
+			t.Fatalf("the arms' address %q gave %q, %v; want the daemon to listen on it as it stands", cfg.Listen, got, err)
+		}
+		ln, err := net.Listen("tcp", got)
+		if err != nil {
+			t.Fatalf("listening on the arms' address %s: %v", got, err)
+		}
+		_ = ln.Close()
 	}
 }

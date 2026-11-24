@@ -31,6 +31,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net"
 	"os"
 	"os/exec"
 	"os/user"
@@ -485,7 +486,7 @@ func runDriverd(t *testing.T, root string, wait time.Duration) runResult {
 	ctx, cancel := context.WithTimeout(context.Background(), wait)
 	defer cancel()
 
-	cmd := exec.CommandContext(ctx, driverdPath(t), "-root", root, "-listen", "127.0.0.1:0")
+	cmd := exec.CommandContext(ctx, driverdPath(t), "-root", root, "-listen", freeLoopbackAddr(t))
 	cmd.WaitDelay = 5 * time.Second
 	var buf bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &buf, &buf
@@ -518,7 +519,7 @@ type daemon struct {
 
 func startDriverd(t *testing.T, root string) *daemon {
 	t.Helper()
-	cmd := exec.Command(driverdPath(t), "-root", root, "-listen", "127.0.0.1:0")
+	cmd := exec.Command(driverdPath(t), "-root", root, "-listen", freeLoopbackAddr(t))
 	buf := &lockedBuffer{}
 	cmd.Stdout, cmd.Stderr = buf, buf
 	if err := cmd.Start(); err != nil {
@@ -533,6 +534,25 @@ func startDriverd(t *testing.T, root string) *daemon {
 		releaseOwnClaim(root, cmd.Process.Pid)
 	})
 	return &daemon{cmd: cmd, buf: buf}
+}
+
+// freeLoopbackAddr is 127.0.0.1 and a port that was free a moment ago, for a
+// daemon an arm starts. The daemon refuses an empty port and port 0, which let
+// the system pick one, so the arm picks it: it listens on port 0 itself, takes
+// the port the system gave it and closes the listener. Another process could
+// take that port before the daemon binds it; the daemon would then exit with
+// its listen error, a failure that names itself.
+func freeLoopbackAddr(t *testing.T) string {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("finding a free loopback port for the daemon: %v", err)
+	}
+	addr := ln.Addr().String()
+	if err := ln.Close(); err != nil {
+		t.Fatalf("closing the listener that found the port %s: %v", addr, err)
+	}
+	return addr
 }
 
 // stop sends SIGTERM — the ORDINARY shutdown path, the one that releases — and

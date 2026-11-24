@@ -11,6 +11,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -324,8 +325,10 @@ func (c *Config) abs(p string) string {
 // accepted is localhost (in any ASCII case: see EqualFoldASCII), and it is resolved: every address it resolves to must be a loopback address,
 // and the first IPv4 address among them (else the first address) is returned with the port, as net.Listen would have
 // picked it. The daemon listens on that address and not on the name, so the name is not resolved a second time. Every
-// other host is refused before anything is resolved. seat names where the value came from ("driver.json listen", "the
-// -listen flag") and next is the command that fixes it; both go into the refusal as given.
+// other host is refused before anything is resolved. Once the host has passed, the port must be a decimal number
+// from 1 to 65535, checked before localhost is resolved (checkListenPort): an empty port or 0 would have net.Listen
+// bind a port the system picked. seat names where the value came from ("driver.json listen", "the -listen flag")
+// and next is the command that fixes it; both go into the refusal as given.
 //
 // ⛔ THE API HAS NO AUTHENTICATION, so the address it listens on is the whole of
 // its fence. Any program that can reach the address reads every turn, reply and
@@ -364,6 +367,9 @@ func CheckListen(seat, addr, next string) (string, error) {
 	default:
 		if ip := net.ParseIP(host); ip != nil {
 			if ip.IsLoopback() {
+				if err := checkListenPort(seat, addr, port, next); err != nil {
+					return "", err
+				}
 				return addr, nil
 			}
 			break
@@ -374,6 +380,9 @@ func CheckListen(seat, addr, next string) (string, error) {
 				"this daemon, and a page at that host as its own origin, so with any other name there a web page served "+
 				"from that name could pass the guard once the name resolved to this machine (DNS rebinding)", host)
 			break
+		}
+		if err := checkListenPort(seat, addr, port, next); err != nil {
+			return "", err
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), listenLookupTimeout)
 		ips, lerr := lookupListenHost(ctx, host)
@@ -409,6 +418,24 @@ func CheckListen(seat, addr, next string) (string, error) {
 		"address can read every turn and drive the agent, so driverd listens only on a loopback address "+
 		"(127.0.0.0/8 or ::1, or localhost when every address it resolves to is one of those).\n  next: %s",
 		seat, addr, why, next)
+}
+
+// checkListenPort refuses a listen port that is not a decimal number from 1 to 65535, in ASCII digits alone (a
+// leading zero is allowed). net.Listen takes an empty port, or 0, as any free port and binds one the system picks,
+// and it looks a name such as http up as a service: localhost: and 127.0.0.1:0 were accepted, and net.Listen bound
+// a port nobody chose (measured with a stand-in resolver on an earlier version of the tree, not by starting the
+// daemon). It is called once the host has passed, and before localhost is resolved.
+func checkListenPort(seat, addr, port, next string) error {
+	if n, err := strconv.ParseUint(port, 10, 16); err == nil && n != 0 {
+		return nil
+	}
+	what := fmt.Sprintf("has the port %q", port)
+	if port == "" {
+		what = "has an empty port"
+	}
+	return fmt.Errorf("%s = %q %s: the port must be a decimal number from 1 to 65535, such as 8178. With an empty "+
+		"port or port 0 the system picks a free port, and the daemon would listen on a port nobody chose; a name "+
+		"such as http would be looked up as a service.\n  next: %s", seat, addr, what, next)
 }
 
 // EqualFoldASCII reports whether a and b are equal when the ASCII letters A-Z are taken as a-z, and every other byte

@@ -33,7 +33,7 @@ func standInResolver(t *testing.T, table map[string][]string) {
 func TestCheckListenAcceptsOnlyALoopbackAddress(t *testing.T) {
 	standInResolver(t, map[string][]string{"localhost": {"127.0.0.1", "::1"}, "example.com": {"93.184.215.14"}})
 	for _, addr := range []string{"127.0.0.1:8178", "127.0.0.2:9000", "127.255.255.254:1", "[::1]:8178",
-		"[::ffff:127.0.0.1]:8178", "127.0.0.1:0"} {
+		"[::ffff:127.0.0.1]:8178", "127.0.0.1:65535"} {
 		got, err := CheckListen("driver.json listen", addr, "the fix")
 		if err != nil {
 			t.Errorf("CheckListen refused the loopback address %q: %v", addr, err)
@@ -172,6 +172,71 @@ func TestCheckListenRefusesEveryNameButLocalhost(t *testing.T) {
 		if !strings.Contains(err.Error(), says) {
 			t.Errorf("the refusal of -listen does not say %q: %v", says, err)
 		}
+	}
+}
+
+// A PORT NOBODY CHOSE IS REFUSED. net.Listen takes an empty port, or 0, as "any free port", and a name such as http
+// as a service to look up: with listen set to localhost: (returned as 127.0.0.1:) or 127.0.0.1:0 the check accepted
+// it, and net.Listen bound a port the system picked (measured with the stand-in resolver on an earlier version of
+// the tree), which neither the web UI's address nor the terminal client's default names. The port must be a decimal
+// number from 1 to 65535, and a bad one is refused before localhost is resolved. The stand-in resolver here answers
+// 127.0.0.1 for every name, so each localhost case below would start if the check asked it.
+func TestCheckListenRefusesAPortNobodyChose(t *testing.T) {
+	lookups := 0
+	prev := lookupListenHost
+	lookupListenHost = func(_ context.Context, host string) ([]net.IPAddr, error) {
+		lookups++
+		return []net.IPAddr{{IP: net.ParseIP("127.0.0.1")}}, nil
+	}
+	t.Cleanup(func() { lookupListenHost = prev })
+	for _, tc := range []struct{ addr, says string }{
+		{"localhost:", "has an empty port"},
+		{"LOCALHOST:", "has an empty port"},
+		{"localhost:0", `has the port "0"`},
+		{"127.0.0.1:", "has an empty port"},
+		{"127.0.0.1:0", `has the port "0"`},
+		{"127.0.0.1:00000", `has the port "00000"`},
+		{"[::1]:", "has an empty port"},
+		{"[::1]:0", `has the port "0"`},
+		{"127.0.0.1:65536", `has the port "65536"`},
+		{"127.0.0.1:99999999999999999999", `has the port "99999999999999999999"`},
+		{"127.0.0.1:-1", `has the port "-1"`},
+		{"127.0.0.1:+8178", `has the port "+8178"`},
+		{"127.0.0.1:http", `has the port "http"`},
+		{"localhost:http", `has the port "http"`},
+		{"127.0.0.1: 8178", `has the port " 8178"`},
+		{"127.0.0.1:8178 ", `has the port "8178 "`},
+		{"127.0.0.1:0x1F", `has the port "0x1F"`},
+		{"127.0.0.1:８１７８", "has the port \"８１７８\""}, // FULLWIDTH DIGITs
+	} {
+		t.Run(tc.addr, func(t *testing.T) {
+			lookups = 0
+			got, err := CheckListen("driver.json listen", tc.addr, `set "listen" to "127.0.0.1:8178"`)
+			if err == nil {
+				t.Fatalf("CheckListen accepted %q, to listen on %q: its port is not a decimal number from 1 to 65535", tc.addr, got)
+			}
+			if got != "" {
+				t.Errorf("CheckListen refused %q and still returned %q to listen on", tc.addr, got)
+			}
+			for _, says := range []string{`driver.json listen = "` + tc.addr + `"`, tc.says,
+				"a decimal number from 1 to 65535", "a port nobody chose", `next: set "listen" to "127.0.0.1:8178"`} {
+				if !strings.Contains(err.Error(), says) {
+					t.Errorf("the refusal of %q does not say %q: %v", tc.addr, says, err)
+				}
+			}
+			if lookups != 0 {
+				t.Errorf("CheckListen resolved %q (%d lookups) before refusing its port", tc.addr, lookups)
+			}
+		})
+	}
+	// The two ends of the range, and a port written with a leading zero, which is still a decimal number.
+	for _, addr := range []string{"127.0.0.1:1", "127.0.0.1:65535", "[::1]:65535", "127.0.0.1:08178"} {
+		if got, err := CheckListen("the -listen flag", addr, "the fix"); err != nil || got != addr {
+			t.Errorf("CheckListen(%q) = %q, %v; want it accepted as it stands", addr, got, err)
+		}
+	}
+	if got, err := CheckListen("the -listen flag", "localhost:1", "the fix"); err != nil || got != "127.0.0.1:1" {
+		t.Errorf(`CheckListen("localhost:1") = %q, %v; want 127.0.0.1:1`, got, err)
 	}
 }
 

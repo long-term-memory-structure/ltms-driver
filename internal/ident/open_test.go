@@ -114,9 +114,11 @@ func TestOpenIsFatalWhenTheAuthorityResolvesADifferentAccount(t *testing.T) {
 		edit  func(p *Principal)
 		names []string
 	}{
-		{"a different name", func(p *Principal) { p.Name = "alice" }, []string{"alice", "driver-uspcs"}},
-		{"a different uid", func(p *Principal) { p.ID = "1001:1001" }, []string{"1001:1001", "1000:1000"}},
-		{"a different authority", func(p *Principal) { p.Authority = AuthorityAD }, []string{"install.json"}},
+		// Each string as the refusal prints it: the refusal also holds the install record's path, under the test's
+		// temporary directory, and a bare name was found there whenever that directory's path held it.
+		{"a different name", func(p *Principal) { p.Name = "alice" }, []string{`"alice"`, `"driver-uspcs"`}},
+		{"a different uid", func(p *Principal) { p.ID = "1001:1001" }, []string{`"1001:1001"`, `"1000:1000"`}},
+		{"a different authority", func(p *Principal) { p.Authority = AuthorityAD }, []string{"authority 2 and ", "install.json says 1"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			root := newRoot(t, testRecord(t))

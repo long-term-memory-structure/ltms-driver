@@ -18,7 +18,7 @@ import (
 //
 // That is not a preference. `install.json` is ROOT-OWNED and the substrate
 // cannot write it, and the reason the list lives there rather than in
-// driver.json is stated in the spec as defect S7 — a second copy in a file the
+// driver.json is stated in the spec as a defect — a second copy in a file the
 // daemon can write would be *a set the substrate can widen, which is a set the
 // substrate issued*. This daemon holds `shell`; an origin it could add to its
 // own allow-list is an origin it granted itself.
@@ -106,7 +106,7 @@ func (s *Server) allowedOrigin(origin string) (string, bool) {
 	//     allows nobody — which is the correct reading of an allow-list that
 	//     cannot be widened into an allow-all by anyone, root included.
 	//
-	// ⛔ AND "null" WITH IT, found by the browser review (2026-11-21, F3) after
+	// ⛔ AND "null" WITH IT, found by the browser review (2026-11-21) after
 	// the paragraph above was written: an entry of "null" widens the list the
 	// same way, because every sandboxed frame, data: URL and file:// page on
 	// every site sends Origin: null. A record listing it let a sandboxed frame on
@@ -186,10 +186,12 @@ func (s *Server) allowedOrigin(origin string) (string, bool) {
 // it would be with no Origin at all, and the response simply carries no
 // Access-Control-Allow-Origin. A STATE-CHANGING request from a denied origin
 // never gets here: guard refuses it first (403), because the browser does not
-// protect the server from a request it sends, only the page from the reply. That is A1's stated behaviour and A5's I-16
-// asserts it as "no header — NOT a 403": the browser is the party that enforces
-// CORS, and a 403 here would additionally break same-origin and non-browser
-// callers, which carry no Origin and are not the party this fence is about.
+// protect the server from a request it sends, only the page from the reply. That
+// is the identity design's stated behaviour and the UI design's origin-policy
+// check asserts it as "no header — NOT a 403": the browser is the party that
+// enforces CORS, and a 403 here would additionally break same-origin and
+// non-browser callers, which carry no Origin and are not the party this fence is
+// about.
 func (s *Server) cors(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Vary is set whether or not the origin is allowed, because the
@@ -329,7 +331,7 @@ func (s *Server) guard(next http.Handler) http.Handler {
 // A page that frames the web UI can lay a decoy over it and take the
 // operator's clicks, and what those clicks send comes from the daemon's own
 // origin, which guard lets through by design. In the browser review of
-// 2026-11-21 (F4, Firefox 160) a click on a decoy landed on the new-lineage
+// 2026-11-21 (Firefox 160) a click on a decoy landed on the new-lineage
 // button inside a cross-site frame and opened a lineage; the UI sent neither
 // header below. frame-ancestors 'none' is the rule a current browser applies;
 // X-Frame-Options DENY says the same to one that predates it.
@@ -356,12 +358,13 @@ func changesState(method string) bool {
 }
 
 // isJSONContentType: the Content-Type names application/json, in any ASCII case and with any parameters that
-// mime.ParseMediaType accepts. A value with a byte outside ASCII is refused before it is parsed (F8): ParseMediaType
+// mime.ParseMediaType accepts. A value with a byte outside ASCII is refused before it is parsed: ParseMediaType
 // took such values as application/json by three routes, and the guard let each reach its handler (measured on
-// s388-f7, in process and over the wire). It lower-cases the media type with strings.ToLower, which maps U+0130 LATIN
-// CAPITAL LETTER I WITH DOT ABOVE to "i", so application/json spelled with U+0130 for an "i" came out of it as
-// application/json; it trims Unicode white space (unicode.IsSpace: U+0085, U+00A0, U+2028, U+202F, U+3000 and others)
-// around the media type and its parameters; and it keeps the bytes of a quoted parameter value as they are.
+// an earlier version of the tree, in process and over the wire). It lower-cases the media type with strings.ToLower,
+// which maps U+0130 LATIN CAPITAL LETTER I WITH DOT ABOVE to "i", so application/json spelled with U+0130 for an "i"
+// came out of it as application/json; it trims Unicode white space (unicode.IsSpace: U+0085, U+00A0, U+2028, U+202F,
+// U+3000 and others) around the media type and its parameters; and it keeps the bytes of a quoted parameter value as
+// they are.
 func isJSONContentType(contentType string) bool {
 	for i := 0; i < len(contentType); i++ {
 		if contentType[i] > 0x7f {

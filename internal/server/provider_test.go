@@ -7,7 +7,7 @@ package server
 // may READ; it says nothing about what the handler DOES. GET /api/balance read the DeepSeek balance with the
 // operator's API key, and a page reaches a GET without asking: <img src>, fetch in no-cors mode, a HEAD (which
 // http.ServeMux routes to the GET handler) carry no Origin, so no Origin rule can see them. In the browser review
-// of 2026-11-21 (F1, Firefox 160) each of 32 requests from a page on this machine made the daemon send that
+// of 2026-11-21 (Firefox 160) each of 32 requests from a page on this machine made the daemon send that
 // authenticated call, and 10 of 10 from a page on a private address. The balance read is now POST /api/balance:
 // the guard's Origin and Content-Type rules cover it, and a browser sends a cross-origin application/json POST
 // only after a preflight that only a listed origin passes.

@@ -4,7 +4,7 @@ package server
 //
 // A page that frames the web UI can lay a decoy over it and take the operator's clicks, and the requests those
 // clicks make come from the daemon's own origin, which guard lets through by design. In the browser review of
-// 2026-11-21 (F4, Firefox 160) a click on a decoy landed on the new-lineage button inside a cross-site frame and
+// 2026-11-21 (Firefox 160) a click on a decoy landed on the new-lineage button inside a cross-site frame and
 // the lineage changed (POST /api/lineage, 200). The UI sent neither X-Frame-Options nor a Content-Security-Policy.
 //
 // ⚠ THE CLAIM IS ABOUT EVERY RESPONSE, SO THE SWEEP IS OVER EVERY KIND OF RESPONSE: the static files, every GET

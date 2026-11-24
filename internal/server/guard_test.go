@@ -88,7 +88,7 @@ func TestAStateChangingBodyThatIsNotJSONIsRefused(t *testing.T) {
 	}
 }
 
-// F8 (S388): the body arm takes application/json in ASCII and nothing else. mime.ParseMediaType takes some values
+// The body arm takes application/json in ASCII and nothing else. mime.ParseMediaType takes some values
 // with a byte outside ASCII as application/json, by three routes, and such a request reached its handler: it
 // lower-cases the media type with strings.ToLower, which maps U+0130 LATIN CAPITAL LETTER I WITH DOT ABOVE to "i",
 // so a Content-Type of "appl\u0130cation/json" came out of it as application/json; it trims Unicode white space
@@ -111,7 +111,7 @@ var bodyArmCases = []struct {
 	{http.MethodPost, "application/json; charset=\"\u00fctf-8\"", http.StatusUnsupportedMediaType},
 	{http.MethodPost, "application/json; charset=\"\x80\"", http.StatusUnsupportedMediaType}, // 0x80, the first byte outside ASCII
 	{http.MethodPost, "application/j\u017fon", http.StatusUnsupportedMediaType},
-	// Unicode white space, which ParseMediaType trims around the media type and its parameters (round 9).
+	// Unicode white space, which ParseMediaType trims around the media type and its parameters.
 	{http.MethodPost, "application/json\u00a0", http.StatusUnsupportedMediaType},
 	{http.MethodPost, "\u3000application/json", http.StatusUnsupportedMediaType},
 	{http.MethodPost, "application/json;\u2028charset=utf-8", http.StatusUnsupportedMediaType},
@@ -204,8 +204,8 @@ func bodyArmRefusal(method, contentType string) string {
 	return fmt.Sprintf("a %s here takes a body of Content-Type application/json; this one was %q", method, contentType)
 }
 
-// Round 10 (S389): F8's ASCII scan, fenced at every position of the value. Every byte outside ASCII in bodyArmCases
-// sits at byte 31 or earlier, and round 9's check measured that with the scan cut to the first 32 bytes of the value,
+// The ASCII scan, fenced at every position of the value. Every byte outside ASCII in bodyArmCases
+// sits at byte 31 or earlier, and a review measured that with the scan cut to the first 32 bytes of the value,
 // or to the first 64, every test passed while the guard queued application/json; charset="utf-8" with the byte 0x80
 // before the closing quote (its first byte outside ASCII at byte 32), and the same value followed by U+00A0 (at byte
 // 33). These two tests put each byte 0x80-0xFF, and U+00A0 and U+0130, at every position of longJSONContentType, a
@@ -358,8 +358,8 @@ func (k *keptAlive) close() {
 	}
 }
 
-// Round 11 (S389): F8's ASCII scan, fenced to the end of a value of kilobytes. The every-position tests above fence it
-// over the first 92 bytes of a value only, since their value is 91 bytes. Round 10's check measured that with the scan
+// The ASCII scan, fenced to the end of a value of kilobytes. The every-position tests above fence it
+// over the first 92 bytes of a value only, since their value is 91 bytes. A review measured that with the scan
 // cut at byte 92, 93 or 128 every test passed, and that with it cut at 92 the guard queued a Content-Type of 9,029
 // bytes with the byte 0x80 before its closing quote, and one of 9,030 bytes with U+00A0 after it, in process and over
 // the wire. These two tests take longQuotedJSONContentType, a value of 9,028 bytes that the guard queues (one quoted
@@ -547,9 +547,9 @@ func checkTheMiddleOfALongValue(t *testing.T, where string, post func(contentTyp
 	}
 }
 
-// Round 9 (S388): the body arm decides by EVERY Content-Type field a request carries. It read only the first
+// The body arm decides by EVERY Content-Type field a request carries. It read only the first
 // (r.Header.Get), so a request whose first field was application/json was queued whatever followed it:
-// application/json and then appl\u0130cation/json got 200, in process and over the wire (round 8's check). A
+// application/json and then appl\u0130cation/json got 200, in process and over the wire (a review). A
 // state-changing request must carry exactly one Content-Type field, and that one application/json; a request with
 // more is refused (415) whatever they say, two fields of application/json included, and the refusal quotes every
 // field. A request with one field is decided as before.
@@ -635,7 +635,7 @@ func checkBodyArmFields(t *testing.T, where, method string, fields []string, wan
 func TestARebindingHostIsRefused(t *testing.T) {
 	s := newServer(t, &fakeIdentity{origins: []string{listedOrigin}})
 	for _, host := range []string{"attacker.example:8178", "attacker.example", "127.0.0.1.attacker.example:8178", "localhost.attacker.example:8178",
-		// F7 (S388): localhost spelled with U+017F, which strings.EqualFold folds to "s".
+		// localhost spelled with U+017F, which strings.EqualFold folds to "s".
 		"localho\u017ft:8178", "LOCALHO\u017fT:8178", "localho\u017ft", ""} {
 		for _, rq := range []struct{ method, path string }{{http.MethodGet, "/api/transcript"}, {http.MethodGet, "/api/system"}, {http.MethodGet, "/"}, {http.MethodPost, "/api/inject"}} {
 			resp, body := send(t, s, rq.method, rq.path, host, true, "http://"+host, "application/json", `{"text":"x"}`)
@@ -671,7 +671,7 @@ func TestLegitimateCallersStillReachTheirHandlers(t *testing.T) {
 	}
 }
 
-// F7 (S388): the third arm, the listen address's host, is compared in ASCII case only too. With listen
+// The third arm, the listen address's host, is compared in ASCII case only too. With listen
 // localhost:8178 (the one name CheckListen accepts), a Host of localhost spelled with U+017F is not this daemon's,
 // and the same name in ASCII upper case is. The first two arms take every IP literal and localhost, so the third
 // decides alone only for a listen host that is neither: a name CheckListen refuses at start, which this test sets
@@ -699,7 +699,7 @@ func TestTheListenHostArmComparesInASCIICaseOnly(t *testing.T) {
 	}
 }
 
-// F7 (S388): the daemon's own origin is compared in ASCII case only. With a Host that is this daemon's
+// The daemon's own origin is compared in ASCII case only. With a Host that is this daemon's
 // (localhost:8178), an Origin spelled with U+017F (which strings.EqualFold folds to "s") is neither listed nor
 // its own, so a state-changing request carrying it is refused; the same Origin in ASCII upper case is its own.
 func TestTheOwnOriginIsComparedInASCIICaseOnly(t *testing.T) {
@@ -719,10 +719,10 @@ func TestTheOwnOriginIsComparedInASCIICaseOnly(t *testing.T) {
 	}
 }
 
-// Round 10 (S389): the Origin arm decides by EVERY Origin field a request carries. It read only the first (vals[0]),
+// The Origin arm decides by EVERY Origin field a request carries. It read only the first (vals[0]),
 // so a state-changing request whose first Origin field was this daemon's own or a listed origin was queued whatever
 // followed it: over the wire, the fields [http://localhost:8178, https://attacker.example] got 200, and so did [a
-// listed origin, the attacker], [the own origin, null] and [the own origin, an empty field] (round 9's check). A
+// listed origin, the attacker], [the own origin, null] and [the own origin, an empty field] (a review). A
 // browser sends one Origin field. A state-changing request with more is refused (403) whatever they say, two copies
 // of the daemon's own origin included, and the refusal quotes every field. A request with one field, or none, is
 // decided as before: no Origin field at all is a caller that is not a browser.
@@ -759,10 +759,10 @@ var originFieldCases = []struct {
 	{http.MethodPost, []string{unlistedOrigin + " " + ownLocalhost}, http.StatusForbidden},
 	{http.MethodPost, []string{ownLocalhost + " " + listedOrigin}, http.StatusForbidden},
 	{http.MethodPost, []string{ownLocalhost + ", " + unlistedOrigin}, http.StatusForbidden},
-	// Round 11 (S389): the other methods that change state. Every state-changing route is a POST, and the mux answers
+	// The other methods that change state. Every state-changing route is a POST, and the mux answers
 	// any other method with 405, but only after the guard, which refuses first; its refusal of several fields names
 	// the method. With only POST rows, a count of fields checked on POST alone, and a refusal that always named POST,
-	// each passed every test (round 10's check).
+	// each passed every test (a review).
 	{http.MethodPut, []string{ownLocalhost, unlistedOrigin}, http.StatusForbidden},
 	{http.MethodPut, []string{unlistedOrigin}, http.StatusForbidden},
 	{http.MethodPatch, []string{ownLocalhost, unlistedOrigin}, http.StatusForbidden},

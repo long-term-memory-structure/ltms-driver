@@ -9,14 +9,15 @@ package server
 // exists for the one thing a wire test structurally cannot do — assert an
 // ABSENCE over code no request reaches.
 //
-// ⚠ AND IT IS HONEST ABOUT ITS REACH, because C4 paid for that lesson: its AST
-// ban on os.Getenv could not see user.Current() reaching os.Getenv inside the
-// standard library. AN INSTRUMENT THAT CANNOT SEE A FORM IS NOT THE SAME AS A
-// FORM THAT IS NOT THERE. A wildcard assembled at runtime — "\x2a", a string
-// built by concatenation, a value read from a file — is invisible to every arm
-// below and is caught only by TestNoResponseEverCarriesTheWildcard, which looks
-// at what actually came back. This file catches the LITERAL, which is the
-// spelling a future edit would most plausibly reach for.
+// ⚠ AND IT IS HONEST ABOUT ITS REACH, because the local-issuer change paid for
+// that lesson: its AST ban on os.Getenv could not see user.Current() reaching
+// os.Getenv inside the standard library. AN INSTRUMENT THAT CANNOT SEE A FORM
+// IS NOT THE SAME AS A FORM THAT IS NOT THERE. A wildcard assembled at runtime
+// — "\x2a", a string built by concatenation, a value read from a file — is
+// invisible to every arm below and is caught only by
+// TestNoResponseEverCarriesTheWildcard, which looks at what actually came back.
+// This file catches the LITERAL, which is the spelling a future edit would most
+// plausibly reach for.
 
 import (
 	"go/ast"

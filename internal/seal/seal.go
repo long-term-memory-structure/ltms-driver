@@ -7,42 +7,43 @@
 // ★ WHY IT IS ITS OWN PACKAGE, and each alternative is ruled out by a document
 // rather than by taste:
 //
-//   - NOT internal/memory. A2's I7 makes `internal/memory -> internal/dag` a
-//     BUILD error, and a seal must name dag.TypeMemNode and call
-//     dag.Store.Append. The wall is there so that memory/'s layout and the DAG's
-//     layout cannot drift into agreement-by-luck; putting the seal on memory's
-//     side would breach it in the one direction it was built to stop.
-//   - NOT internal/dag. dag must not learn A2's geography — it has no URI type,
-//     no install id and no notion of a memory root, and giving it one would make
-//     the store's layout a function of the address book's.
+//   - NOT internal/memory. The memory design's import rule makes
+//     `internal/memory -> internal/dag` a BUILD error, and a seal must name
+//     dag.TypeMemNode and call dag.Store.Append. The wall is there so that
+//     memory/'s layout and the DAG's layout cannot drift into
+//     agreement-by-luck; putting the seal on memory's side would breach it in
+//     the one direction it was built to stop.
+//   - NOT internal/dag. dag must not learn the memory design's geography — it
+//     has no URI type, no install id and no notion of a memory root, and giving
+//     it one would make the store's layout a function of the address book's.
 //   - NOT cmd/driverd. The writer is internal/session's close ritual and the
 //     reader is meant to be a `driver memory verify` command in cmd/driver,
 //     which is not built. A package main cannot be imported by either, so a
 //     seal seated there is a seal exactly one binary can ever use.
 //
 // ⟹ a LEAF OVER BOTH. This package imports internal/memory and internal/dag;
-// neither imports it. That is the only placement under which I7 stays true in
-// both directions, and it is checkable in one command:
+// neither imports it. That is the only placement under which the import rule
+// stays true in both directions, and it is checkable in one command:
 //
 //	go list -deps github.com/long-term-memory-structure/ltms-driver/internal/memory | grep -c '^github.com/long-term-memory-structure/ltms-driver/internal/dag$'  -> 0
 //
 // ⛔ WHAT THIS PACKAGE DOES NOT DECIDE, each with its owner:
 //
 //   - NOT WHEN. It says how a body and its seal are written together; it never
-//     says at which lifecycle moment. That is internal/session's (A2 R4 N2,
-//     A3's close ritual).
+//     says at which lifecycle moment. That is internal/session's (the memory
+//     design's refusal list, the close design's close ritual).
 //   - NOT WHAT IS WORTH REMEMBERING. body arrives from the caller and is written
 //     unexamined, exactly as internal/memory's WriteNode does. Selecting what
 //     is worth keeping is the substrate's own judgement.
 //   - NOT THE SEAL NODE'S ADDRESS. Lineage, session, parents and seq come in on
 //     an envelope the caller supplies. Only the party that continued the work
 //     knows where in the graph the seal belongs — the same ruling that made
-//     dag.Append stop declaring headship (I4).
-//   - NOT I6b. "No transcript text in a memory node's body" is a claim about
-//     bytes a caller hands in. A seal carries a DIGEST and never the body, so
-//     nothing here can be a second home for that text; but nothing here can
-//     inspect the body either. Owner unchanged: the `driver memory verify`
-//     command, which is not built.
+//     dag.Append stop declaring headship (the Append/refs separation).
+//   - NOT THE memory/ HALF OF THE NO-TRANSCRIPT-TEXT RULE. "No transcript text
+//     in a memory node's body" is a claim about bytes a caller hands in. A seal
+//     carries a DIGEST and never the body, so nothing here can be a second home
+//     for that text; but nothing here can inspect the body either. Owner
+//     unchanged: the `driver memory verify` command, which is not built.
 package seal
 
 import (
@@ -61,7 +62,8 @@ import (
 	"github.com/long-term-memory-structure/ltms-driver/internal/memory"
 )
 
-// Payload is what a seal node carries, and its shape is A2 §1.3's, quoted:
+// Payload is what a seal node carries, and its shape is the memory design's,
+// quoted:
 //
 //	{"uri": "mem://…", "sha256": "<hex>", "supersedes": ["mem://…"], "bytes": <n>}
 //
@@ -75,7 +77,7 @@ import (
 // ⚠ supersedes IS `omitempty`, AND A READER MUST SURVIVE BOTH SHAPES. A memory
 // node that supersedes nothing and a transcript that supersedes nothing by
 // construction both write a payload with no `supersedes` key; a node written by
-// a later writer will carry one. That is C8's RefusalSession precedent — read
+// a later writer will carry one. That is the RefusalSession precedent — read
 // both shapes for the life of the store — applied at the point where the two
 // shapes are created rather than after they have diverged.
 type Payload struct {
@@ -104,11 +106,11 @@ var (
 	// that actually refuses (an address collision), so the common failure costs
 	// nothing at all.
 	//
-	// ⛔ THE ORPHANED BODY IS NOT DELETED. A2 R-5: a memory node is superseded,
-	// never removed — and removing it to tidy up removes the record that a write
-	// was attempted, which is the state in which the next consolidation writes
-	// it again. The error names the path so that an operator, and Verify, can
-	// both find it.
+	// ⛔ THE ORPHANED BODY IS NOT DELETED. The memory design's no-deletion rule:
+	// a memory node is superseded, never removed — and removing it to tidy up
+	// removes the record that a write was attempted, which is the state in
+	// which the next consolidation writes it again. The error names the path so
+	// that an operator, and Verify, can both find it.
 	ErrBodyWrittenWithoutSeal = errors.New("seal: the body was written and its seal was not appended — the invariant is broken at that address")
 
 	// ErrNoBody is a transcript seal asked for over a file that is not there.
@@ -145,8 +147,8 @@ type NodeWrite struct {
 	// Body is written unexamined. See the package comment.
 	Body []byte
 
-	// Supersedes are the addresses this node replaces, per A2 R-5. Empty is the
-	// normal case and writes no key.
+	// Supersedes are the addresses this node replaces, per the memory design's
+	// no-deletion rule. Empty is the normal case and writes no key.
 	Supersedes []memory.URI
 }
 
@@ -207,12 +209,13 @@ func Node(r memory.Root, s *dag.Store, w NodeWrite) (memory.URI, dag.Node, error
 // pretending otherwise would mean either buffering a whole window in memory or
 // sealing a body that is still growing.
 //
-// ⚠ THIS IS THE OTHER HALF OF A2's I2, and internal/memory/write.go names it as
-// missing on CreateTranscript: "O_EXCL fences the CREATION of the address … it
-// does NOT fence writes through a handle already held." A re-hash against this
-// seal is what turns "one writer created it" into "these are still the bytes".
-// It is a detection, never a lock: nothing here can stop the first writer's
-// handle, and Verify is where the detection is spent.
+// ⚠ THIS IS THE OTHER HALF OF THE MEMORY DESIGN'S WRITE-ONCE RULE, and
+// internal/memory/write.go names it as missing on CreateTranscript: "O_EXCL
+// fences the CREATION of the address … it does NOT fence writes through a
+// handle already held." A re-hash against this seal is what turns "one writer
+// created it" into "these are still the bytes". It is a detection, never a
+// lock: nothing here can stop the first writer's handle, and Verify is where
+// the detection is spent.
 func Transcript(r memory.Root, s *dag.Store, env dag.Node, day time.Time, session string) (memory.URI, dag.Node, error) {
 	var zero memory.URI
 	if err := checkEnvelope(env); err != nil {
@@ -265,20 +268,21 @@ func appendSeal(s *dag.Store, env dag.Node, kind string, p Payload) (dag.Node, e
 // THE VERIFIER — the invariant read back off the disk, in BOTH directions.
 // ---------------------------------------------------------------------------
 
-// Report is what Verify found. It is A2's I5 arm 2 and its own words are the
-// shape: "for each dag.TypeMemNode / TypeTranscript in log.jsonl, read uri, hash
-// the bytes, compare sha256. Both directions: and for each file under memory/**,
-// find a seal naming it — a file with no seal is as much a defect as a seal with
-// no file."
+// Report is what Verify found. It is the second arm of the memory design's seal
+// rule and its own words are the shape: "for each dag.TypeMemNode /
+// TypeTranscript in log.jsonl, read uri, hash the bytes, compare sha256. Both
+// directions: and for each file under memory/**, find a seal naming it — a file
+// with no seal is as much a defect as a seal with no file."
 //
 // ⚠⚠ Seals AND Bodies ARE EXPORTED BECAUSE OK() OVER AN EMPTY STORE IS GREEN
 // OVER NOTHING. A store with no seals and no bodies satisfies the invariant
 // vacuously, and that is the honest answer for a fresh install — but a CALLER
 // that reads OK() without reading the counts has measured nothing and been told
-// it passed. This project has already paid for that shape twice (A1's I5 arm
-// over an empty registry; A2's I11 integration arm after I4 emptied refs/). The
-// counts are here so that no caller can avoid the denominator, and Empty says it
-// in one word.
+// it passed. This project has already paid for that shape twice (the identity
+// design's substrate-only arm over an empty registry; the memory design's
+// subagent-node integration arm after the Append/refs separation emptied
+// refs/). The counts are here so that no caller can avoid the denominator, and
+// Empty says it in one word.
 type Report struct {
 	// Seals is how many mem_node/transcript seals were read from the DAG.
 	Seals int

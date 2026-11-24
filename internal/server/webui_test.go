@@ -5,7 +5,7 @@ package server
 // The daemon's own page is the one origin guard lets through by design, so a string that page turns into markup
 // runs as the daemon's own script. app.js rendered the tool name a model chose (the providers keep it, session.go
 // copies it into the transcript's tool_call and tool_result blocks) through an HTML-parsing property: in the
-// browser review of 2026-11-21 (F2), a provider reply naming a tool <img src=x onerror=...> ran script in Firefox
+// browser review of 2026-11-21, a provider reply naming a tool <img src=x onerror=...> ran script in Firefox
 // 160, which posted to /api/inject from the daemon's own origin, and the guard let it through. Every string the
 // daemon sends now reaches the page as text: createElement, then textContent.
 //

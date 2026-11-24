@@ -8,10 +8,10 @@ package server
 //	Identity.Record().Origins AND FROM NOWHERE ELSE.
 //
 // ★ FOUR STATES, FOUR ARMS, AND THE FOURTH IS THE ONE THE INVARIANT DOES NOT
-// NAME. The specification's I7 check F states three: an origin ABSENT from the
-// record gets no Access-Control-Allow-Origin, a LISTED origin gets that exact
-// origin plus Allow-Credentials: true, and no response ever carries `*`. The
-// fourth is the state the installer can actually produce — `-origin` is
+// NAME. The specification's origin check states three: an origin ABSENT from
+// the record gets no Access-Control-Allow-Origin, a LISTED origin gets that
+// exact origin plus Allow-Credentials: true, and no response ever carries `*`.
+// The fourth is the state the installer can actually produce — `-origin` is
 // "repeatable, MAY BE GIVEN NONE" — and it splits in two on the wire, because
 // InstallRecord.clone preserves the difference deliberately:
 //
@@ -30,9 +30,9 @@ package server
 //
 // ★★ EVERY ARM ASSERTS AT THE ENTRY POINT — Handler(), through httptest,
 // reading the headers off a real response — and not at the spelling of
-// allowedOrigin. C4's lesson: an instrument that scans source sees only the
-// spelling it scans. prohibitions_test.go is the SECOND, structural method and
-// it is deliberately the weaker of the two.
+// allowedOrigin. The local-issuer change's lesson: an instrument that scans
+// source sees only the spelling it scans. prohibitions_test.go is the SECOND,
+// structural method and it is deliberately the weaker of the two.
 
 import (
 	"errors"
@@ -65,9 +65,9 @@ const (
 // ident.UUID{} therefore cannot build the engine this file hangs a server on.
 //
 // ⛔ THE REPAIR IS A REAL ID, NOT A TOLERATED ZERO, AND NOT AN EXEMPTION.
-// The zero is ident.UUID's single invalid value and the refusal is what C8 built
-// it for; nothing here weakens that door, and a test that wants to watch it fire
-// can still hand a zero UUID directly.
+// The zero is ident.UUID's single invalid value and the refusal is what the
+// internal/memory change built it for; nothing here weakens that door, and a
+// test that wants to watch it fire can still hand a zero UUID directly.
 //
 // The version-4 bits are set the way ident.NewUUID mints them -- byte 6 carries
 // 0x40, byte 8 carries 0x80 -- so this id is indistinguishable in KIND from a
@@ -131,15 +131,15 @@ func (f *fakeIdentity) Record() ident.InstallRecord {
 func (f *fakeIdentity) InstallID() ident.UUID      { return fakeInstallID }
 func (f *fakeIdentity) Principal() ident.Principal { return f.Record().Principal }
 
-// Reverify exists because ident.Identity grew it (D17) and Go interfaces are
+// Reverify exists because ident.Identity grew it and Go interfaces are
 // structural: without it this fake stops being an Identity and this whole test
 // file stops compiling. The CORS policy never calls it.
 //
 // ⛔ It returns the type's INVALID zero value TOGETHER WITH an error, which is
-// the house form for a path that is not implemented — C1's notImplementedIssuer
-// established it so that a caller who drops the error still cannot proceed. A
-// fake that returned a bare zero IssuerInfo would let a future test call
-// Reverify and read StatusUnset as though it were an answer.
+// the house form for a path that is not implemented — the value-types change's
+// notImplementedIssuer established it so that a caller who drops the error
+// still cannot proceed. A fake that returned a bare zero IssuerInfo would let a
+// future test call Reverify and read StatusUnset as though it were an answer.
 func (f *fakeIdentity) Reverify() (ident.IssuerInfo, error) {
 	return ident.IssuerInfo{}, errors.New("fakeIdentity: Reverify is not implemented; the origin policy never asks the authority")
 }
@@ -330,10 +330,11 @@ func TestUnlistedOriginGetsNoAllowOriginHeader(t *testing.T) {
 				t.Errorf("an unlisted origin got %s with no %s beside it",
 					hdrAllowCredentials, hdrAllowOrigin)
 			}
-			// ⚠ AND IT IS NOT A 403. A1's stated behaviour, asserted by A5's
-			// I-16 in the same words: the browser is the party that enforces
-			// CORS. A 403 here would also break every same-origin and
-			// non-browser caller, which send no Origin at all.
+			// ⚠ AND IT IS NOT A 403. The identity design's stated behaviour,
+			// asserted by the UI design's origin-policy check in the same
+			// words: the browser is the party that enforces CORS. A 403 here
+			// would also break every same-origin and non-browser caller, which
+			// send no Origin at all.
 			if resp.StatusCode == http.StatusForbidden {
 				t.Errorf("an unlisted origin was answered 403; the policy withholds a header, "+
 					"it does not reject the request (route %s %s)", rt.method, rt.path)
@@ -545,7 +546,7 @@ func TestAWildcardInTheRecordGrantsNothing(t *testing.T) {
 }
 
 // TestANullOrWildcardEntryInTheRecordGrantsNothing is the arm behind a defect
-// the browser review FOUND (2026-11-21, F3): the code refused an entry of "*"
+// the browser review FOUND (2026-11-21): the code refused an entry of "*"
 // and not an entry of "null", which widens the list the same way.
 //
 // "null" is not the origin of anything. It is how a browser serialises an
@@ -726,9 +727,10 @@ func TestOriginMatchingIsExactAndANearMissIsRefused(t *testing.T) {
 // ★ ALL FOUR STATE ARMS ABOVE STAY GREEN AGAINST A SERVER THAT READS THE LIST
 // ONCE IN New AND KEEPS IT. That copy would be a second content-bearing home
 // for the allow-list, living inside the process the list constrains — the same
-// shape as defect S7, which is why the list is not in driver.json. This arm
-// changes the record between two requests and requires the answer to change
-// with it: a server holding its own copy cannot follow.
+// shape as the defect of a second copy of the origin list, which is why the
+// list is not in driver.json. This arm changes the record between two requests
+// and requires the answer to change with it: a server holding its own copy
+// cannot follow.
 func TestTheAllowListIsReadFromTheRecordNotCached(t *testing.T) {
 	// ⚠ IT STARTS FROM THE EMPTY SPELLING, NOT THE NIL ONE, AND THAT IS
 	// DELIBERATE. Starting from nil would make this arm die alongside the nil

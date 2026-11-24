@@ -23,7 +23,7 @@ import (
 // shape is a statement about the OUTPUT CAP, not about window fullness — and
 // tReserve and tWire are therefore ONE KIND OF PREDICATE AT TWO MARGINS
 // (`Reserve` and `wireMargin`), not a soft and a hard ceiling on two different
-// axes. That is the design, ruled by Ohav on 2026-09-02, and it is not a defect.
+// axes. That is the design, decided on 2026-09-02, and it is not a defect.
 //
 // ⛔ THE NAMES ARE PART OF THE RULING. "soft ceiling" and "hard ceiling" are
 // retired: they name a VERDICT, and the verdict was wrong — the prose that went
@@ -107,9 +107,10 @@ func injectionLine(parts []string) string {
 //     THAN AS A FIFTH preIteration BAND. A band for tReserve would put
 //     Injection downstream of tReserve, closing the chain into a fixpoint that
 //     has no defined value — the injection would be sized against a threshold
-//     computed from that injection's size. A3b §2.1 proposes exactly that band;
-//     it is out of this unit's scope in any case, and this is the arithmetic
-//     reason to seat it somewhere other than inside the sized string.
+//     computed from that injection's size. The thresholds design proposes
+//     exactly that band; it is out of this unit's scope in any case, and this
+//     is the arithmetic reason to seat it somewhere other than inside the sized
+//     string.
 //
 //   - IT DEPENDS ON len(s.pendingInjections), which is state an operator can
 //     change between the measurement and the send. The size is exact FOR THE
@@ -128,29 +129,30 @@ func (s *Session) injection(now time.Time) int {
 	return EstimateTokens(injectionLine(parts))
 }
 
-// reserve is A3 §0.5's Reserve = z_ritual + z_handoff — the tokens withheld at
-// window open so the window can afford to close itself.
+// reserve is the close design's Reserve = z_ritual + z_handoff — the tokens
+// withheld at window open so the window can afford to close itself.
 //
-// ⚠ z_ritual IS ZERO HERE AND THAT IS A GAP, NOT A CHOICE. A3 §0.5 sizes it as
-// `CloseReserve × Window`, and CloseReserve has exactly one occurrence in this
-// repository: the spec line that proposes it. It would live in internal/config,
-// whose values are policy and are not this unit's to set. So Reserve is
-// z_handoff alone — HandoffMaxTokens + 768, the number openWindow's own
-// threshold clamp already uses (session.go:632) — which is the only value
-// re-derivable from this tree today.
+// ⚠ z_ritual IS ZERO HERE AND THAT IS A GAP, NOT A CHOICE. The close design
+// sizes it as `CloseReserve × Window`, and CloseReserve has exactly one
+// occurrence in this repository: the spec line that proposes it. It would live
+// in internal/config, whose values are policy and are not this unit's to set.
+// So Reserve is z_handoff alone — HandoffMaxTokens + 768, the number
+// openWindow's own threshold clamp already uses (session.go:632) — which is the
+// only value re-derivable from this tree today.
 //
 // ⚠ AND THE RESERVE IS CURRENTLY EXPRESSED IN TWO COORDINATE SYSTEMS AT ONCE:
-// as this subtraction, and as openWindow's clamp on the Handoff FRACTION. A3
-// migration C2 deletes that clamp; C2 has not landed and deleting it would move
-// a policy value, so both stand. They do not double-reserve — they are read by
-// different instruments (this one by tReserve, that one by postIteration's
-// ladder) — but the next unit to touch either must know the other exists.
+// as this subtraction, and as openWindow's clamp on the Handoff FRACTION. The
+// close design's budget migration deletes that clamp; it has not landed and
+// deleting it would move a policy value, so both stand. They do not
+// double-reserve — they are read by different instruments (this one by
+// tReserve, that one by postIteration's ladder) — but the next unit to touch
+// either must know the other exists.
 func (e *Engine) reserve(s *Session) int {
 	return e.cfg.HandoffMaxTokens + 768
 }
 
-// workable is A3 §0.5's Workable = Window − Reserve: the part of the window
-// that ordinary work may actually spend.
+// workable is the close design's Workable = Window − Reserve: the part of the
+// window that ordinary work may actually spend.
 func (e *Engine) workable(s *Session) int {
 	return s.Window - e.reserve(s)
 }
@@ -186,11 +188,12 @@ func (e *Engine) projected(s *Session, now time.Time) int {
 // Fires when the projection reaches Workable, i.e. while the reserve is still
 // whole and there is room for one more full turn AND the close. It is the
 // earlier of the two on purpose: a reserve you only notice at its boundary is
-// not a reserve. (This is Ohav's ruling (i). The rejected (ii) — dropping the
-// output term, `Used + Injection ≥ Workable` — fires with Hard = Reserve
-// exactly, and the very next turn spends up to MaxOutput straight through it;
-// on the config A3x measured it also fires AFTER tWire, making it dead code.
-// TestTheOutputTermIsWhatMakesTReserveEarly is what pins that against the disk.)
+// not a reserve. (This is a design decision, option (i). The rejected (ii) —
+// dropping the output term, `Used + Injection ≥ Workable` — fires with Hard =
+// Reserve exactly, and the very next turn spends up to MaxOutput straight
+// through it; on the config a review of the close design measured it also fires
+// AFTER tWire, making it dead code. TestTheOutputTermIsWhatMakesTReserveEarly
+// is what pins that against the disk.)
 func (e *Engine) tReserve(s *Session, now time.Time) bool {
 	return e.projected(s, now) >= e.workable(s)
 }
@@ -198,9 +201,10 @@ func (e *Engine) tReserve(s *Session, now time.Time) bool {
 // tWire — WOULD THE NEXT FULL TURN NOT FIT AT ALL?
 //
 // Fires when the projection reaches Window − wireMargin. It is NOT about the
-// reserve: on the config A3x measured it fires at 65% of the window with all
-// 1968 reserve tokens intact. It fires when the model's answer starts being
-// truncated, which is a different claim and gets different words.
+// reserve: on the config a review of the close design measured it fires at 65%
+// of the window with all 1968 reserve tokens intact. It fires when the model's
+// answer starts being truncated, which is a different claim and gets different
+// words.
 func (e *Engine) tWire(s *Session, now time.Time) bool {
 	return e.projected(s, now) >= s.Window-wireMargin
 }

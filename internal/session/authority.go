@@ -29,11 +29,11 @@ import (
 //
 // ⟹ the TTL is the re-ask interval, and that is what a TTL is for. An eager
 // design — Verify on every boundary — would make the TTL price nothing and put
-// a network call on the hot path of every window. A nearby contract (C7's,
-// justifying the 1h default) contains the sentence "a reachable authority
-// re-verifies at every boundary"; that clause is false against the spec, the
-// 1h conclusion it supports is not, and the distinction is recorded rather
-// than quietly resolved.
+// a network call on the hot path of every window. A nearby contract (the
+// lease-TTL change's, justifying the 1h default) contains the sentence "a
+// reachable authority re-verifies at every boundary"; that clause is false
+// against the spec, the 1h conclusion it supports is not, and the distinction
+// is recorded rather than quietly resolved.
 //
 // The one test that separates the two designs is POSITIVE and it is in
 // authority_test.go: with a LIVE lease, crossing a boundary leaves the fake
@@ -100,10 +100,10 @@ var ErrNoIdentity = errors.New("the engine holds no identity, so no authority ca
 // that was never minted is ident.Lease{}: StatusUnset, and a zero ExpiresAt
 // already in the past — so Live(now) is false, this engine stops, and
 // "revocation stops the substrate" would read GREEN because the substrate
-// stopped for a reason with nothing to do with revocation. That is A1 v5's own
-// check-C warning. Folding it into ErrLeaseLapsed would be exactly the masking
-// shape ErrNoIdentity was split out to avoid — it would send an operator to fix
-// THE LINK for a producer that never ran.
+// stopped for a reason with nothing to do with revocation. That is the identity
+// design's own revocation-check warning. Folding it into ErrLeaseLapsed would
+// be exactly the masking shape ErrNoIdentity was split out to avoid — it would
+// send an operator to fix THE LINK for a producer that never ran.
 //
 // ⛔ AND ITS PRODUCTION POPULATION IS EMPTY. That is not a defect to be widened
 // away and it is not dead code. It is a WITNESS, and a witness has to carry
@@ -204,7 +204,7 @@ func (e *Engine) checkAuthority(reason string) error {
 		return fmt.Errorf("session: refusing to open a window (%s): %w", reason, ErrNoIdentity)
 	}
 
-	// ONE clock read for both Live calls. §⓪ says "live at the instant it
+	// ONE clock read for both Live calls. ⓪ says "live at the instant it
 	// opens" — one instant, so one reading of it.
 	now := e.clock()
 

@@ -14,7 +14,7 @@ import (
 // every window anyway (it carries the window number and the predecessor's handoff).
 // What it made impossible is varying the STANDING instructions across the windows of
 // one lineage, which is exactly what an experiment on resident-versus-rotating rules
-// has to do. It was found at S181 by an independent verifier, whose capture-level
+// has to do. It was found by an independent verifier, whose capture-level
 // rotation check read GREEN while the lineage trace said the rotation could not have
 // occurred: three distinct prompts in a fixture that one process could not produce.
 //

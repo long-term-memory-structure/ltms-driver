@@ -112,15 +112,16 @@ func (e *Engine) endWindow(s *Session, reason string, handoffWritten bool) error
 // ★ WHY THE TRANSCRIPT AND NOT A MEMORY NODE, stated because the two are the
 // package's two doors and only one of them belongs here.
 //
-//	seal.Transcript — A2 §5.1 M4: "transcripts/ written at session close (A3's
-//	WHEN, my WHERE)". A3 §3.3's render: "transcripts/ ← A2's geography, SEALED
-//	AT CLOSE". The body is the window's own message list; it exists already, it
-//	is lost at close today, and freezing it invents nothing.
+//	seal.Transcript — the memory design's transcript step: "transcripts/
+//	written at session close ([the close design's] WHEN, my WHERE)". The close
+//	design's on-disk render: "transcripts/ ← [the memory design's] geography,
+//	SEALED AT CLOSE". The body is the window's own message list; it exists
+//	already, it is lost at close today, and freezing it invents nothing.
 //
 //	seal.Node — a memory node is a CONSOLIDATION, and consolidation is a
 //	judgement about what was worth remembering. That judgement is the
-//	substrate's own, internal/memory refuses it, and
-//	A3's close loop authors it by ASKING THE MODEL — which is the close-phase
+//	substrate's own, internal/memory refuses it, and the close design's
+//	close loop authors it by ASKING THE MODEL — which is the close-phase
 //	machinery this activation is forbidden to build. ⟹ this ritual writes NO
 //	memory node, and none is manufactured in order to have something to seal.
 //
@@ -130,11 +131,11 @@ func (e *Engine) endWindow(s *Session, reason string, handoffWritten bool) error
 // actually refuses (an address collision), so the common failure costs nothing
 // at all.
 //
-// ⛔ AND AN UNSEALED BODY IS NOT DELETED. A2 R-5 — superseded, never removed —
-// and seal.ErrBodyWrittenWithoutSeal's own words: removing it to tidy up
-// removes the record that a write was attempted, after which the next close
-// writes it again at the same address and CreateTranscript refuses. The body
-// stays, this function returns the error, endWindow records
+// ⛔ AND AN UNSEALED BODY IS NOT DELETED. The memory design's no-deletion rule —
+// superseded, never removed — and seal.ErrBodyWrittenWithoutSeal's own words:
+// removing it to tidy up removes the record that a write was attempted, after
+// which the next close writes it again at the same address and CreateTranscript
+// refuses. The body stays, this function returns the error, endWindow records
 // transcript_sealed:false in the append-only log, and seal.Verify finds the
 // orphan from the other direction as an Unsealed body. A defect that is on disk
 // and named is a defect a verifier can close; a deleted body is not.
@@ -165,7 +166,7 @@ func (e *Engine) freezeTranscript(s *Session) (memory.URI, error) {
 	w := bufio.NewWriter(f)
 	var writeErr error
 	for _, m := range s.Messages {
-		// One JSON object per turn — A2 §2.5's format for
+		// One JSON object per turn — the memory design's file format for
 		// transcripts/…/<session>.jsonl, chosen there because append order is
 		// the data shape and line numbers are what make #L12-L40 an address.
 		line, mErr := json.Marshal(m)
@@ -186,16 +187,17 @@ func (e *Engine) freezeTranscript(s *Session) (memory.URI, error) {
 	}
 	if writeErr != nil {
 		// The address is taken; the bytes are short or absent. The body is left
-		// where it is for R-5's reason, and the seal is NOT appended over bytes
-		// this function knows are wrong.
+		// where it is for the no-deletion rule's reason, and the seal is NOT
+		// appended over bytes this function knows are wrong.
 		return memory.URI{}, fmt.Errorf("freeze transcript for %s: %w", s.ID, writeErr)
 	}
 
 	// The envelope carries the seal node's ADDRESS IN THE GRAPH and nothing
 	// else: seal.Node/Transcript refuse a pre-filled Type or Payload
 	// (ErrEnvelopeNotEmpty) because those two are the seal's. Parents, Lineage,
-	// Session and Seq are ours — I4's ruling that only the party that continued
-	// the work knows where in the graph a node belongs.
+	// Session and Seq are ours — the Append/refs separation's ruling that only
+	// the party that continued the work knows where in the graph a node
+	// belongs.
 	env := dag.Node{
 		Parents: []string{s.Head}, Lineage: s.Lineage, Session: s.ID, Seq: s.Seq,
 	}
@@ -207,8 +209,9 @@ func (e *Engine) freezeTranscript(s *Session) (memory.URI, error) {
 		return u, err
 	}
 	// The head move is the engine's own act. dag.Append stopped declaring
-	// headship in I4, so a node that belongs to this session does not become
-	// its head until the party that continued the work says so.
+	// headship in the Append/refs separation, so a node that belongs to this
+	// session does not become its head until the party that continued the work
+	// says so.
 	s.Head = n.Hash
 	s.Seq++
 	return u, nil
@@ -224,8 +227,9 @@ func (e *Engine) freezeTranscript(s *Session) (memory.URI, error) {
 // they are cheap.
 //
 // ⚠⚠ ITS PATHSPECS ARE DERIVED FROM cfg AND ARE NOT WRITTEN DOWN HERE. They
-// were the literals "store" and "workspace", relative to cfg.Root, and I6 moved
-// both under the mutable half — after which `git add -A store workspace` was
+// were the literals "store" and "workspace", relative to cfg.Root, and the
+// mutable-half change moved both under the mutable half — after which
+// `git add -A store workspace` was
 //
 //	fatal: pathspec 'store' did not match any files      (rc 128)
 //

@@ -34,8 +34,8 @@ const (
 	idCollisionPerGoroutine = 2000
 )
 
-// TestNewIDMintsNoDuplicatesAcrossGoroutines is CONTRACT §⑥③, and it is
-// concurrent BECAUSE A SINGLE-THREADED LOOP PROVES NOTHING.
+// TestNewIDMintsNoDuplicatesAcrossGoroutines is the contract's collision arm,
+// and it is concurrent BECAUSE A SINGLE-THREADED LOOP PROVES NOTHING.
 //
 // ⛔ THE SINGLE-THREADED VERSION OF THIS TEST IS WORTHLESS AND IT WAS MEASURED,
 // NOT ASSUMED: 1,000 back-to-back calls at nanosecond resolution give 1,000
@@ -93,18 +93,18 @@ func TestNewIDMintsNoDuplicatesAcrossGoroutines(t *testing.T) {
 	}
 }
 
-// TestIDsMintedInSequenceSortIntoMintOrder is CONTRACT §⑥④ read literally:
-// ids minted in sequence sort into mint order as strings, across the counter's
-// rollover from 9 to 10.
+// TestIDsMintedInSequenceSortIntoMintOrder is the contract's ordering arm read
+// literally: ids minted in sequence sort into mint order as strings, across the
+// counter's rollover from 9 to 10.
 //
 // ⚠⚠ AND IT IS VACUOUS ON THE THING IT NAMES. MEASURED, BOTH WAYS. The counter
 // only decides an ordering when two ids share a timestamp, and at nanosecond
 // resolution a sequential mint never produces one — 100,000 back-to-back mints
 // gave 100,000 distinct time terms, zero ties. So this assertion is decided
 // ENTIRELY by the time term and passes just as green against an UNPADDED
-// counter, which is the exact defect §⑥④'s "rollover from 9 to 10" is aimed
-// at. It is kept because the black-box property is worth asserting and because
-// a reader must not mistake it for coverage of the padding.
+// counter, which is the exact defect the ordering arm's "rollover from 9 to 10"
+// is aimed at. It is kept because the black-box property is worth asserting and
+// because a reader must not mistake it for coverage of the padding.
 //
 // ⟹ THE PADDING IS COVERED BY THE NEXT TEST, WHICH PINS THE TIMESTAMP.
 func TestIDsMintedInSequenceSortIntoMintOrder(t *testing.T) {
@@ -127,9 +127,9 @@ func TestIDsMintedInSequenceSortIntoMintOrder(t *testing.T) {
 	}
 }
 
-// TestIDsSortIntoMintOrderWhenTheTIMESTAMPTIES is §⑥④'s property with the time
-// term HELD CONSTANT, which is the only arrangement in which the sequence term
-// is the deciding character.
+// TestIDsSortIntoMintOrderWhenTheTIMESTAMPTIES is the ordering arm's property
+// with the time term HELD CONSTANT, which is the only arrangement in which the
+// sequence term is the deciding character.
 //
 // ★ THIS IS THE ARM THAT KILLS AN UNPADDED COUNTER. With t pinned, seq 2 and
 // seq 10 differ in one field, and unpadded "…-2" sorts after "…-10". Verified

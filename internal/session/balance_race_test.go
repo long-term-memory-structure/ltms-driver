@@ -10,7 +10,7 @@ package session
 // BalanceCheck took e.mu for the model and the spend, released it, and then called readBalance, which looked up,
 // and on a first call created, e.providers[...]: the map that SwitchModel, Start and every iteration read and write
 // under e.mu. A Go map read concurrent with a write can crash the daemon. The browser review (2026-11-21, its
-// verdict on F1) measured a DATA RACE in 3 of 3 runs, a balance read against a model switch.
+// verdict on the balance read) measured a DATA RACE in 3 of 3 runs, a balance read against a model switch.
 
 import (
 	"context"

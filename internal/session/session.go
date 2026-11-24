@@ -71,10 +71,10 @@ type Session struct {
 	// two halves of one address name TWO DIFFERENT DAYS: 2026-09-02T21:30Z is
 	// 2026/09/02 in UTC and 2026/09/03 in this host's own zone (+3), with an
 	// identical id time term — for every window opened after 21:00 UTC. That is
-	// A2 §2.6's "two time spellings in one store", one field over from the one
-	// C10 fixed, and the fix is seated HERE rather than at the address site so
-	// that the next call site to take a day off a Session inherits the decision
-	// instead of having to repeat it.
+	// the memory design's "two time spellings in one store", one field over
+	// from the one the session-id change fixed, and the fix is seated HERE
+	// rather than at the address site so that the next call site to take a day
+	// off a Session inherits the decision instead of having to repeat it.
 	//
 	// ⚠ .UTC() ALSO STRIPS THE MONOTONIC READING, and that is a real change
 	// rather than a cosmetic one. time.Time.UTC() → setLoc(utcLoc) → stripMono()
@@ -119,10 +119,11 @@ type Engine struct {
 	//
 	// ⚠ THIS ENGINE NOW RE-ASKS THE AUTHORITY, AT THE WINDOW BOUNDARY AND
 	// NOWHERE ELSE. The comment that stood here said "nothing here calls
-	// Issuer.Verify yet"; I3 is the activation that made that false, and a
-	// comment left asserting the old state in the file that now calls it is
-	// the fix-time claim this project logs. The check is openWindow's first
-	// act and it lives in authority.go, with its sentinels and its clock.
+	// Issuer.Verify yet"; the lease-check change is the activation that made
+	// that false, and a comment left asserting the old state in the file that
+	// now calls it is the fix-time claim this project logs. The check is
+	// openWindow's first act and it lives in authority.go, with its sentinels
+	// and its clock.
 	//
 	// The refresh is LAZY: the lease is read free at every boundary and
 	// Reverify() is called ONLY where Live(now) is false. See authority.go.
@@ -150,10 +151,10 @@ type Engine struct {
 	// is a seam that gets removed. See Engine.clock in authority.go.
 	now func() time.Time
 
-	// mem is A2's ADDRESS BOOK for this install: the mem://, txt:// and
-	// dag:// namespace the close ritual writes into. It is held for the
-	// engine's lifetime for the same reason id is — the seam that needs it is
-	// the window lifecycle, and there is exactly one install per engine.
+	// mem is the memory design's ADDRESS BOOK for this install: the mem://,
+	// txt:// and dag:// namespace the close ritual writes into. It is held for
+	// the engine's lifetime for the same reason id is — the seam that needs it
+	// is the window lifecycle, and there is exactly one install per engine.
 	//
 	// ⛔ IT IS REQUIRED AND ITS ZERO IS AN ERROR, not a tolerated absence —
 	// New refuses one, and the argument is the one New's own doc already makes
@@ -346,8 +347,8 @@ func (e *Engine) provider(modelKey string) (llm.Provider, llm.ModelInfo, error) 
 	return p, info, nil
 }
 
-// idTimeLayout is the TIME TERM of an id: A2 §2.6's format string, at
-// nanosecond resolution.
+// idTimeLayout is the TIME TERM of an id: the memory design's session-id format
+// string, at nanosecond resolution.
 //
 // ⚠ THE TRAILING "Z" IS A LITERAL AND NOT A ZONE DIRECTIVE. Go reads a zone
 // from "Z07", "Z0700", "Z07:00" and their kin; a bare final "Z" is an ordinary
@@ -399,22 +400,23 @@ var idSeq atomic.Uint64
 // than "vanishingly unlikely": the failure is silent AND unrecoverable, and an
 // address is the wrong place for a probability.
 //
-//	TIME       A2 §2.6's shape, in UTC, for ORDER. 14(a) is "monotonically
-//	           rising", and under a DST fall-back a LOCAL clock repeats an hour,
-//	           so an hour of ids sorts BEFORE its own predecessors: the id
-//	           format was violating 14(a) by itself, once a year, on a schedule.
-//	           UTC has no fall-back.
+//	TIME       the memory design's shape, in UTC, for ORDER. 14(a) is
+//	           "monotonically rising", and under a DST fall-back a LOCAL clock
+//	           repeats an hour, so an hour of ids sorts BEFORE its own
+//	           predecessors: the id format was violating 14(a) by itself, once a
+//	           year, on a schedule. UTC has no fall-back.
 //	SEQUENCE   a process-lifetime atomic counter, for IDENTITY. It never reads
 //	           the clock, so ids stay distinct even if the clock is frozen or
 //	           stepped backwards by NTP.
 //
 // ⚠ NO TIMESTAMP RESOLUTION ALONE IS UNIQUE, AND THIS IS MEASURED RATHER THAN
-// FEARED. A2 §2.6's millisecond format yields 1 to 2 distinct strings from 1000
-// back-to-back calls. Nanosecond survives a single-threaded loop and FAILS
-// under concurrency — 8 goroutines × 2000 calls collided about 1000 times,
-// because two cores can read one CLOCK_REALTIME nanosecond and no increase in
-// resolution removes parallelism. The rig and the numbers are in this change's
-// run notes; TestNewIDMintsNoDuplicatesAcrossGoroutines is the standing arm.
+// FEARED. The memory design's millisecond format yields 1 to 2 distinct strings
+// from 1000 back-to-back calls. Nanosecond survives a single-threaded loop and
+// FAILS under concurrency — 8 goroutines × 2000 calls collided about 1000
+// times, because two cores can read one CLOCK_REALTIME nanosecond and no
+// increase in resolution removes parallelism. The rig and the numbers are in
+// this change's run notes; TestNewIDMintsNoDuplicatesAcrossGoroutines is the
+// standing arm.
 //
 // ⛔ UNIQUE WITHIN ONE PROCESS, AND IT MAKES NO CROSS-PROCESS CLAIM. Two
 // daemons over one install would mint from two counters, and what fences that
@@ -663,7 +665,7 @@ func (e *Engine) openWindow(ctx context.Context, modelKey, handoffDoc, parent, r
 	// system prompt is recomposed per window anyway, because it carries the window
 	// number and the predecessor's handoff — but it makes one thing IMPOSSIBLE that
 	// looks possible: an operator cannot vary the standing instructions from window
-	// to window inside a single lineage. Found S181 by an independent check, which
+	// to window inside a single lineage. Found by an independent check, which
 	// read a capture-level rotation test GREEN while the lineage trace said the
 	// rotation could not have happened. Re-reading here costs one file read per
 	// window and makes the frame an operator-controlled variable across a lineage.
@@ -978,8 +980,9 @@ func (e *Engine) runIteration(ctx context.Context, text string) (*IterationResul
 		// postIteration runs ONCE, after all MaxToolSteps calls have already
 		// returned; one Send can grow the window across every threshold in the
 		// tree before it is ever reached. A guard that fires on a projection,
-		// BEFORE the send, cannot be seated after the send. Measured by A3b
-		// (F-1), which overrode its own contract to say so. Do not move it.
+		// BEFORE the send, cannot be seated after the send. Measured by the
+		// thresholds design, which overrode its own contract to say so. Do not
+		// move it.
 		e.checkProjection(s, time.Now())
 
 		resp, err := provider.Complete(ctx, llm.Request{
@@ -1166,7 +1169,7 @@ func (e *Engine) appendNode(kind string, payload json.RawMessage) error {
 // assignment e.cur = next.
 //
 // ⚠⚠ AND THE SPLIT IS DEFENSIVE RATHER THAN LOAD-BEARING TODAY. MEASURED, not
-// assumed: mutant M15 replaced the parameter with e.cur and the whole suite
+// assumed: a mutant replaced the parameter with e.cur and the whole suite
 // stayed GREEN, because all three callers end the window while it IS still
 // e.cur — endWindow runs before openWindow reassigns. So this is an EQUIVALENT
 // mutant, and saying that here is the point: the comment that stood in its

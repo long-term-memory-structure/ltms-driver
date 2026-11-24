@@ -62,11 +62,11 @@ var t0 = time.Date(2026, 9, 1, 12, 0, 0, 0, time.UTC)
 //   - it is DRIVABLE — the lease in force and the answer the next Reverify
 //     returns are both settable, so one engine can be walked through a sequence
 //     of authority states without being rebuilt;
-//   - it COUNTS — verifyCalls is what makes §① measurable at all. Reverify is
-//     the only path by which an ident.Identity asks its authority (Issuer() is
-//     an accessor over a cached cell and makes no call), so counting Reverify
-//     IS counting Verify, and the count is the whole evidence that the refresh
-//     is lazy.
+//   - it COUNTS — verifyCalls is what makes the lazy refresh measurable at all.
+//     Reverify is the only path by which an ident.Identity asks its authority
+//     (Issuer() is an accessor over a cached cell and makes no call), so
+//     counting Reverify IS counting Verify, and the count is the whole evidence
+//     that the refresh is lazy.
 //
 // ⚠ WHETHER IT CAN ACTUALLY DELIVER TWO DIFFERENT STATES IS NOT ASSUMED. It is
 // asserted, in TestTheDoubleItselfDeliversTwoStatesAndCounts, because an
@@ -96,8 +96,8 @@ func (f *fakeIdentity) Record() ident.InstallRecord {
 
 // Issuer is FREE and makes no call, which is the whole reason the lazy design
 // can afford to read it at every boundary. It does not touch verifyCalls, and
-// that is the property §① is measured against: if the engine's boundary check
-// only ever reached this method, the count could never move.
+// that is the property the lazy refresh is measured against: if the engine's
+// boundary check only ever reached this method, the count could never move.
 func (f *fakeIdentity) Issuer() ident.IssuerInfo {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -282,7 +282,7 @@ func countByType(t *testing.T, s *dag.Store) map[string]int {
 }
 
 // ---------------------------------------------------------------------------
-// ⛔⛔ §① — THE ONE TEST THAT SEPARATES THE LAZY DESIGN FROM THE EAGER ONE.
+// ⛔⛔ THE ONE TEST THAT SEPARATES THE LAZY DESIGN FROM THE EAGER ONE.
 // ---------------------------------------------------------------------------
 
 // A LIVE LEASE CROSSES THE BOUNDARY WITHOUT ASKING THE AUTHORITY.
@@ -355,16 +355,16 @@ func TestALiveLeaseCrossesTheBoundaryWithoutAskingTheAuthority(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// Check D, verbatim from A1 v5:1383 — THE REFRESH SITE.
+// A check verbatim from the identity design — THE REFRESH SITE.
 // ---------------------------------------------------------------------------
 
 // "drive the fake clock past ExpiresAt and assert Verify is called again at the
 // next window boundary (the fake counts its calls) and that the stored lease's
 // CheckedAt advanced."
 //
-// This is the other half of §①: lazy does not mean never. When the lease HAS
-// lapsed, the boundary asks exactly once, and an authority that says yes opens
-// the window.
+// This is the other half of the lazy refresh: lazy does not mean never. When
+// the lease HAS lapsed, the boundary asks exactly once, and an authority that
+// says yes opens the window.
 func TestALapsedLeaseIsRefreshedAtTheBoundaryAndTheAuthorityCanRenewIt(t *testing.T) {
 	e, id, store := authorityEngine(t)
 	id.setInForce(validLease(t0))
@@ -487,13 +487,13 @@ func TestARefusedBoundaryConsumesNothingAndNamesTheRightRemediation(t *testing.T
 			mustSay: "lapsed",
 		},
 		{
-			// ⛔⛔ NOBODY EVER ANSWERED. This is A1 v5's check C, and it is why
-			// there is a third outcome rather than two: an engine that refuses
-			// on ident.Lease{} and an engine that refuses on a real revocation
-			// are INDISTINGUISHABLE FROM THE OUTCOME — both stop. Reporting
-			// this as a refusal by an authority would make "revocation stops
-			// the substrate" read GREEN over a substrate that stopped for a
-			// reason with nothing to do with revocation.
+			// ⛔⛔ NOBODY EVER ANSWERED. This is the identity design's revocation
+			// check, and it is why there is a third outcome rather than two: an
+			// engine that refuses on ident.Lease{} and an engine that refuses
+			// on a real revocation are INDISTINGUISHABLE FROM THE OUTCOME —
+			// both stop. Reporting this as a refusal by an authority would make
+			// "revocation stops the substrate" read GREEN over a substrate that
+			// stopped for a reason with nothing to do with revocation.
 			name:       "NEVER MINTED — the producer never ran",
 			inForce:    ident.Lease{},
 			zeroAnswer: true,
@@ -762,10 +762,10 @@ func TestTheRefusalBelongsToItsSessionWithoutBecomingItsHead(t *testing.T) {
 			"refused to open", found.Session, first.ID)
 	}
 
-	// ② WHAT THE ADDRESS BUYS — A2's I12 observable. Before this change the
-	// refusal was reachable only from Walk(""), so an operator asking "what
-	// happened in session S" got a transcript with S's refusals missing. That
-	// is the path internal/server takes for ?session=.
+	// ② WHAT THE ADDRESS BUYS — an observable of the memory design's membership
+	// rule. Before this change the refusal was reachable only from Walk(""), so
+	// an operator asking "what happened in session S" got a transcript with S's
+	// refusals missing. That is the path internal/server takes for ?session=.
 	byName, err := store.Walk(first.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -964,7 +964,7 @@ func TestAFailureToRecordTheRefusalIsNotAReasonToOpenTheWindow(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// §④ — THE CLOCK SEAM, and the nil that reaches it.
+// THE CLOCK SEAM, and the nil that reaches it.
 // ---------------------------------------------------------------------------
 
 // frame_test.go builds &Engine{cfg: ..., base: ..., Bus: ...} by struct literal,
@@ -1157,11 +1157,11 @@ func TestTheRefusalVocabularyIsTwoAndErrNoLeaseIsNotOneOfThem(t *testing.T) {
 		}
 	}
 
-	// ③ THE CLASSIFICATION IS EXACTLY AS I3 LEFT IT. Every Status this package
-	// can be handed, and the pair refusal() must produce for it. StatusUnset
-	// still yields ErrNoLease — the reclassification changed the declaration,
-	// the class, the comment and the message, and this line is the one that
-	// says it changed nothing else.
+	// ③ THE CLASSIFICATION IS EXACTLY AS THE LEASE-CHECK CHANGE LEFT IT. Every
+	// Status this package can be handed, and the pair refusal() must produce
+	// for it. StatusUnset still yields ErrNoLease — the reclassification
+	// changed the declaration, the class, the comment and the message, and this
+	// line is the one that says it changed nothing else.
 	domain := []struct {
 		status   ident.Status
 		wantErr  error

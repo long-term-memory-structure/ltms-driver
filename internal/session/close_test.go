@@ -20,18 +20,19 @@ import (
 )
 
 // ---------------------------------------------------------------------------
-// THE SEAM UNDER TEST — I5's ⓪, given a production writer for the first time.
+// THE SEAM UNDER TEST — the memory seam's invariant, given a production writer
+// for the first time.
 //
 //	A memory node that exists on disk has a seal in the DAG, and a seal in the
 //	DAG names a body that exists. NEITHER HALF MAY BE TRUE ALONE.
 //
 // ⛔⛔ AND THE ONE THING THIS FILE MUST NOT DO IS PROVE `internal/seal`. That
-// package was proved in both directions by I5 and its arms live in
-// cmd/driverd/memory_seam_test.go. Everything here is about the WIRING: that
-// the close ritual reaches the seal at all, that the address it seals is the
-// address it wrote, that the seal lands on the closing window's own chain, and
-// that no path out of a window skips it. A test that called seal.Transcript
-// itself would be I5's test in a second location.
+// package was proved in both directions by the memory-seam change and its arms
+// live in cmd/driverd/memory_seam_test.go. Everything here is about the WIRING:
+// that the close ritual reaches the seal at all, that the address it seals is
+// the address it wrote, that the seal lands on the closing window's own chain,
+// and that no path out of a window skips it. A test that called seal.Transcript
+// itself would be the memory-seam change's test in a second location.
 //
 // ⚠ THE DENOMINATOR IS ASSERTED BEFORE THE VERDICT, EVERY TIME. seal.Report.OK()
 // over a store with no seals and no bodies is green over nothing — the package's
@@ -256,8 +257,8 @@ func TestTheCloseRitualSealsTheTranscriptItWrites(t *testing.T) {
 		// This is the half no seal test can make: seal.Transcript is handed an
 		// envelope and appends it. WHICH envelope — whose lineage, whose
 		// session, whose parent — is the caller's, and the caller is the close
-		// ritual. I4's ruling is exactly that the graph position is the
-		// engine's to state.
+		// ritual. The Append/refs separation's ruling is exactly that the graph
+		// position is the engine's to state.
 		seals := nodesOfType(t, f.store, dag.TypeTranscript)
 		if len(seals) != 1 {
 			t.Fatalf("%d transcript seals, want 1", len(seals))
@@ -309,8 +310,9 @@ func TestTheCloseRitualSealsTheTranscriptItWrites(t *testing.T) {
 	// ⚠ These two arms damage the tree the close produced, one half each, and
 	// assert that Verify names the damage. They are the detector run over a
 	// REAL population rather than a manufactured one — which is the only thing
-	// this file can add to I5's proof of the detector itself. The arms that go
-	// RED when the RITUAL breaks are two mutants a mutation run measured.
+	// this file can add to the memory-seam change's proof of the detector
+	// itself. The arms that go RED when the RITUAL breaks are two mutants a
+	// mutation run measured.
 	t.Run("direction A — remove the body and the seal is left naming nothing", func(t *testing.T) {
 		path, err := f.mem.TranscriptPath(s.StartedAt, s.ID)
 		if err != nil {
@@ -363,10 +365,11 @@ func TestTheCloseRitualSealsTheTranscriptItWrites(t *testing.T) {
 	})
 }
 
-// A2 R-5, at the one place this package can breach it: the address is taken and
-// the seal cannot be appended. The body MUST survive, because a body removed to
-// tidy up removes the record that a write was attempted — after which the next
-// close writes it again and CreateTranscript refuses.
+// The memory design's no-deletion rule, at the one place this package can
+// breach it: the address is taken and the seal cannot be appended. The body
+// MUST survive, because a body removed to tidy up removes the record that a
+// write was attempted — after which the next close writes it again and
+// CreateTranscript refuses.
 func TestAnUnsealableTranscriptIsLeftOnDiskAndSaidToBeUnsealed(t *testing.T) {
 	f := newCloseFixture(t)
 	s := f.openWindowWithTurns(t, 1)
@@ -418,13 +421,14 @@ func TestAnUnsealableTranscriptIsLeftOnDiskAndSaidToBeUnsealed(t *testing.T) {
 	}
 }
 
-// THE OTHER HALF OF R-5, and it is the half the test above CANNOT reach.
+// THE OTHER HALF OF THE NO-DELETION RULE, and it is the half the test above
+// CANNOT reach.
 //
-// ⚠ FOUND BY A SURVIVING MUTANT, not by reading. M13 — "delete the body when the
-// seal cannot be appended" — survived the first matrix, because the arm above
-// fails at CreateTranscript (the address is taken) and so never enters the
-// branch after seal.Transcript at all. Testing the refusal is not testing the
-// path the refusal is written on.
+// ⚠ FOUND BY A SURVIVING MUTANT, not by reading. That mutant — "delete the body
+// when the seal cannot be appended" — survived the first matrix, because the
+// arm above fails at CreateTranscript (the address is taken) and so never
+// enters the branch after seal.Transcript at all. Testing the refusal is not
+// testing the path the refusal is written on.
 //
 // Here the body is written SUCCESSFULLY and the DAG append is what fails, which
 // is the exact state ErrBodyWrittenWithoutSeal is named for. The store is broken
@@ -562,10 +566,10 @@ func TestEveryPathOutOfAWindowWritesExactlyOneSessionEnd(t *testing.T) {
 // openWindow), and it now MATTERS, because a session id is an ADDRESS: the
 // close ritual writes transcripts/<Y>/<M>/<D>/<session>.jsonl with O_EXCL, so
 // the second window of a colliding pair cannot seal its transcript at all.
-// ⛔ NOT REPAIRED HERE. The id's format is A2 §2.6's and its regex already
-// carries a known first-priority finding; an integrator re-minting an address
-// would be inventing the remedy rather than implementing one. Reported with the
-// measurement, and not repaired. The CONSEQUENCE is covered, by
+// ⛔ NOT REPAIRED HERE. The id's format is the memory design's and its regex
+// already carries a known first-priority finding; an integrator re-minting an
+// address would be inventing the remedy rather than implementing one. Reported
+// with the measurement, and not repaired. The CONSEQUENCE is covered, by
 // TestAnUnsealableTranscriptIsLeftOnDiskAndSaidToBeUnsealed: a taken address is
 // reported, never overwritten and never silently skipped.
 func TestAHandoffEndsOneWindowAndOpensTheNext(t *testing.T) {
@@ -683,9 +687,10 @@ func TestGitSnapshotCommitsTheStoreAndTheWorkspaceConfigNames(t *testing.T) {
 	})
 }
 
-// §③'s first אי הכי, measured rather than assumed: config.abs() makes a RELATIVE
-// store_dir root-relative, but an operator may write an ABSOLUTE one, and it may
-// point outside the install root entirely.
+// The first place the close-writes contract's premise does not hold, measured
+// rather than assumed: config.abs() makes a RELATIVE store_dir root-relative,
+// but an operator may write an ABSOLUTE one, and it may point outside the
+// install root entirely.
 //
 //	git -C <root> add -A /elsewhere  →  rc 128, "'/elsewhere' is outside repository"
 //

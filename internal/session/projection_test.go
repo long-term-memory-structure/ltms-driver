@@ -73,8 +73,9 @@ func projectionEngine(t *testing.T) *Engine {
 // — TestTheGapBetweenTheRungs read a gap of 1679 where the geometry says 1712.
 // A "high enough" threshold is a fraction of a window that the fixture varies;
 // only a fraction above 1.0 is quiet for every window. This is the fixture
-// failing the way A3x's own findings describe, and the control is why it was
-// visible rather than absorbed into an adjusted expectation.
+// failing the way the close-design review's own findings describe, and the
+// control is why it was visible rather than absorbed into an adjusted
+// expectation.
 func quietSession(window, maxOut int, now time.Time) *Session {
 	return &Session{
 		Window: window, MaxOutput: maxOut, Iter: 2, lastTemporal: now,
@@ -113,7 +114,7 @@ func firstFiring(s *Session, now time.Time, pred func(*Session, time.Time) bool)
 }
 
 // ---------------------------------------------------------------------------
-// §⑥.4 — THE SIDE-EFFECT ARM.
+// THE SIDE-EFFECT ARM.
 // ---------------------------------------------------------------------------
 
 // Injection(s) MUST NOT CALL preIteration. preIteration resets s.lastTemporal,
@@ -239,7 +240,7 @@ func TestQuietSessionReallyHasZeroInjection(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// §⑥.3 — THE ARM THAT DECIDES THE RULING, AND IT DECIDES AGAINST A MUTANT.
+// THE ARM THAT DECIDES THE RULING, AND IT DECIDES AGAINST A MUTANT.
 //
 // ⚠ v1 of this contract asked for "a branch-B state where the predicate is
 // FALSE". No such state exists, before the change or after, so the arm could
@@ -259,9 +260,9 @@ func TestQuietSessionReallyHasZeroInjection(t *testing.T) {
 
 // The ruling is option (i): BOTH thresholds keep the output term. The output
 // term is the whole of the difference between (i) and (ii), and it is worth
-// MaxOutput tokens of warning — on the config A3x measured, tReserve fires at
-// 6032 under (i) and at 10032 under (ii), by which point tWire (7744) has
-// already fired and (ii) is dead code.
+// MaxOutput tokens of warning — on the config a review of the close design
+// measured, tReserve fires at 6032 under (i) and at 10032 under (ii), by which
+// point tWire (7744) has already fired and (ii) is dead code.
 //
 // ⭐ And on purpose rather than on order: under (i) tReserve fires with
 // Hard = MaxOutput + Reserve — room for one more full turn AND the close.
@@ -273,7 +274,8 @@ func TestBothThresholdsCarryTheOutputTerm(t *testing.T) {
 		window, maxOut, handoffMax int
 		wantReserveAt, wantWireAt  int
 	}{
-		// the config A3x measured, and the two numbers the record reproduces
+		// the config a review of the close design measured, and the two numbers
+		// the record reproduces
 		{12000, 4000, 1200, 6032, 7744},
 		// the SHIPPED defaults' window and output cap
 		{24000, 1500, 1200, 20532, 22244},
@@ -381,7 +383,7 @@ func TestBothPredicatesAreMonotoneInUsed(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// §⑥.5 — THE SEATING ARM.
+// THE SEATING ARM.
 // ---------------------------------------------------------------------------
 
 type seatCall struct {
@@ -428,12 +430,12 @@ func (p *seatProbe) Complete(_ context.Context, req llm.Request) (*llm.Response,
 // BEFORE THE SEND, NOT AFTER.
 //
 // ⚠ AND HERE IS THE GAP, NAMED. The contract's arm says "caught". Nothing is
-// caught: §③(d) rules this unit SIGNALS ONLY — no queue, no closeTools, no
-// phase change — so the send goes out regardless. What is assertable, and what
-// this test asserts, is the ORDERING that any future interception would have to
-// be built on: the signal is on the bus at the instant the offending request is
-// handed to the provider, and postIteration has not run. An interception arm
-// belongs to the unit that gets an actuator.
+// caught: the contract rules this unit SIGNALS ONLY — no queue, no closeTools,
+// no phase change — so the send goes out regardless. What is assertable, and
+// what this test asserts, is the ORDERING that any future interception would
+// have to be built on: the signal is on the bus at the instant the offending
+// request is handed to the provider, and postIteration has not run. An
+// interception arm belongs to the unit that gets an actuator.
 //
 // The negative control is the first call: the same probe, the same bus, a
 // window that has not grown yet, and NO threshold on the bus. Without it this
@@ -546,7 +548,7 @@ drain:
 }
 
 // ---------------------------------------------------------------------------
-// §⑥.6 — THE ORDER, MEASURED LIVE FROM THE SHIPPED CONFIG.
+// THE ORDER, MEASURED LIVE FROM THE SHIPPED CONFIG.
 // ---------------------------------------------------------------------------
 
 // All five rungs, measured through the code's own predicates on a window opened
@@ -557,7 +559,7 @@ drain:
 // five rungs exist and that the two this unit owns are ordered — because the
 // ladder's ORDER IS NOT A PROPERTY OF THE DESIGN: it is a function of
 // MaxOutput/Window, and that ratio is policy. Pinning today's order would pin a
-// config, and I-B8 is exactly the invariant that did.
+// config, and the band-order invariant is exactly the invariant that did.
 func TestTheFiveRungsMeasuredOnTheShippedConfig(t *testing.T) {
 	root := t.TempDir()
 	mutable := filepath.Join(root, "var")

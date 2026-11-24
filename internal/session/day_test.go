@@ -13,7 +13,7 @@ import (
 )
 
 // ---------------------------------------------------------------------------
-// THE DAY SEGMENT OF AN ADDRESS — C11.
+// THE DAY SEGMENT OF AN ADDRESS.
 //
 //	txt://<authority>/<YYYY>/<MM>/<DD>/<session>.jsonl
 //	                  \__________/    \_________/
@@ -120,7 +120,7 @@ func TestSessionStartedAtIsMintedInUTC(t *testing.T) {
 //	the address names day 2026/09/03 and the id beside it names 2026/09/02 —
 //	txt://…/2026/09/03/s-20260902T130400.698254828Z-00000000000000000004
 //
-// ⟹ the contract's §⓪ defect, reproduced on disk at an hour at which the
+// ⟹ the contract's defect, reproduced on disk at an hour at which the
 // unaided arm could not see it.
 //
 // ⊕ The id's own time term is re-parsed with idTimeLayout rather than
@@ -181,9 +181,10 @@ func TestTranscriptDaySegmentAndIDTimeTermNameTheSameDay(t *testing.T) {
 // close.go's freezeTranscript takes s.StartedAt unconverted, on the strength of
 // the field's invariant. A conversion added there — s.StartedAt.Local(), .In(z)
 // — would move the body between two directories by the hour it was written,
-// which is precisely the authorship-time leak A2 §2.2 separates out and which
-// memory.DayOf's comment refuses to do on the caller's behalf. Nothing in
-// TestSessionStartedAtIsMintedInUTC goes red for that; this does.
+// which is precisely the authorship-time leak the memory design's day-segment
+// section separates out and which memory.DayOf's comment refuses to do on the
+// caller's behalf. Nothing in TestSessionStartedAtIsMintedInUTC goes red for
+// that; this does.
 //
 // ⚠ ON A HOST WHOSE LOCAL ZONE IS UTC, a .Local() mutant is not a mutation of
 // behaviour at all and there is nothing here to kill. The positive control
@@ -287,8 +288,9 @@ func TestUTCMintCostsTheMonotonicReading(t *testing.T) {
 	})
 
 	t.Run("duration_sec still measures the interval over a wall-clock StartedAt", func(t *testing.T) {
-		// CONTRACT §⑥④, driven through the PRODUCTION line rather than a
-		// re-implementation of it: the number that lands in the append-only log.
+		// The contract's duration arm, driven through the PRODUCTION line rather
+		// than a re-implementation of it: the number that lands in the
+		// append-only log.
 		const back = 90 * time.Second
 
 		f := newCloseFixture(t)

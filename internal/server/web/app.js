@@ -1,4 +1,4 @@
-// go-driver web UI — vanilla, no build step.
+// ltms-driver web UI — vanilla, no build step.
 //
 // Served unminified straight from the Go binary's embedded FS, so browser
 // devtools debug THIS file: no source maps needed, breakpoints land on the
@@ -26,7 +26,7 @@ async function refreshStatus() {
     // The release number comes from the daemon (version.Version); the page types none.
     if (version) {
       $("version").textContent = version;
-      document.title = "go-driver " + version + " — context lifecycle";
+      document.title = "ltms-driver " + version + " — context lifecycle";
     }
   } catch (e) {
     $("footnote").textContent = "daemon unreachable — " + e.message;

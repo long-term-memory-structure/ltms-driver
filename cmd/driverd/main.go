@@ -1,4 +1,4 @@
-// Command driverd is the go-driver daemon: it owns the session state, talks to
+// Command driverd is the ltms-driver daemon: it owns the session state, talks to
 // the model providers over raw REST, and serves the API, the SSE stream and the
 // web UI.
 //
@@ -589,7 +589,7 @@ func logRequests(h http.Handler) http.Handler {
 
 func banner(cfg *config.Config, s *session.Session, info llm.ModelInfo) {
 	fmt.Printf(`
-go-driver %s — context window lifecycle over raw REST
+ltms-driver %s — context window lifecycle over raw REST
 
   listen      http://%s
   lineage     %s

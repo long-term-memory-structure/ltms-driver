@@ -2,7 +2,7 @@
 
 ## 1.0.0 (not yet released)
 
-go-driver is an agent session driver written in Go. Each session is one context window. When a window is nearly full, the driver does not compact it: the window gets one last turn, without tools, to write a handoff document for its successor, and that document becomes part of the next window's system prompt. Every event is kept in an append-only store whose nodes are named by their SHA-256 hashes.
+ltms-driver is an agent session driver written in Go. Each session is one context window. When a window is nearly full, the driver does not compact it: the window gets one last turn, without tools, to write a handoff document for its successor, and that document becomes part of the next window's system prompt. Every event is kept in an append-only store whose nodes are named by their SHA-256 hashes.
 
 ### What 1.0 holds
 

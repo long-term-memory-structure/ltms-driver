@@ -1,4 +1,4 @@
-// Command driver is the terminal client for the go-driver daemon.
+// Command driver is the terminal client for the ltms-driver daemon.
 //
 //	driver chat                  interactive REPL, with live lifecycle events
 //	driver send "…"              one message
@@ -101,7 +101,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Print(`driver — terminal client for the go-driver daemon
+	fmt.Print(`driver — terminal client for the ltms-driver daemon
 
   driver status                  where the context window stands
   driver chat                    interactive session (ctrl-d to leave)
@@ -363,7 +363,7 @@ func chat() error {
 	if err := get("/api/status", &st); err != nil {
 		return err
 	}
-	fmt.Printf("%sgo-driver chat — %s · window #%d · %d tok%s\n", dim, st.Status.Model, st.Status.Ordinal, st.Status.Budget.Window, off)
+	fmt.Printf("%sltms-driver chat — %s · window #%d · %d tok%s\n", dim, st.Status.Model, st.Status.Ordinal, st.Status.Budget.Window, off)
 	fmt.Printf("%s/status /handoff /model X /cost /quit · ctrl-d to leave%s\n\n", dim, off)
 
 	stop := make(chan struct{})

@@ -1,6 +1,6 @@
-# go-driver
+# ltms-driver
 
-go-driver is an agent session driver written in Go. Each session is one context window. When a window is nearly full, the driver does not compact it: the window gets one last turn, without tools, to write a handoff document for its successor, and that document becomes part of the next window's system prompt. Every event is kept in an append-only store whose nodes are named by their SHA-256 hashes.
+ltms-driver is an agent session driver written in Go. Each session is one context window. When a window is nearly full, the driver does not compact it: the window gets one last turn, without tools, to write a handoff document for its successor, and that document becomes part of the next window's system prompt. Every event is kept in an append-only store whose nodes are named by their SHA-256 hashes.
 
 This is version 1.0.0, not yet released. [CHANGELOG.md](CHANGELOG.md) says what it holds, how it was tested and what its known limits are. Read the known limits before you run it: **the HTTP API has no authentication.**
 
@@ -34,8 +34,8 @@ The transcript is never rewritten. Each event is a DAG node named by the SHA-256
 ## Get the source
 
 ```sh
-git clone <repository URL> go-driver
-cd go-driver
+git clone <repository URL> ltms-driver
+cd ltms-driver
 ```
 
 Every command below runs in that directory.

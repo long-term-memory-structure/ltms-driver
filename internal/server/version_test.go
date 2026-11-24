@@ -2,7 +2,7 @@ package server
 
 // THE WEB UI NAMES THIS RELEASE, FROM ITS ONE CONSTANT.
 //
-// index.html and app.js said "go-driver 0.2", typed into the page, after the tree had become 1.0.0. The page now
+// index.html and app.js named release 0.2, typed into the page, after the tree had become 1.0.0. The page now
 // types no number: GET /api/status carries version.Version and app.js writes it into the page as text.
 
 import (
@@ -27,8 +27,8 @@ func TestTheStatusCarriesTheVersionConstant(t *testing.T) {
 	}
 }
 
-// typedVersion is a release number typed after the product's name: "go-driver 0.2", "go-driver <span …>0.2".
-var typedVersion = regexp.MustCompile(`go-driver[^\n]{0,40}?\b\d+\.\d+`)
+// typedVersion is a release number typed after the product's name: "ltms-driver 0.2", "ltms-driver <span …>0.2".
+var typedVersion = regexp.MustCompile(`ltms-driver[^\n]{0,40}?\b\d+\.\d+`)
 
 func TestTheWebUITypesNoVersion(t *testing.T) {
 	for _, name := range []string{"web/index.html", "web/app.js"} {

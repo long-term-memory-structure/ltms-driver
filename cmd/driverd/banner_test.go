@@ -2,7 +2,7 @@ package main
 
 // THE BANNER NAMES THIS RELEASE, FROM ITS ONE CONSTANT.
 //
-// It said "go-driver 0.2", typed into the format string, after the tree had become 1.0.0.
+// It named release 0.2, typed into the format string, after the tree had become 1.0.0.
 
 import (
 	"io"
@@ -35,7 +35,7 @@ func TestTheBannerNamesTheVersionConstant(t *testing.T) {
 	_ = w.Close()
 	out := <-done
 
-	if want := "go-driver " + version.Version + " "; !strings.Contains(out, want) {
+	if want := "ltms-driver " + version.Version + " "; !strings.Contains(out, want) {
 		t.Errorf("the banner does not carry %q (version.Version):\n%s", want, out)
 	}
 	if strings.Contains(out, "0.2 ") {

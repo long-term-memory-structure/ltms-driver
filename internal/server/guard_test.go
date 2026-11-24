@@ -123,6 +123,8 @@ var bodyArmCases = []struct {
 	{http.MethodPut, "text/plain", http.StatusUnsupportedMediaType},
 	{http.MethodPatch, "text/plain", http.StatusUnsupportedMediaType},
 	{http.MethodDelete, "text/plain", http.StatusUnsupportedMediaType},
+	// Method tokens are case-sensitive: "post" is not POST; the guard takes it as changing state and names it as sent.
+	{"post", "text/plain", http.StatusUnsupportedMediaType},
 }
 
 func TestAContentTypeOutsideASCIIIsNotJSON(t *testing.T) {
@@ -575,6 +577,8 @@ var bodyArmFieldCases = []struct {
 	{http.MethodPut, []string{"application/json", "text/plain"}, http.StatusUnsupportedMediaType},
 	{http.MethodPatch, []string{"application/json", "text/plain"}, http.StatusUnsupportedMediaType},
 	{http.MethodDelete, []string{"application/json", "text/plain"}, http.StatusUnsupportedMediaType},
+	// Method tokens are case-sensitive: "post" is not POST; the guard takes it as changing state and names it as sent.
+	{"post", []string{"application/json", "text/plain"}, http.StatusUnsupportedMediaType},
 }
 
 func TestTheBodyArmReadsEveryContentTypeField(t *testing.T) {

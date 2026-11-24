@@ -96,33 +96,40 @@ func TestAStateChangingBodyThatIsNotJSONIsRefused(t *testing.T) {
 // quoted parameter value as they are. A Content-Type with any byte outside ASCII is refused before it is parsed, with
 // the refusal every other body that is not JSON gets; ASCII case and parameters pass as before.
 var bodyArmCases = []struct {
+	method      string
 	contentType string
 	want        int
 }{
-	{"application/json", http.StatusOK},
-	{"APPLICATION/JSON", http.StatusOK},
-	{"application/json; charset=utf-8", http.StatusOK},
-	{"Application/JSON; Charset=UTF-8", http.StatusOK},
-	{"appl\u0130cation/json", http.StatusUnsupportedMediaType},
-	{"applicat\u0130on/json", http.StatusUnsupportedMediaType},
-	{"APPL\u0130CAT\u0130ON/JSON", http.StatusUnsupportedMediaType},
-	{"appl\u0130cation/json; charset=utf-8", http.StatusUnsupportedMediaType},
-	{"application/json; charset=\"\u00fctf-8\"", http.StatusUnsupportedMediaType},
-	{"application/json; charset=\"\x80\"", http.StatusUnsupportedMediaType}, // 0x80, the first byte outside ASCII
-	{"application/j\u017fon", http.StatusUnsupportedMediaType},
+	{http.MethodPost, "application/json", http.StatusOK},
+	{http.MethodPost, "APPLICATION/JSON", http.StatusOK},
+	{http.MethodPost, "application/json; charset=utf-8", http.StatusOK},
+	{http.MethodPost, "Application/JSON; Charset=UTF-8", http.StatusOK},
+	{http.MethodPost, "appl\u0130cation/json", http.StatusUnsupportedMediaType},
+	{http.MethodPost, "applicat\u0130on/json", http.StatusUnsupportedMediaType},
+	{http.MethodPost, "APPL\u0130CAT\u0130ON/JSON", http.StatusUnsupportedMediaType},
+	{http.MethodPost, "appl\u0130cation/json; charset=utf-8", http.StatusUnsupportedMediaType},
+	{http.MethodPost, "application/json; charset=\"\u00fctf-8\"", http.StatusUnsupportedMediaType},
+	{http.MethodPost, "application/json; charset=\"\x80\"", http.StatusUnsupportedMediaType}, // 0x80, the first byte outside ASCII
+	{http.MethodPost, "application/j\u017fon", http.StatusUnsupportedMediaType},
 	// Unicode white space, which ParseMediaType trims around the media type and its parameters (round 9).
-	{"application/json\u00a0", http.StatusUnsupportedMediaType},
-	{"\u3000application/json", http.StatusUnsupportedMediaType},
-	{"application/json;\u2028charset=utf-8", http.StatusUnsupportedMediaType},
-	{"application/json; charset\u202f=utf-8", http.StatusUnsupportedMediaType},
-	{"application/json; charset=utf-8\u0085", http.StatusUnsupportedMediaType},
+	{http.MethodPost, "application/json\u00a0", http.StatusUnsupportedMediaType},
+	{http.MethodPost, "\u3000application/json", http.StatusUnsupportedMediaType},
+	{http.MethodPost, "application/json;\u2028charset=utf-8", http.StatusUnsupportedMediaType},
+	{http.MethodPost, "application/json; charset\u202f=utf-8", http.StatusUnsupportedMediaType},
+	{http.MethodPost, "application/json; charset=utf-8\u0085", http.StatusUnsupportedMediaType},
+	// The other methods that change state. Every state-changing route is a POST, and the mux answers any other method
+	// with 405, but only after the guard, which refuses such a body first, naming the method. With POST rows alone, a
+	// check of the body made on POST alone, or a refusal that always named POST, passed every test.
+	{http.MethodPut, "text/plain", http.StatusUnsupportedMediaType},
+	{http.MethodPatch, "text/plain", http.StatusUnsupportedMediaType},
+	{http.MethodDelete, "text/plain", http.StatusUnsupportedMediaType},
 }
 
 func TestAContentTypeOutsideASCIIIsNotJSON(t *testing.T) {
 	s := newServer(t, &fakeIdentity{origins: []string{listedOrigin}})
 	for _, c := range bodyArmCases {
-		resp, body := send(t, s, http.MethodPost, "/api/inject", daemonHost, false, "", c.contentType, `{"text":"x"}`)
-		checkBodyArm(t, "in process", c.contentType, c.want, resp.StatusCode, body)
+		resp, body := send(t, s, c.method, "/api/inject", daemonHost, false, "", c.contentType, `{"text":"x"}`)
+		checkBodyArm(t, "in process", c.method, c.contentType, c.want, resp.StatusCode, body)
 	}
 }
 
@@ -135,9 +142,9 @@ func TestAContentTypeOutsideASCIIIsNotJSONOverTheWire(t *testing.T) {
 	addr := srv.Listener.Addr().String()
 	const body = `{"text":"x"}`
 	for _, c := range bodyArmCases {
-		code, reply := exchange(t, addr, "POST /api/inject HTTP/1.1\r\nHost: "+addr+"\r\nContent-Type: "+c.contentType+
+		code, reply := exchange(t, addr, c.method+" /api/inject HTTP/1.1\r\nHost: "+addr+"\r\nContent-Type: "+c.contentType+
 			"\r\nContent-Length: "+strconv.Itoa(len(body))+"\r\nConnection: close\r\n\r\n"+body)
-		checkBodyArm(t, "over the wire", c.contentType, c.want, code, reply)
+		checkBodyArm(t, "over the wire", c.method, c.contentType, c.want, code, reply)
 	}
 }
 
@@ -169,31 +176,32 @@ func exchange(t *testing.T, addr, request string) (int, string) {
 }
 
 // checkBodyArm: a 200 must be the handler's own reply (the line queued), and a 415 the guard's refusal, word for
-// word the one every other body that is not JSON gets.
-func checkBodyArm(t *testing.T, where, contentType string, want, code int, body string) {
+// word the one every other body that is not JSON gets, naming the request's method.
+func checkBodyArm(t *testing.T, where, method, contentType string, want, code int, body string) {
 	t.Helper()
 	if code != want {
-		t.Errorf("%s, POST /api/inject as %q: status %d, want %d (body %q)", where, contentType, code, want, body)
+		t.Errorf("%s, %s /api/inject as %q: status %d, want %d (body %q)", where, method, contentType, code, want, body)
 		return
 	}
 	if want == http.StatusOK {
 		if !strings.Contains(body, "queued") {
-			t.Errorf("%s, POST /api/inject as %q: 200 without its handler's reply (body %q)", where, contentType, body)
+			t.Errorf("%s, %s /api/inject as %q: 200 without its handler's reply (body %q)", where, method, contentType, body)
 		}
 		return
 	}
 	var refusal struct {
 		Error string `json:"error"`
 	}
-	wantText := bodyArmRefusal(contentType)
+	wantText := bodyArmRefusal(method, contentType)
 	if err := json.Unmarshal([]byte(body), &refusal); err != nil || refusal.Error != wantText {
-		t.Errorf("%s, POST /api/inject as %q: refusal %q (decode error %v), want the error %q", where, contentType, body, err, wantText)
+		t.Errorf("%s, %s /api/inject as %q: refusal %q (decode error %v), want the error %q", where, method, contentType, body, err, wantText)
 	}
 }
 
-// bodyArmRefusal is the guard's refusal of a POST whose one Content-Type field is not JSON, word for word.
-func bodyArmRefusal(contentType string) string {
-	return fmt.Sprintf("a POST here takes a body of Content-Type application/json; this one was %q", contentType)
+// bodyArmRefusal is the guard's refusal of a request whose one Content-Type field is not JSON, word for word: it
+// names the request's method.
+func bodyArmRefusal(method, contentType string) string {
+	return fmt.Sprintf("a %s here takes a body of Content-Type application/json; this one was %q", method, contentType)
 }
 
 // Round 10 (S389): F8's ASCII scan, fenced at every position of the value. Every byte outside ASCII in bodyArmCases
@@ -269,7 +277,7 @@ func TestAByteOutsideASCIIAtAnyPositionIsNotJSONOverTheWire(t *testing.T) {
 func checkEveryPosition(t *testing.T, where string, post func(contentType string) (int, string)) {
 	t.Helper()
 	code, reply := post(longJSONContentType)
-	checkBodyArm(t, where, longJSONContentType, http.StatusOK, code, reply)
+	checkBodyArm(t, where, http.MethodPost, longJSONContentType, http.StatusOK, code, reply)
 	values := outsideASCIIAtEveryPosition()
 	taken, taken32, taken64, wrong := 0, 0, 0, 0
 	for _, v := range values {
@@ -287,12 +295,12 @@ func checkEveryPosition(t *testing.T, where string, post func(contentType string
 			Error string `json:"error"`
 		}
 		err := json.Unmarshal([]byte(reply), &refusal)
-		if code == http.StatusUnsupportedMediaType && err == nil && refusal.Error == bodyArmRefusal(v.value) {
+		if code == http.StatusUnsupportedMediaType && err == nil && refusal.Error == bodyArmRefusal(http.MethodPost, v.value) {
 			continue
 		}
 		if wrong++; wrong <= 5 {
 			t.Errorf("%s, POST /api/inject as %q (its first byte outside ASCII at byte %d): status %d, reply %q; want 415 and the error %q",
-				where, v.value, v.at, code, reply, bodyArmRefusal(v.value))
+				where, v.value, v.at, code, reply, bodyArmRefusal(http.MethodPost, v.value))
 		}
 	}
 	if wrong > 5 {
@@ -408,7 +416,7 @@ func TestAByteOutsideASCIIAtTheEndOfALongValueIsNotJSONOverTheWire(t *testing.T)
 func checkTheEndOfALongValue(t *testing.T, where string, post func(contentType string) (int, string)) {
 	t.Helper()
 	code, reply := post(longQuotedJSONContentType)
-	checkBodyArm(t, where, longQuotedJSONContentType, http.StatusOK, code, reply)
+	checkBodyArm(t, where, http.MethodPost, longQuotedJSONContentType, http.StatusOK, code, reply)
 	values := outsideASCIIAtTheEndOfALongValue()
 	taken, earliest, wrong := 0, -1, 0
 	for _, v := range values {
@@ -423,7 +431,7 @@ func checkTheEndOfALongValue(t *testing.T, where string, post func(contentType s
 			Error string `json:"error"`
 		}
 		err := json.Unmarshal([]byte(reply), &refusal)
-		if code == http.StatusUnsupportedMediaType && err == nil && refusal.Error == bodyArmRefusal(v.value) {
+		if code == http.StatusUnsupportedMediaType && err == nil && refusal.Error == bodyArmRefusal(http.MethodPost, v.value) {
 			continue
 		}
 		if wrong++; wrong <= 5 {
@@ -455,32 +463,38 @@ func lastBytes(s string, n int) string {
 // more is refused (415) whatever they say, two fields of application/json included, and the refusal quotes every
 // field. A request with one field is decided as before.
 var bodyArmFieldCases = []struct {
+	method string
 	fields []string
 	want   int
 }{
-	{[]string{"application/json"}, http.StatusOK},
-	{[]string{"Application/JSON; Charset=UTF-8"}, http.StatusOK},
-	{[]string{"text/plain"}, http.StatusUnsupportedMediaType},
-	{[]string{"application/json", "appl\u0130cation/json"}, http.StatusUnsupportedMediaType},
-	{[]string{"application/json", "application/json; charset=\"\x80\""}, http.StatusUnsupportedMediaType},
-	{[]string{"application/json", "text/plain"}, http.StatusUnsupportedMediaType},
-	{[]string{"application/json", ""}, http.StatusUnsupportedMediaType},
-	{[]string{"application/json", "application/json"}, http.StatusUnsupportedMediaType},
-	{[]string{"Application/JSON; Charset=UTF-8", "application/json"}, http.StatusUnsupportedMediaType},
-	{[]string{"appl\u0130cation/json", "application/json"}, http.StatusUnsupportedMediaType},
-	{[]string{"text/plain", "application/json"}, http.StatusUnsupportedMediaType},
-	{[]string{"application/json", "application/json", "application/json"}, http.StatusUnsupportedMediaType},
+	{http.MethodPost, []string{"application/json"}, http.StatusOK},
+	{http.MethodPost, []string{"Application/JSON; Charset=UTF-8"}, http.StatusOK},
+	{http.MethodPost, []string{"text/plain"}, http.StatusUnsupportedMediaType},
+	{http.MethodPost, []string{"application/json", "appl\u0130cation/json"}, http.StatusUnsupportedMediaType},
+	{http.MethodPost, []string{"application/json", "application/json; charset=\"\x80\""}, http.StatusUnsupportedMediaType},
+	{http.MethodPost, []string{"application/json", "text/plain"}, http.StatusUnsupportedMediaType},
+	{http.MethodPost, []string{"application/json", ""}, http.StatusUnsupportedMediaType},
+	{http.MethodPost, []string{"application/json", "application/json"}, http.StatusUnsupportedMediaType},
+	{http.MethodPost, []string{"Application/JSON; Charset=UTF-8", "application/json"}, http.StatusUnsupportedMediaType},
+	{http.MethodPost, []string{"appl\u0130cation/json", "application/json"}, http.StatusUnsupportedMediaType},
+	{http.MethodPost, []string{"text/plain", "application/json"}, http.StatusUnsupportedMediaType},
+	{http.MethodPost, []string{"application/json", "application/json", "application/json"}, http.StatusUnsupportedMediaType},
+	// The other methods that change state: two fields, the first of them JSON, are refused as they are on a POST,
+	// and the refusal names the method.
+	{http.MethodPut, []string{"application/json", "text/plain"}, http.StatusUnsupportedMediaType},
+	{http.MethodPatch, []string{"application/json", "text/plain"}, http.StatusUnsupportedMediaType},
+	{http.MethodDelete, []string{"application/json", "text/plain"}, http.StatusUnsupportedMediaType},
 }
 
 func TestTheBodyArmReadsEveryContentTypeField(t *testing.T) {
 	s := newServer(t, &fakeIdentity{origins: []string{listedOrigin}})
 	for _, c := range bodyArmFieldCases {
-		r := httptest.NewRequest(http.MethodPost, "/api/inject", strings.NewReader(`{"text":"x"}`))
+		r := httptest.NewRequest(c.method, "/api/inject", strings.NewReader(`{"text":"x"}`))
 		r.Host = daemonHost
 		r.Header["Content-Type"] = append([]string(nil), c.fields...)
 		w := httptest.NewRecorder()
 		s.Handler().ServeHTTP(w, r)
-		checkBodyArmFields(t, "in process", c.fields, c.want, w.Code, w.Body.String())
+		checkBodyArmFields(t, "in process", c.method, c.fields, c.want, w.Code, w.Body.String())
 	}
 }
 
@@ -497,31 +511,31 @@ func TestTheBodyArmReadsEveryContentTypeFieldOverTheWire(t *testing.T) {
 		for _, f := range c.fields {
 			fields += "Content-Type: " + f + "\r\n"
 		}
-		code, reply := exchange(t, addr, "POST /api/inject HTTP/1.1\r\nHost: "+addr+"\r\n"+fields+
+		code, reply := exchange(t, addr, c.method+" /api/inject HTTP/1.1\r\nHost: "+addr+"\r\n"+fields+
 			"Content-Length: "+strconv.Itoa(len(body))+"\r\nConnection: close\r\n\r\n"+body)
-		checkBodyArmFields(t, "over the wire", c.fields, c.want, code, reply)
+		checkBodyArmFields(t, "over the wire", c.method, c.fields, c.want, code, reply)
 	}
 }
 
 // checkBodyArmFields: checkBodyArm for a request that carried these Content-Type fields. With one field it is
-// checkBodyArm; with more, the reply must be the refusal that says how many there were and quotes each of them, word
-// for word.
-func checkBodyArmFields(t *testing.T, where string, fields []string, want, code int, body string) {
+// checkBodyArm; with more, the reply must be the refusal that names the request's method, says how many fields there
+// were and quotes each of them, word for word.
+func checkBodyArmFields(t *testing.T, where, method string, fields []string, want, code int, body string) {
 	t.Helper()
 	if len(fields) == 1 {
-		checkBodyArm(t, where, fields[0], want, code, body)
+		checkBodyArm(t, where, method, fields[0], want, code, body)
 		return
 	}
 	if code != want {
-		t.Errorf("%s, POST /api/inject with the Content-Type fields %q: status %d, want %d (body %q)", where, fields, code, want, body)
+		t.Errorf("%s, %s /api/inject with the Content-Type fields %q: status %d, want %d (body %q)", where, method, fields, code, want, body)
 		return
 	}
 	var refusal struct {
 		Error string `json:"error"`
 	}
-	wantText := fmt.Sprintf("a POST here takes one Content-Type field, application/json; this one had %d: %q", len(fields), fields)
+	wantText := fmt.Sprintf("a %s here takes one Content-Type field, application/json; this one had %d: %q", method, len(fields), fields)
 	if err := json.Unmarshal([]byte(body), &refusal); err != nil || refusal.Error != wantText {
-		t.Errorf("%s, POST /api/inject with the Content-Type fields %q: refusal %q (decode error %v), want the error %q", where, fields, body, err, wantText)
+		t.Errorf("%s, %s /api/inject with the Content-Type fields %q: refusal %q (decode error %v), want the error %q", where, method, fields, body, err, wantText)
 	}
 }
 
@@ -664,6 +678,10 @@ var originFieldCases = []struct {
 	{http.MethodPatch, []string{unlistedOrigin}, http.StatusForbidden},
 	{http.MethodDelete, []string{ownLocalhost, unlistedOrigin}, http.StatusForbidden},
 	{http.MethodDelete, []string{unlistedOrigin}, http.StatusForbidden},
+	// A method token outside the four. Method tokens are case-sensitive, so "post" is not POST, and the guard takes
+	// every method but GET, HEAD and OPTIONS as one that changes state; its refusal names the method as sent. With rows
+	// on the four methods alone, a guard that took only those four as changing state passed every test.
+	{"post", []string{ownLocalhost, unlistedOrigin}, http.StatusForbidden},
 }
 
 func TestTheOriginArmReadsEveryOriginField(t *testing.T) {

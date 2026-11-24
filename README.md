@@ -101,7 +101,7 @@ The Makefile variables, with their defaults: `ROOT` (`/opt/driver/dev`), `ACCOUN
 
 | key | default | meaning |
 |---|---|---|
-| `listen` | `127.0.0.1:8178` | the HTTP address of the API, the event stream and the web UI; must be a loopback address (an IP address in 127.0.0.0/8 or `::1`, or `localhost` when every address it resolves to is one of those: the daemon listens on the address it checked), with a port from 1 to 65535 (an empty port or 0, on which the system would pick the port, is refused); any other host name is refused, because the API's guard takes the `listen` host as the daemon's own |
+| `listen` | `127.0.0.1:8178` | the HTTP address of the API, the event stream and the web UI; must be a loopback address (an IP address in 127.0.0.0/8 or `::1`, or `localhost` when every address it resolves to is one of those: the daemon listens on the address it checked), with a port from 1 to 65535 (an empty port or 0, on which the system would pick the port, is refused), and brackets only around an IPv6 address, such as `[::1]:8178` (the API's guard refuses a `Host` with them around anything else); any other host name is refused, because the API's guard takes the `listen` host as the daemon's own |
 | `store_dir` | `var/store` | the DAG, its log, blobs, handoff files and metrics; must be inside `var/`, not `var/` itself, and not hold the secrets file, `var/lease.json` or the claim file |
 | `workspace` | `var/workspace` | the only directory the file tools can reach; must be inside `var/`, not `var/` itself, and not hold the secrets file, `var/lease.json` or the claim file |
 | `model` | `deepseek:deepseek-chat` | `provider:model`, a key of the catalog (`driver models`) |

@@ -182,9 +182,10 @@ func main() {
 	// cfg.Workspace and mr.Tasks()'s parent are one directory, and the second
 	// workspace is gone.
 	//
-	// ⛔ internal/memory IS NOT EDITED FOR THIS. What it COMPUTES is that
-	// package's and the memory design's; what it is CONSTRUCTED WITH is this
-	// call site's, and this line is the only place in the tree that decides it.
+	// ⛔ internal/memory IS NOT EDITED FOR THIS. What it COMPUTES is the
+	// internal/memory change's and the memory design's; what it is CONSTRUCTED
+	// WITH is this call site's, and this line is the only place in the tree that
+	// decides it.
 	//
 	// ⚠ A THIRD REASON THIS CALL MUST STAY BELOW openIdentity, acquired here:
 	// prepareMemoryRoots MkdirAlls under this root, and MkdirAll would now
@@ -284,14 +285,15 @@ type memoryRootReg struct {
 // where a memory root meets a RootKind.
 //
 // ⛔ THE KINDS ARE NOT A PREFERENCE AND THEY ARE NOT DERIVED. The root-kind
-// ruling states the geometry: memory/ and transcripts/ admit NO SUBORDINATE
-// SCOPE — nobody gets a slice, so 14(e)'s "only the main UUID" is the whole
-// answer under them. workspace/tasks/ IS A DIRECTORY OF SLICES, one per task,
-// and clause 12(b) grants a subagent exactly its own ("to make/delete files and
-// subfolder only within the a designated task specific folder"). perm refuses
-// to guess this — RegisterMemoryRoot's case ③ and RootKind's own doc both say
-// the registrar states the kind and the package never derives it — so the fact
-// lives here, at the one call site, written down once.
+// decision of 2026-09-02 states the geometry: memory/ and transcripts/ admit
+// NO SUBORDINATE SCOPE — nobody gets a slice, so 14(e)'s "only the main UUID"
+// is the whole answer under them. workspace/tasks/ IS A DIRECTORY OF SLICES,
+// one per task, and clause 12(b) grants a subagent exactly its own ("to
+// make/delete files and subfolder only within the a designated task specific
+// folder"). perm refuses to guess this — RegisterMemoryRoot's case ③ and
+// RootKind's own doc both say the registrar states the kind and the package
+// never derives it — so the fact lives here, at the one call site, written
+// down once.
 //
 // ⚠⚠ AND THIS IS THE LINE THE ROOT-KIND CHANGE NAMED AS UNGUARDABLE FROM INSIDE
 // perm: "a root registered with the WRONG kind is a silent, plausible,

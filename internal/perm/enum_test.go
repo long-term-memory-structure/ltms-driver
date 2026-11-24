@@ -118,11 +118,11 @@ func TestModePopulationIsCoveredByName(t *testing.T) {
 	}
 }
 
-// ★ RootKind, ADDED BY A DESIGN DECISION OF 2026-09-02, and held to the same
-// form.
+// ★ RootKind, ADDED BY THE ROOT-KIND DECISION OF 2026-09-02, and held to the
+// same form.
 //
 // ⚠⚠ THIS TEST IS ALSO A TRIPWIRE ON A LINE IN ANOTHER FILE. inscope.go's rule
-// ① is written `if root.kind != RootExclusive { continue }` — the ruling's own
+// ① is written `if root.kind != RootExclusive { continue }` — the decision's own
 // wording, "① fires for EXCLUSIVE roots only" — which means any kind that line
 // does not recognise is treated as DELEGABLE, the WIDER answer. That is safe
 // only while the live population is exactly {RootExclusive, RootDelegable}, and

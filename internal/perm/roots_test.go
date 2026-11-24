@@ -17,9 +17,9 @@ import (
 // each is a decision taken in the body and pinned here. A decision with no test
 // is a guess that the next reader will re-take differently.
 //
-// ⚠ THE SIGNATURE GREW ON 2026-09-02 (a design decision; see rootkind.go) and
-// the growth ADDED CASES rather than replacing them: ⑤ an invalid kind, and ⑥
-// the same path registered twice with two DIFFERENT kinds — which case ①'s "a
+// ⚠ THE SIGNATURE GREW ON 2026-09-02 (the root-kind decision; see rootkind.go)
+// and the growth ADDED CASES rather than replacing them: ⑤ an invalid kind, and
+// ⑥ the same path registered twice with two DIFFERENT kinds — which case ①'s "a
 // set absorbs a repeat" does not cover, because that is not a repeat.
 //
 // The registry is PROCESS-GLOBAL, which the signature also forces, so every
@@ -313,20 +313,20 @@ func TestAnEmptyRegistryRefusesNothingUnderTheMemoryWriteRequirement(t *testing.
 }
 
 // ---------------------------------------------------------------------------
-// CASE ⑤ — an UNSET or OUT-OF-RANGE kind. DECIDED: panic. (A design decision,
-// 2026-09-02.)
+// CASE ⑤ — an UNSET or OUT-OF-RANGE kind. DECIDED: panic. (The root-kind
+// decision of 2026-09-02.)
 // ---------------------------------------------------------------------------
 
 // ⛔ THE ZERO RootKind IS A REFUSAL, AND THE REASON IS THAT THERE IS NO SAFE
 // DIRECTION TO DEFAULT IN — which is a stronger reason than the house form.
 //
-// Defaulting to RootExclusive re-creates exactly the over-reach this ruling
-// exists to close: a subagent locked out of its own task directory, at the one
-// call site the ruling is about. Defaulting to RootDelegable opens memory/ and
-// transcripts/ to every actor whose own Scope names a containing path. Two
-// wrong answers is the condition under which a refusal is the only right one,
-// and it is why ident.Kind's "zero value is INVALID; constructors reject it" is
-// matched here rather than merely imitated.
+// Defaulting to RootExclusive re-creates exactly the over-reach the root-kind
+// decision exists to close: a subagent locked out of its own task directory, at
+// the one call site that decision is about. Defaulting to RootDelegable opens
+// memory/ and transcripts/ to every actor whose own Scope names a containing
+// path. Two wrong answers is the condition under which a refusal is the only
+// right one, and it is why ident.Kind's "zero value is INVALID; constructors
+// reject it" is matched here rather than merely imitated.
 func TestRegisteringWithAnInvalidRootKindPanics(t *testing.T) {
 	for _, bad := range []RootKind{RootUnset, rootKindMax, rootKindMax + 7} {
 		resetMemoryRoots(t)
@@ -414,8 +414,8 @@ func TestRegisteringOnePathWithTwoDifferentKindsPanics(t *testing.T) {
 // off the signature. The memory design's boot-registration probe is
 // `len(perm.MemoryRoots()) == 3` and "the set equals {Root.Memory(),
 // Root.Transcripts(), Root.Tasks()}" — three strings, in a frozen spec. The
-// ruling grew ONE signature and named it, and it was not this one. A caller
-// that needs a kind asks MemoryRootKind.
+// root-kind decision grew ONE signature and named it, and it was not this one.
+// A caller that needs a kind asks MemoryRootKind.
 func TestMemoryRootsStillReturnsPathsAndTheBootRegistrationProbeStillRuns(t *testing.T) {
 	resetMemoryRoots(t)
 
@@ -475,9 +475,9 @@ func TestMemoryRootKindAnswersPerRootAndSaysWhenItIsNotOne(t *testing.T) {
 	}
 
 	// ⚠ AND IT DOES NOT SEAL, for the reason MemoryRoots does not: reading the
-	// set is not USING it as a boundary. A seal here would make the identity
-	// design's substrate-only rule — which must ask each root's kind — close
-	// registration by asking.
+	// set is not USING it as a boundary. A seal here would make the check of
+	// the identity design's substrate-only rule — which must ask each root's
+	// kind — close registration by asking.
 	RegisterMemoryRoot("/install/transcripts", RootExclusive)
 	if got := MemoryRoots(); len(got) != 3 {
 		t.Errorf("MemoryRoots() = %v after a MemoryRootKind read; asking a root's kind must not close registration", got)

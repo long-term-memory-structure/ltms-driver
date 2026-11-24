@@ -215,7 +215,7 @@ func TestBootRegistersTheThreeMemoryRootsWithTheirKinds(t *testing.T) {
 	// tasks/ is DELEGABLE ⟹ rule ① is silent and rule ② admits the subagent's
 	// own slice. If tasks/ were registered RootExclusive this is refused, which
 	// is precisely the memory-roots change's shipped over-reach and the defect
-	// the root-kind ruling closed.
+	// the root-kind decision of 2026-09-02 closed.
 	if err := perm.InScope(sub, filepath.Join(taskDir, "out.md"), perm.ModeWrite); err != nil {
 		t.Errorf("a subagent's write to its own task directory was refused: %v\n"+
 			"— the task-folder requirement permits it, and it is refused exactly when the tasks root is "+

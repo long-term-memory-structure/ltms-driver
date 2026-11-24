@@ -4,7 +4,7 @@ package perm
 // rule applies to it, and it is a STRUCTURAL fact rather than a policy: WHETHER
 // AUTHORITY BENEATH THE ROOT MAY BE DELEGATED TO A NARROWER ACTOR.
 //
-// ★ WHY THIS TYPE EXISTS AT ALL — a design decision of 2026-09-02, which
+// ★ WHY THIS TYPE EXISTS AT ALL — the root-kind decision of 2026-09-02, which
 // supersedes the identity design's frozen spec at one signature.
 //
 // The memory-roots change shipped a KNOWN OVER-REACH and could not repair it.
@@ -14,7 +14,7 @@ package perm
 // substrate-only root from the task root. InScope's rule ① therefore refused a
 // write that the memory design's own writer-class table permits. The
 // alternative (registering two roots instead of three) was available and was
-// not taken. The ruling: the signature grows.
+// not taken. The decision: the signature grows.
 //
 // ★ THE DISTINCTION, AND IT IS GEOMETRY BEFORE IT IS PERMISSION:
 //
@@ -33,7 +33,7 @@ package perm
 // while the geometry it was derived from is unchanged. A constant that can be
 // made false by a table it does not appear in is the wrong constant.
 //
-// ⛔ IT IS NOT A bool, AND THAT IS THE RULING'S OWN PROHIBITION. A boolean at a
+// ⛔ IT IS NOT A bool, AND THAT IS THE DECISION'S OWN PROHIBITION. A boolean at a
 // permission boundary is a parameter whose meaning lives in the reader's memory
 // of which way round it goes — RegisterMemoryRoot(p, true) is unreadable at the
 // call site and unreviewable in a diff.
@@ -54,9 +54,9 @@ const (
 	// way it is not for the others: the zero value of a kind parameter is what
 	// a caller supplies by forgetting, and a RootKind that defaulted to
 	// RootExclusive would silently re-create the memory-roots change's
-	// over-reach at the one call site the ruling exists to correct — with a
-	// boot that starts, a fence that looks populated, and a subagent locked out
-	// of its own task directory.
+	// over-reach at the one call site the root-kind decision exists to correct
+	// — with a boot that starts, a fence that looks populated, and a subagent
+	// locked out of its own task directory.
 	//
 	// ⚠ Defaulting the OTHER way is worse still: an unset kind read as
 	// RootDelegable opens memory/ and transcripts/ to every writer whose own

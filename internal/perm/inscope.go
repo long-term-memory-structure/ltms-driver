@@ -44,8 +44,8 @@ var (
 	// which is why InScope takes one and why a two-argument InScope(path,
 	// mode) has nowhere for this rule to live.
 	//
-	// ⚠ IT IS RAISED UNDER RootExclusive ROOTS ONLY, since a design decision of
-	// 2026-09-02. Under a RootDelegable root the refusal an actor meets is
+	// ⚠ IT IS RAISED UNDER RootExclusive ROOTS ONLY, since the root-kind decision
+	// of 2026-09-02. Under a RootDelegable root the refusal an actor meets is
 	// ErrNotInScope, from its own Scope, or none at all — see InScope's doc
 	// comment. The message says "exclusive memory root" so that a reader of the
 	// error can tell which of the two it hit without reading this package.
@@ -117,7 +117,7 @@ var (
 //	   reach), and a bounded scope must NAME a containing path, in the list for
 //	   this Mode.
 //
-// ⚠⚠ ①'s FORMER OVER-REACH, AND THE RULING THAT CLOSED IT. This paragraph is
+// ⚠⚠ ①'s FORMER OVER-REACH, AND THE DECISION THAT CLOSED IT. This paragraph is
 // REWRITTEN AND NOT REMOVED, because a comment that silently loses a defect it
 // used to name is how the defect returns.
 //
@@ -135,7 +135,7 @@ var (
 // the root, rather than a subagent writing under memory/ with nothing observing
 // it — and pinned with a tripwire test.
 //
-// ★ WHOSE RULING CLOSED IT. A design decision of 2026-09-02, superseding the
+// ★ WHAT CLOSED IT. The root-kind decision of 2026-09-02, superseding the
 // identity design's frozen spec at that one signature:
 // RegisterMemoryRoot(p string, k RootKind). The distinction is STRUCTURAL and
 // the policy follows from it — memory/ and transcripts/ admit no subordinate
@@ -165,9 +165,9 @@ var (
 //
 // ⚠ AND ONE STATEMENT UPSTREAM IS NOW FALSE: the identity design's
 // substrate-only rule reads "only the substrate writes under the memory roots".
-// After this ruling that is false for a delegable root, and that rule, written
-// as a blanket sweep over MemoryRoots(), would go RED against correct code.
-// That rule must ask MemoryRootKind per root.
+// After that decision it is false for a delegable root, and a check of that
+// rule written as a blanket sweep over MemoryRoots() would go RED against
+// correct code. Its check must ask MemoryRootKind per root.
 func InScope(a Actor, path string, m Mode) error {
 	if m == ModeUnset || m >= modeMax {
 		return fmt.Errorf("%w: %v", ErrInvalidMode, m)
@@ -190,12 +190,12 @@ func InScope(a Actor, path string, m Mode) error {
 	// ① clause 14(e). seal() is what makes "registered at boot" enforceable:
 	// the first answer this package gives closes the set.
 	for _, root := range seal() {
-		// ★ THE NARROWING, AND IT IS THE WHOLE OF THE 2026-09-02 DESIGN
-		// DECISION IN THIS FUNCTION: one condition, no new branch of policy,
+		// ★ THE NARROWING, AND IT IS THE WHOLE OF THE ROOT-KIND DECISION OF
+		// 2026-09-02 IN THIS FUNCTION: one condition, no new branch of policy,
 		// rule ② untouched. Under a delegable root ① is silent and the actor's
 		// own Scope decides.
 		//
-		// ⚠ FAIL DIRECTION, NAMED. This is written as the ruling states it —
+		// ⚠ FAIL DIRECTION, NAMED. This is written as the decision states it —
 		// "① fires for EXCLUSIVE roots only" — which means a RootKind this
 		// line does not recognise is treated as delegable, the WIDER answer.
 		// It is safe today because there are exactly two live kinds and

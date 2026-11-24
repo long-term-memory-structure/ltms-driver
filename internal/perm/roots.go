@@ -72,12 +72,12 @@ var (
 	ErrRootNotAbsolute = errors.New("perm: a memory root must be an absolute path")
 
 	// ErrRootKindInvalid is the zero-value (and out-of-range) refusal on the
-	// kind axis, and it is the axis a design decision of 2026-09-02 added.
+	// kind axis, and it is the axis the root-kind decision of 2026-09-02 added.
 	//
 	// ★ RootUnset IS REFUSED RATHER THAN DEFAULTED, and there is no safe
 	// direction to default in. Defaulting to RootExclusive re-creates the
 	// memory-roots change's over-reach — the subagent locked out of its own
-	// task directory — at the one call site the ruling exists to correct.
+	// task directory — at the one call site that decision exists to correct.
 	// Defaulting to RootDelegable opens memory/ and transcripts/ to every
 	// writer whose own Scope names them. Two wrong answers is the condition
 	// under which a refusal is the only right one.
@@ -96,7 +96,7 @@ var (
 // times, at daemon boot, before the first window opens** — Root.Memory() and
 // Root.Transcripts() as RootExclusive, Root.Tasks() as RootDelegable.
 //
-// ★ THE SECOND PARAMETER IS A DESIGN DECISION OF 2026-09-02, and it
+// ★ THE SECOND PARAMETER IS THE ROOT-KIND DECISION OF 2026-09-02, and it
 // supersedes the identity design's frozen spec at this signature. The
 // memory-roots change took one string and no kind, so the three registered
 // paths were indistinguishable once through this door and rule ① over-fired on
@@ -145,7 +145,7 @@ var (
 // refusal's message names the path anyway.
 //
 // ⑥ ★ THE SAME PATH WITH A DIFFERENT KIND PANICS, AND THIS CASE IS NEW WITH
-// THE SECOND PARAMETER — the ruling created it and no contract named it. ① says
+// THE SECOND PARAMETER — the decision created it and no contract named it. ① says
 // a set absorbs a repeat; ("/a", RootExclusive) and ("/a", RootDelegable) are
 // not a repeat. They are two different registrations colliding on one key, and
 // exactly one of them is wrong. Absorbing the second silently would make the
@@ -195,9 +195,9 @@ func RegisterMemoryRoot(p string, k RootKind) {
 // registration order.
 //
 // ★★ IT KEEPS ITS []string TYPE, AND THAT IS A DECISION TAKEN AGAINST THE
-// ALTERNATIVE RATHER THAN BY INERTIA. The ruling grew ONE signature and named
-// it: RegisterMemoryRoot. The memory design's boot-registration probe is
-// `len(perm.MemoryRoots()) == 3` and "the set equals {Root.Memory(),
+// ALTERNATIVE RATHER THAN BY INERTIA. The root-kind decision grew ONE signature
+// and named it: RegisterMemoryRoot. The memory design's boot-registration
+// probe is `len(perm.MemoryRoots()) == 3` and "the set equals {Root.Memory(),
 // Root.Transcripts(), Root.Tasks()}" — three strings, compared as strings, in a
 // spec that is frozen. Returning []memRoot or []RootKind pairs would break a
 // stated probe for a fact its caller does not ask about, and force every
@@ -207,11 +207,11 @@ func RegisterMemoryRoot(p string, k RootKind) {
 // ⟹ WHERE A CALLER LEARNS A ROOT'S KIND, SINCE THIS FUNCTION NO LONGER TELLS
 // THE WHOLE TRUTH: MemoryRootKind, below. The question is real and has a named
 // asker — the identity design's substrate-only rule is *"only the substrate
-// writes under the memory roots"*, and after this ruling THAT SENTENCE IS FALSE
-// FOR A DELEGABLE ROOT. That rule, written as a loop over MemoryRoots()
-// asserting a blanket refusal, would go RED against correct code, exactly as
-// the identity design's own gradeMax digit once did. That rule must loop over
-// the roots and ask each one's kind.
+// writes under the memory roots"*, and after that decision THAT SENTENCE IS
+// FALSE FOR A DELEGABLE ROOT. A check of that rule written as a loop over
+// MemoryRoots() asserting a blanket refusal would go RED against correct code,
+// exactly as the identity design's own gradeMax digit once did. Its check must
+// loop over the roots and ask each one's kind.
 //
 // ⚠ IT RETURNS A COPY, for the reason Scope.Read does: a caller that could
 // mutate the returned slice could move a permission boundary that a registrar

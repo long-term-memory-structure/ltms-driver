@@ -245,9 +245,9 @@ func TestTheTwoRulesAreConjunctive(t *testing.T) {
 // wires cmd/driverd: the day Root.Tasks() is registered, this is the test that
 // says what breaks and why."
 //
-// ★ THAT DAY IS TODAY. A design decision of 2026-09-02 grew the signature to
-// RegisterMemoryRoot(p string, k RootKind), rule ① narrowed to RootExclusive
-// roots, and this test now asserts the CORRECT behaviour.
+// ★ THAT DAY IS TODAY. The root-kind decision of 2026-09-02 grew the
+// signature to RegisterMemoryRoot(p string, k RootKind), rule ① narrowed to
+// RootExclusive roots, and this test now asserts the CORRECT behaviour.
 //
 // ⛔ THE MEMORY-ROOTS CHANGE'S OWN CLOSING SENTENCE SAID TO DELETE IT ("If
 // Root.Tasks() is no longer registered, or RegisterMemoryRoot now carries a

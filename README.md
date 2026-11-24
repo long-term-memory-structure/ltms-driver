@@ -58,6 +58,8 @@ make install ROOT=/opt/driver/dev
 
 `make install` builds the binaries and runs `sudo bin/driver-install`. That step needs root (so it cannot run in the official `golang` image, which has no `sudo`), and the need is the point: the installer makes the install root and its `identity/` directory owned by root, which no other process can do, so the daemon, running as the installed account (yours by default), cannot create, rename or delete anything outside `var/`, and cannot change anything under `identity/`. The installer mints a new install id and writes it into `identity/install.json`; it refuses a root that already has one. Then `make install` writes the root's `driver.json` with `sudo`, and copies `./secrets.txt` into `var/secrets.txt`, created with mode 0600, if there is one and the root has none yet.
 
+`driver-install`'s help and some of the daemon's messages call the daemon, running as that account, the substrate: one per install root, it issues the subagents, while the operator, who owns the install, reaches it over the API. In the permission model (`internal/perm`) it is the one party whose reach nothing inside the process bounds: its fence is the operating system's file permissions.
+
 The root it builds:
 
 | path | owner | mode | holds |

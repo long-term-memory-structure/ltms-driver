@@ -84,7 +84,7 @@ func newFixture(t *testing.T) fixture {
 			// asserting agreement between two copies it made itself.
 			issuer:      string(selector),
 			promptFile:  promptFile,
-			origins:     []string{"https://ui.example"},
+			origins:     []string{"chrome-extension://aaaabbbbccccddddeeeeffffgggghhhh", "https://ui.example"},
 			profiles:    map[string]string{"generic": "generic", "research": "research"},
 			adoptedHead: "",
 		},
@@ -912,8 +912,9 @@ func TestTheRecordCarriesTheOperatorsInputsAndNothingElse(t *testing.T) {
 			"supposed to be recording the operator's answer", r.AdoptedHead, f.in.adoptedHead)
 	}
 	if !reflect.DeepEqual(r.Origins, f.in.origins) {
-		t.Errorf("record.origins is %v, the operator gave %v. It is the CLOSED CORS allow-list, and "+
-			"this command must not invent an entry and must not drop one", r.Origins, f.in.origins)
+		t.Errorf("record.origins is %v, the operator gave %v. It is the CLOSED CORS allow-list, and the UI "+
+			"design hands over its extension's origin at packaging time: this command must not invent an entry "+
+			"and must not drop one", r.Origins, f.in.origins)
 	}
 	if !reflect.DeepEqual(r.Profiles, f.in.profiles) {
 		t.Errorf("record.profiles is %v, the operator gave %v", r.Profiles, f.in.profiles)

@@ -8,18 +8,20 @@ import (
 	"strings"
 )
 
-// errBadOrigin is an -origin that is not one origin as a browser sends it in an Origin header. The record's origins
-// are the CORS allow-list, and the guard compares each Origin field with them whole, so an entry no browser sends
-// lists nothing (a trailing "/", upper case, a default port), and an entry holding two origins joined by a space
-// made one Origin field that holds that string a listed origin. The installer used to append whatever -origin it was
-// given.
+// errBadOrigin is an -origin that is not one origin as a browser sends it in an Origin header: an http or https
+// origin, or a Chrome extension's. The record's origins are the CORS allow-list, and the guard compares each Origin
+// field with them whole, so an entry no browser sends lists nothing (a trailing "/", upper case, a default port), and
+// an entry holding two origins joined by a space made one Origin field that holds that string a listed origin. The
+// installer used to append whatever -origin it was given.
 var errBadOrigin = errors.New("driver-install: an -origin is not one origin as a browser sends it")
 
 // checkOrigin returns nil when v is one origin exactly as a browser serializes it in an Origin header: the scheme
 // http or https, "://", the host, and ":" and the port only when it is not the scheme's default (80, 443), with
-// nothing after them. The host is a name in lower case ASCII (letters, digits, "-", "_" and "."), an IPv4 address
-// in dotted decimal, or an IPv6 address in brackets, in its shortest form. Otherwise the refusal names v, says why,
-// and, where v is a URL a browser has an origin for, gives that origin.
+// nothing after them; or a Chrome extension's origin, "chrome-extension://" and the extension's id, 32 lower-case
+// letters from a to p, with nothing after it. The host is a name in lower case ASCII (letters, digits, "-", "_" and
+// "."), an IPv4 address in dotted decimal, or an IPv6 address in brackets, written as the URL standard writes it
+// (ipv6AsSent). Otherwise the refusal names v, says why, and, where v is an http or https URL a browser has an origin
+// for, gives that origin.
 func checkOrigin(v string) error {
 	want, why := originAsSent(v)
 	if why == "" && want != v {
@@ -31,13 +33,16 @@ func checkOrigin(v string) error {
 	return fmt.Errorf("%w: -origin %q: %s. The record lists origins exactly as a browser sends them in an Origin "+
 		"header, and the guard compares each field with them whole: the scheme http or https, \"://\", the host (a "+
 		"name in lower case, an IPv4 address in dotted decimal or an IPv6 address in brackets) and, only when it is "+
-		"not the scheme's default, \":\" and the port, with nothing after them. Give each origin its own -origin. "+
-		"Nothing has been created", errBadOrigin, v, why)
+		"not the scheme's default, \":\" and the port, with nothing after them; or a Chrome extension's origin, "+
+		"\"chrome-extension://\" and the extension's id, 32 lower-case letters from a to p, with nothing after it. "+
+		"Give each origin its own -origin. Nothing has been created", errBadOrigin, v, why)
 }
 
 // originAsSent is the origin a browser sends for v, when v is a URL with a host that has one; why says what makes v
 // no origin at all. A user name before the host, and a path, query or fragment after the host and port, are not
-// part of an origin, so they are left out of the origin it returns.
+// part of an origin, so they are left out of the origin it returns. A Chrome extension's origin is taken only as it
+// stands (chromeExtensionProblem): the origin returned for it is v itself, and a malformed one is given no origin to
+// use instead.
 func originAsSent(v string) (want, why string) {
 	if v == "null" || v == "*" {
 		return "", fmt.Sprintf("%q names no page: null is the origin a browser sends for a sandboxed frame or a "+
@@ -56,9 +61,16 @@ func originAsSent(v string) (want, why string) {
 	if !ok {
 		return "", `it has no "://" after a scheme`
 	}
+	if strings.ToLower(scheme) == chromeExtensionScheme {
+		if why := chromeExtensionProblem(scheme, rest); why != "" {
+			return "", why
+		}
+		return v, ""
+	}
 	scheme = strings.ToLower(scheme)
 	if scheme != "http" && scheme != "https" {
-		return "", fmt.Sprintf("its scheme is %q, and the origins a browser sends for web pages are http and https", scheme)
+		return "", fmt.Sprintf("its scheme is %q: the schemes taken are http and https, the origins a browser sends "+
+			"for web pages, and chrome-extension, a Chrome extension's", scheme)
 	}
 	if i := strings.IndexAny(rest, `/?#\`); i >= 0 {
 		rest = rest[:i]
@@ -115,6 +127,40 @@ func originAsSent(v string) (want, why string) {
 		want += ":" + port
 	}
 	return want, ""
+}
+
+// chromeExtensionScheme is the one extension scheme an -origin may have. The UI design's browser extension hands the
+// installer its origin, chrome-extension:// and the extension's id, once, at packaging time. Every other extension
+// scheme (moz-extension, safari-web-extension and the like) is refused, as every scheme but http and https is.
+const chromeExtensionScheme = "chrome-extension"
+
+// chromeExtensionProblem says what makes scheme and rest (what follows "://") no Chrome extension's origin, or
+// returns "". The origin is the scheme in lower case, "://", and the extension's id, 32 lower-case letters from a to
+// p, with nothing after it: no port, no path, not even "/".
+func chromeExtensionProblem(scheme, rest string) string {
+	if scheme != chromeExtensionScheme {
+		return fmt.Sprintf("its scheme is written %q, and a Chrome extension's origin begins %q, in lower case",
+			scheme, chromeExtensionScheme+"://")
+	}
+	id, after := rest, ""
+	if i := strings.IndexAny(rest, `:/?#\@`); i >= 0 {
+		id, after = rest[:i], rest[i:]
+	}
+	for i := 0; i < len(id); i++ {
+		if id[i] < 'a' || id[i] > 'p' {
+			return fmt.Sprintf("its extension id %q holds %q, and an extension id is 32 lower-case letters from a to p",
+				id, id[i:i+1])
+		}
+	}
+	if len(id) != 32 {
+		return fmt.Sprintf("its extension id %q is %d letters long, and an extension id is 32 lower-case letters "+
+			"from a to p", id, len(id))
+	}
+	if after != "" {
+		return fmt.Sprintf("%q follows its extension id, and nothing follows the id in an extension's origin: no "+
+			"port, no path, not even \"/\"", after)
+	}
+	return ""
 }
 
 // endsInANumber is the URL standard's test for a host that is parsed as an IPv4 address: its last label (the one

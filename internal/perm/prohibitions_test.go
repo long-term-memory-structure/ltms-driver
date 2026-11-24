@@ -251,7 +251,7 @@ func TestTheSentinelsAreUnexported(t *testing.T) {
 	}
 }
 
-// ★ AND THE ONE THE LENGTH CHECK CANNOT MAKE, found by mutation M09.
+// ★ AND THE ONE THE LENGTH CHECK CANNOT MAKE, found by mutation.
 //
 // `len(Roles()) == int(roleMax)` is the check the specification prescribes for
 // "derived, not authored", and IT DOES NOT MAKE THAT DISTINCTION: a hand-

@@ -30,9 +30,9 @@ func operatorActor(t *testing.T) Actor {
 	return a
 }
 
-// subagentActor holds the shape A2 §3.5 describes: READ on its task dir and on
-// one knowledge store, WRITE on its task dir alone — clause 12(b)'s "designated
-// task specific folder".
+// subagentActor holds the shape the memory design's writer classes describe:
+// READ on its task dir and on one knowledge store, WRITE on its task dir alone
+// — clause 12(b)'s "designated task specific folder".
 func subagentActor(t *testing.T) Actor {
 	t.Helper()
 	sc, err := NewScope(
@@ -229,37 +229,39 @@ func TestTheTwoRulesAreConjunctive(t *testing.T) {
 	}
 }
 
-// ★★ THE CONVERTED TRIPWIRE. C9 wrote this test to PIN A DEFECT; today it pins
-// the repair, and its positive control survives the conversion.
+// ★★ THE CONVERTED TRIPWIRE. The memory-roots change wrote this test to PIN A
+// DEFECT; today it pins the repair, and its positive control survives the
+// conversion.
 //
 // ⚠ WHAT IT USED TO SAY, KEPT because a tripwire whose history is deleted is a
-// fact nobody re-derives. A2 registers THREE roots at boot — Root.Memory(),
-// Root.Transcripts() and Root.Tasks() — and Root.Tasks() is
+// fact nobody re-derives. The memory design registers THREE roots at boot —
+// Root.Memory(), Root.Transcripts() and Root.Tasks() — and Root.Tasks() is
 // <install-root>/workspace/tasks, the PARENT of the one directory clause 12(b)
-// permits a subagent to write. C9's blanket 14(e) rule therefore refused a
-// write that A2's own writer-class table permits, and C9 could not repair it:
-// RegisterMemoryRoot took one string and no kind. C9's own words above this
-// test were "THIS TEST ASSERTS THE CURRENT BEHAVIOUR, NOT THE DESIRED ONE …
-// the tripwire for whoever wires cmd/driverd: the day Root.Tasks() is
-// registered, this is the test that says what breaks and why."
+// permits a subagent to write. The memory-roots change's blanket 14(e) rule
+// therefore refused a write that the memory design's own writer-class table
+// permits, and that change could not repair it: RegisterMemoryRoot took one
+// string and no kind. That change's own words above this test were "THIS TEST
+// ASSERTS THE CURRENT BEHAVIOUR, NOT THE DESIRED ONE … the tripwire for whoever
+// wires cmd/driverd: the day Root.Tasks() is registered, this is the test that
+// says what breaks and why."
 //
-// ★ THAT DAY IS TODAY. Ohav's ruling of 2026-09-02 grew the signature to
+// ★ THAT DAY IS TODAY. A design decision of 2026-09-02 grew the signature to
 // RegisterMemoryRoot(p string, k RootKind), rule ① narrowed to RootExclusive
 // roots, and this test now asserts the CORRECT behaviour.
 //
-// ⛔ C9'S OWN CLOSING SENTENCE SAID TO DELETE IT ("If Root.Tasks() is no longer
-// registered, or RegisterMemoryRoot now carries a kind, delete this test and
-// say so in the record"). BOTH of its conditions are true and the test is NOT
-// deleted, on the operator's explicit instruction and for the better reason: a
-// deleted tripwire takes the defect's description with it, and the next reader
-// re-derives the blanket rule from scratch. It is converted, and the history
-// above is the record.
+// ⛔ THE MEMORY-ROOTS CHANGE'S OWN CLOSING SENTENCE SAID TO DELETE IT ("If
+// Root.Tasks() is no longer registered, or RegisterMemoryRoot now carries a
+// kind, delete this test and say so in the record"). BOTH of its conditions are
+// true and the test is NOT deleted, on the operator's explicit instruction and
+// for the better reason: a deleted tripwire takes the defect's description with
+// it, and the next reader re-derives the blanket rule from scratch. It is
+// converted, and the history above is the record.
 //
 // ★★ THE KIND IS SHOWN TO BE LOAD-BEARING, WHICH IS THE ONLY WAY TO KNOW IT IS.
 // Three arms, one actor, one path, one mode — only the REGISTRATION differs:
 //
-//	A. the two exclusive roots alone           → admitted  (C9's own control)
-//	B. plus workspace/tasks as RootExclusive   → REFUSED   (C9's old behaviour)
+//	A. the two exclusive roots alone           → admitted  (the old control)
+//	B. plus workspace/tasks as RootExclusive   → REFUSED   (the old behaviour)
 //	C. plus workspace/tasks as RootDelegable   → admitted  (the repair)
 //
 // B is what makes C mean anything. Without it, C's green is equally explained
@@ -268,10 +270,10 @@ func TestTheTwoRulesAreConjunctive(t *testing.T) {
 func TestTheTASKSRootIsDelegableAndAdmitsTheWriteClause12bPermits(t *testing.T) {
 	const ownTaskDir = "/install/workspace/tasks/t1/out.md"
 
-	// ARM A — POSITIVE CONTROL, carried over from C9 unchanged in purpose:
-	// with only the two substrate-only roots registered, the subagent's write
-	// to its own task directory is ADMITTED. If this fails, the arms below are
-	// not about Root.Tasks() at all.
+	// ARM A — POSITIVE CONTROL, carried over from the memory-roots change
+	// unchanged in purpose: with only the two substrate-only roots registered,
+	// the subagent's write to its own task directory is ADMITTED. If this
+	// fails, the arms below are not about Root.Tasks() at all.
 	resetMemoryRoots(t)
 	RegisterMemoryRoot("/install/memory", RootExclusive)
 	RegisterMemoryRoot("/install/transcripts", RootExclusive)
@@ -279,10 +281,10 @@ func TestTheTASKSRootIsDelegableAndAdmitsTheWriteClause12bPermits(t *testing.T) 
 		t.Fatalf("arm A: with two roots the subagent's own task write was refused (%v) — the arms below are then NOT about the tasks root", err)
 	}
 
-	// ARM B — the same registration A2 specifies, with the tasks root marked
-	// EXCLUSIVE. This is exactly C9's shipped behaviour, and it is the control
-	// that proves the tasks root CONTAINS this path: a rule that did not match
-	// could not refuse.
+	// ARM B — the same registration the memory design specifies, with the tasks
+	// root marked EXCLUSIVE. This is exactly the memory-roots change's shipped
+	// behaviour, and it is the control that proves the tasks root CONTAINS this
+	// path: a rule that did not match could not refuse.
 	resetMemoryRoots(t)
 	RegisterMemoryRoot("/install/memory", RootExclusive)
 	RegisterMemoryRoot("/install/transcripts", RootExclusive)
@@ -291,11 +293,11 @@ func TestTheTASKSRootIsDelegableAndAdmitsTheWriteClause12bPermits(t *testing.T) 
 		t.Fatalf("arm B: an EXCLUSIVE tasks root gave %v, want ErrMemoryRootWrite — rule ① is not firing under an exclusive root, so arm C proves nothing about the kind", err)
 	}
 
-	// ARM C — A2's boot as it must now be written: memory and transcripts
-	// exclusive, workspace/tasks DELEGABLE, because tasks/ is a directory of
-	// slices and clause 12(b) grants a subagent exactly its own. Rule ① does
-	// not fire; rule ② admits, because the subagent's Scope names a containing
-	// path.
+	// ARM C — the memory design's boot as it must now be written: memory and
+	// transcripts exclusive, workspace/tasks DELEGABLE, because tasks/ is a
+	// directory of slices and clause 12(b) grants a subagent exactly its own.
+	// Rule ① does not fire; rule ② admits, because the subagent's Scope names a
+	// containing path.
 	resetMemoryRoots(t)
 	RegisterMemoryRoot("/install/memory", RootExclusive)
 	RegisterMemoryRoot("/install/transcripts", RootExclusive)

@@ -44,18 +44,19 @@ var (
 	// which is why InScope takes one and why a two-argument InScope(path,
 	// mode) has nowhere for this rule to live.
 	//
-	// ⚠ IT IS RAISED UNDER RootExclusive ROOTS ONLY, since Ohav's ruling of
+	// ⚠ IT IS RAISED UNDER RootExclusive ROOTS ONLY, since a design decision of
 	// 2026-09-02. Under a RootDelegable root the refusal an actor meets is
 	// ErrNotInScope, from its own Scope, or none at all — see InScope's doc
 	// comment. The message says "exclusive memory root" so that a reader of the
 	// error can tell which of the two it hit without reading this package.
 	//
 	// ⚠ MEASURED NON-LOAD-BEARING, and recorded rather than implied, exactly as
-	// C9 recorded filepath.Clean: mutant M17 removed the word "exclusive" from
-	// this sentence and from the format string below, COMPILED, and no test
-	// changed. Nothing here asserts on message text on purpose — "a test that
-	// asserts on an error's text is a test of the message" — so this wording is
-	// a courtesy to a human reader and is NOT counted as a fence.
+	// the memory-roots change recorded filepath.Clean: a mutant removed the
+	// word "exclusive" from this sentence and from the format string below,
+	// COMPILED, and no test changed. Nothing here asserts on message text on
+	// purpose — "a test that asserts on an error's text is a test of the
+	// message" — so this wording is a courtesy to a human reader and is NOT
+	// counted as a fence.
 	ErrMemoryRootWrite = errors.New("perm: only the substrate may write under an exclusive memory root")
 
 	// ErrNotInScope is the actor's own Scope refusing the path.
@@ -66,19 +67,19 @@ var (
 //
 // ⛔⛔ IT IS DELIBERATELY A DIFFERENT FUNCTION FROM Can, AND IT MUST NOT
 // CONSULT THE GRANT TABLE. This is the specification, not a style note, and it
-// is A1 v3's own sentence above this signature:
+// is the identity design's own sentence above this signature:
 //
-//	"I0 constrains Can and says nothing about InScope, and that separation is
-//	 the reason I0 is stateable."
+//	"[the no-read rule] constrains Can and says nothing about InScope, and
+//	 that separation is the reason [the no-read rule] is stateable."
 //
-// I0 is "a grant decision cannot read the request", and it is enforced BY THE
-// TYPE SYSTEM: Can's whole domain is tuples of closed enumerations, so it has
-// nothing else it COULD read. InScope takes a string — it reads the request by
-// construction. If InScope answered out of `grants`, then a function that reads
-// the request would be answering from the grant table, and I0 would have to be
-// downgraded from a property of a type to a claim about which cells are
-// reachable from a request. That is not checkable, and A1's central invariant
-// stops being stateable.
+// The no-read rule is "a grant decision cannot read the request", and it is
+// enforced BY THE TYPE SYSTEM: Can's whole domain is tuples of closed
+// enumerations, so it has nothing else it COULD read. InScope takes a string —
+// it reads the request by construction. If InScope answered out of `grants`,
+// then a function that reads the request would be answering from the grant
+// table, and the no-read rule would have to be downgraded from a property of a
+// type to a claim about which cells are reachable from a request. That is not
+// checkable, and the identity design's central invariant stops being stateable.
 //
 // ⟹ Can answers WHETHER, InScope answers WHERE, and the two are kept disjoint:
 // nothing reachable from this function names Can, MayUse, grants, mayUse or any
@@ -96,8 +97,9 @@ var (
 //     contains a path inside the workspace") is this function's eventual
 //     caller, and TODAY IT DOES ITS OWN CONTAINMENT without consulting perm —
 //     against c.Workspace, with symlinks resolved on the deepest existing
-//     ancestor first. Moving that decision here is I5's work, a seam and not a
-//     package. ⛔ Not this activation's, and Ctx.resolve is untouched.
+//     ancestor first. Moving that decision here is the memory-seam change's
+//     work, a seam and not a package. ⛔ Not this activation's, and Ctx.resolve
+//     is untouched.
 //   - Because the caller resolves symlinks, doing it again here would put two
 //     answers where one belongs, and the second could disagree with the first.
 //   - ⚠ THE HONEST CONSEQUENCE: hand InScope an unresolved path and a symlink
@@ -118,22 +120,22 @@ var (
 // REWRITTEN AND NOT REMOVED, because a comment that silently loses a defect it
 // used to name is how the defect returns.
 //
-// ★ WHAT IT WAS. C9 shipped ① as a BLANKET rule over every registered root and
-// documented it as a known over-reach. A2 registers THREE roots — Root.Memory(),
-// Root.Transcripts() and Root.Tasks() — and Root.Tasks() is
-// <install-root>/workspace/tasks, the parent of the ONE directory clause 12(b)
-// permits a subagent to write ("to make/delete files and subfolder only within
-// the a designated task specific folder"). So ① refused a write that A2's own
-// writer-class table permits. C9 could not repair it: RegisterMemoryRoot took
-// ONE STRING AND NO KIND, so once the three paths were through that door this
-// package could not tell the substrate-only roots from the task root. The
-// over-firing direction was chosen deliberately — a loud refusal at the
-// boundary that names the root, rather than a subagent writing under memory/
-// with nothing observing it — and pinned with a tripwire test.
+// ★ WHAT IT WAS. The memory-roots change shipped ① as a BLANKET rule over every
+// registered root and documented it as a known over-reach. The memory design
+// registers THREE roots — Root.Memory(), Root.Transcripts() and Root.Tasks() —
+// and Root.Tasks() is <install-root>/workspace/tasks, the parent of the ONE
+// directory clause 12(b) permits a subagent to write ("to make/delete files and
+// subfolder only within the a designated task specific folder"). So ① refused a
+// write that the memory design's own writer-class table permits. The
+// memory-roots change could not repair it: RegisterMemoryRoot took ONE STRING
+// AND NO KIND, so once the three paths were through that door this package
+// could not tell the substrate-only roots from the task root. The over-firing
+// direction was chosen deliberately — a loud refusal at the boundary that names
+// the root, rather than a subagent writing under memory/ with nothing observing
+// it — and pinned with a tripwire test.
 //
-// ★ WHOSE RULING CLOSED IT. Ohav's, 2026-09-02, recorded in
-// meta/PHASE_B_ENTRY.md under "⭐ OHAV'S RULING, 2026-09-02 — GROW A1's
-// SIGNATURE", superseding A1's frozen spec at that one signature:
+// ★ WHOSE RULING CLOSED IT. A design decision of 2026-09-02, superseding the
+// identity design's frozen spec at that one signature:
 // RegisterMemoryRoot(p string, k RootKind). The distinction is STRUCTURAL and
 // the policy follows from it — memory/ and transcripts/ admit no subordinate
 // scope, workspace/tasks/ IS a directory of slices — so the parameter names
@@ -153,15 +155,17 @@ var (
 // the right kind, and registering memory/ as RootDelegable would silently open
 // it to every actor whose own Scope names a containing path — a fence that
 // looks populated, a boot that starts, and nothing firing. There is NO
-// instrument for it here: perm must not learn A2's geography (see memRoot's own
-// comment), so it cannot tell which root is which except by being told. The
-// instrument belongs beside the registration in cmd/driverd, with the stat that
-// case ③ already names, and it is I5's. Named here; not built here.
+// instrument for it here: perm must not learn the memory design's geography
+// (see memRoot's own comment), so it cannot tell which root is which except by
+// being told. The instrument belongs beside the registration in cmd/driverd,
+// with the stat that case ③ already names, and it is the memory-seam change's.
+// Named here; not built here.
 //
-// ⚠ AND ONE STATEMENT UPSTREAM IS NOW FALSE: A1 v5's I5 reads "only the
-// substrate writes under the memory roots". After this ruling that is false for
-// a delegable root, and an I5 written as a blanket sweep over MemoryRoots()
-// would go RED against correct code. I5 must ask MemoryRootKind per root.
+// ⚠ AND ONE STATEMENT UPSTREAM IS NOW FALSE: the identity design's
+// substrate-only rule reads "only the substrate writes under the memory roots".
+// After this ruling that is false for a delegable root, and that rule, written
+// as a blanket sweep over MemoryRoots(), would go RED against correct code.
+// That rule must ask MemoryRootKind per root.
 func InScope(a Actor, path string, m Mode) error {
 	if m == ModeUnset || m >= modeMax {
 		return fmt.Errorf("%w: %v", ErrInvalidMode, m)
@@ -172,8 +176,8 @@ func InScope(a Actor, path string, m Mode) error {
 	if !filepath.IsAbs(path) {
 		return fmt.Errorf("%w: %q — containment of a relative path is a question about a working directory this package cannot see", ErrPathNotAbsolute, path)
 	}
-	// ⚠ MEASURED NON-LOAD-BEARING, and recorded rather than implied: mutant
-	// M11 removed this Clean, COMPILED, and changed no verdict — filepath.Rel
+	// ⚠ MEASURED NON-LOAD-BEARING, and recorded rather than implied: a mutant
+	// removed this Clean, COMPILED, and changed no verdict — filepath.Rel
 	// cleans its own arguments, so containment is already decided on the
 	// canonical form. It is kept because `target` is what the refusals below
 	// print, and a fence that names an uncleaned path in its message tells the
@@ -184,10 +188,10 @@ func InScope(a Actor, path string, m Mode) error {
 	// ① clause 14(e). seal() is what makes "registered at boot" enforceable:
 	// the first answer this package gives closes the set.
 	for _, root := range seal() {
-		// ★ THE NARROWING, AND IT IS THE WHOLE OF OHAV'S 2026-09-02 RULING IN
-		// THIS FUNCTION: one condition, no new branch of policy, rule ②
-		// untouched. Under a delegable root ① is silent and the actor's own
-		// Scope decides.
+		// ★ THE NARROWING, AND IT IS THE WHOLE OF THE 2026-09-02 DESIGN
+		// DECISION IN THIS FUNCTION: one condition, no new branch of policy,
+		// rule ② untouched. Under a delegable root ① is silent and the actor's
+		// own Scope decides.
 		//
 		// ⚠ FAIL DIRECTION, NAMED. This is written as the ruling states it —
 		// "① fires for EXCLUSIVE roots only" — which means a RootKind this

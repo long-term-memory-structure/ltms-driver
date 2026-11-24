@@ -7,10 +7,11 @@ import (
 	"sync"
 )
 
-// The memory-root registry: A2's INPUT to this package. A2 decides WHERE the
-// memory lives; this package decides WHO MAY WRITE THERE. The seam was written
-// into capability.go:21 before either side of it existed — "WHERE the memory
-// lives is A2's; the predicate is ours" — and this file is our half of it.
+// The memory-root registry: the memory design's INPUT to this package. The
+// memory design decides WHERE the memory lives; this package decides WHO MAY
+// WRITE THERE. The seam was written into capability.go:21 before either side of
+// it existed — "WHERE the memory lives is the memory design's; the predicate is
+// ours" — and this file is our half of it.
 //
 // ⚠ IT IS PROCESS-GLOBAL STATE IN A PACKAGE THAT OTHERWISE HAS NONE, and that
 // is a consequence of the signature rather than a choice: RegisterMemoryRoot
@@ -23,10 +24,10 @@ import (
 //
 // ★ THE KIND IS STORED BESIDE THE PATH AND NOT DERIVED FROM IT. Deriving it —
 // "a root whose base name is tasks is delegable" — would make a permission
-// boundary a function of a string A2 chooses, decided in a package that must
-// not know A2's geography. The registrar states the kind; this package never
-// guesses it. That is the same rule as ③ below: perm does not read facts it was
-// not handed.
+// boundary a function of a string the memory design chooses, decided in a
+// package that must not know the memory design's geography. The registrar
+// states the kind; this package never guesses it. That is the same rule as ③
+// below: perm does not read facts it was not handed.
 type memRoot struct {
 	path string
 	kind RootKind
@@ -70,15 +71,15 @@ var (
 	ErrRootNotAbsolute = errors.New("perm: a memory root must be an absolute path")
 
 	// ErrRootKindInvalid is the zero-value (and out-of-range) refusal on the
-	// kind axis, and it is the axis Ohav's 2026-09-02 ruling added.
+	// kind axis, and it is the axis a design decision of 2026-09-02 added.
 	//
 	// ★ RootUnset IS REFUSED RATHER THAN DEFAULTED, and there is no safe
-	// direction to default in. Defaulting to RootExclusive re-creates C9's
-	// over-reach — the subagent locked out of its own task directory — at the
-	// one call site the ruling exists to correct. Defaulting to RootDelegable
-	// opens memory/ and transcripts/ to every writer whose own Scope names
-	// them. Two wrong answers is the condition under which a refusal is the
-	// only right one.
+	// direction to default in. Defaulting to RootExclusive re-creates the
+	// memory-roots change's over-reach — the subagent locked out of its own
+	// task directory — at the one call site the ruling exists to correct.
+	// Defaulting to RootDelegable opens memory/ and transcripts/ to every
+	// writer whose own Scope names them. Two wrong answers is the condition
+	// under which a refusal is the only right one.
 	ErrRootKindInvalid = errors.New("perm: a memory root must be registered with a valid RootKind")
 
 	// ErrRootKindConflict is the same path registered twice with two DIFFERENT
@@ -90,32 +91,33 @@ var (
 )
 
 // RegisterMemoryRoot adds one memory root and the KIND that decides whether
-// InScope's rule ① fires under it. **A2 calls it exactly three times, at daemon
-// boot, before the first window opens** — Root.Memory() and Root.Transcripts()
-// as RootExclusive, Root.Tasks() as RootDelegable.
+// InScope's rule ① fires under it. **The memory design calls it exactly three
+// times, at daemon boot, before the first window opens** — Root.Memory() and
+// Root.Transcripts() as RootExclusive, Root.Tasks() as RootDelegable.
 //
-// ★ THE SECOND PARAMETER IS OHAV'S RULING OF 2026-09-02, recorded in
-// meta/PHASE_B_ENTRY.md under "⭐ OHAV'S RULING, 2026-09-02 — GROW A1's
-// SIGNATURE", and it supersedes A1's frozen spec at this signature. C9 took one
-// string and no kind, so the three registered paths were indistinguishable once
-// through this door and rule ① over-fired on the task root. See RootKind, and
-// InScope's own doc comment, which records what the defect was.
+// ★ THE SECOND PARAMETER IS A DESIGN DECISION OF 2026-09-02, and it
+// supersedes the identity design's frozen spec at this signature. The
+// memory-roots change took one string and no kind, so the three registered
+// paths were indistinguishable once through this door and rule ① over-fired on
+// the task root. See RootKind, and InScope's own doc comment, which records
+// what the defect was.
 //
 // ⚠⚠ NEITHER "ONCE" NOR "AT BOOT" IS EXPRESSIBLE IN THIS SIGNATURE, and the
 // cases below are what that costs. Each is a decision, not a discovery.
 //
-// ① A SECOND REGISTRATION OF THE SAME PATH WITH THE SAME KIND IS A NO-OP. A2's
-// I3 permits a no-op or a panic and requires only "never a duplicate". No-op,
-// for three reasons: registration is a SET and a set absorbs a repeat; a panic
-// would turn a harmless re-entrant boot into a daemon that will not start; and
-// — the deciding one — a no-op leaves the duplicate case OBSERVABLE, so I3's
-// own arm (`len(MemoryRoots()) == 3` and the set equals the three roots) still
-// runs, where a panic would force I3 to wrap its own probe in a recover.
+// ① A SECOND REGISTRATION OF THE SAME PATH WITH THE SAME KIND IS A NO-OP. The
+// memory design's boot-registration rule permits a no-op or a panic and
+// requires only "never a duplicate". No-op, for three reasons: registration is
+// a SET and a set absorbs a repeat; a panic would turn a harmless re-entrant
+// boot into a daemon that will not start; and — the deciding one — a no-op
+// leaves the duplicate case OBSERVABLE, so that rule's own arm
+// (`len(MemoryRoots()) == 3` and the set equals the three roots) still runs,
+// where a panic would force that rule to wrap its own probe in a recover.
 //
 // ★ The path is filepath.Clean'ed BEFORE the comparison, so "/a/b/" and "/a/b"
 // are one root and not two. Without that, two registrations of one directory
-// produce two boundaries over it and I3's count reads 4 against an expectation
-// of 3 — a duplicate that the no-op was supposed to have absorbed.
+// produce two boundaries over it and that rule's count reads 4 against an
+// expectation of 3 — a duplicate that the no-op was supposed to have absorbed.
 //
 // ② A RELATIVE OR EMPTY PATH PANICS. See ErrRootNotAbsolute.
 //
@@ -123,9 +125,10 @@ var (
 // daemon boot "not yet created" is the NORMAL case: memory.Root's three
 // accessors are pure filepath.Join, and nothing has mkdir'ed anything when
 // NewRoot returns. And a boundary conditioned on the disk is a boundary that
-// OPENS when the directory is removed — which is why A2 requires its own
-// resolver to "never touch the disk … so it cannot report the presence of a
-// file", and the same reasoning binds a fence harder than it binds an address.
+// OPENS when the directory is removed — which is why the memory design requires
+// its own resolver to "never touch the disk … so it cannot report the presence
+// of a file", and the same reasoning binds a fence harder than it binds an
+// address.
 //
 // ⚠ THE CONSEQUENCE, STATED RATHER THAN LEFT TO BE DISCOVERED: this package
 // cannot tell a typo'd root from a not-yet-created one, and NOTHING IN THIS
@@ -150,15 +153,15 @@ var (
 // refusal is loud, at boot, and names both kinds.
 //
 // ⑦ TWO DIFFERENT PATHS ARE TWO ROOTS, in registration order. ⚠ Nested roots
-// ("/a" and "/a/b") are accepted — but they are no longer harmless the way C9
-// recorded them. C9 could say "the rule is identical for both, so nesting
-// cannot change a verdict"; that sentence WAS TRUE ONLY WHILE EVERY ROOT HAD
-// THE SAME RULE. A RootDelegable root nested inside a RootExclusive one is
-// refused by the outer root's ① regardless, because ① scans every root and the
-// exclusive one still matches — the inner kind does not shadow the outer. That
-// is the fail-closed direction and it is not a bug, but it is now a fact about
-// the geometry that the registrar must know, so it is written here rather than
-// discovered at a boundary.
+// ("/a" and "/a/b") are accepted — but they are no longer harmless the way the
+// memory-roots change recorded them. That change could say "the rule is
+// identical for both, so nesting cannot change a verdict"; that sentence WAS
+// TRUE ONLY WHILE EVERY ROOT HAD THE SAME RULE. A RootDelegable root nested
+// inside a RootExclusive one is refused by the outer root's ① regardless,
+// because ① scans every root and the exclusive one still matches — the inner
+// kind does not shadow the outer. That is the fail-closed direction and it is
+// not a bug, but it is now a fact about the geometry that the registrar must
+// know, so it is written here rather than discovered at a boundary.
 func RegisterMemoryRoot(p string, k RootKind) {
 	clean, ok := canonicalRoot(p)
 	if !ok {
@@ -191,20 +194,22 @@ func RegisterMemoryRoot(p string, k RootKind) {
 // registration order.
 //
 // ★★ IT KEEPS ITS []string TYPE, AND THAT IS A DECISION TAKEN AGAINST THE
-// ALTERNATIVE RATHER THAN BY INERTIA. Ohav's ruling grew ONE signature and named
-// it: RegisterMemoryRoot. A2's I3 probe is `len(perm.MemoryRoots()) == 3` and
-// "the set equals {Root.Memory(), Root.Transcripts(), Root.Tasks()}" — three
-// strings, compared as strings, in a spec that is frozen. Returning []memRoot
-// or []RootKind pairs would break a stated probe for a fact its caller does not
-// ask about, and force every path-only consumer (I3's set equality, A1's I5
-// non-emptiness arm) to project.
+// ALTERNATIVE RATHER THAN BY INERTIA. The ruling grew ONE signature and named
+// it: RegisterMemoryRoot. The memory design's boot-registration probe is
+// `len(perm.MemoryRoots()) == 3` and "the set equals {Root.Memory(),
+// Root.Transcripts(), Root.Tasks()}" — three strings, compared as strings, in a
+// spec that is frozen. Returning []memRoot or []RootKind pairs would break a
+// stated probe for a fact its caller does not ask about, and force every
+// path-only consumer (the boot-registration rule's set equality, the
+// substrate-only rule's non-emptiness arm) to project.
 //
 // ⟹ WHERE A CALLER LEARNS A ROOT'S KIND, SINCE THIS FUNCTION NO LONGER TELLS
 // THE WHOLE TRUTH: MemoryRootKind, below. The question is real and has a named
-// asker — A1's I5 is *"only the substrate writes under the memory roots"*, and
-// after this ruling THAT SENTENCE IS FALSE FOR A DELEGABLE ROOT. An I5 written
-// as a loop over MemoryRoots() asserting a blanket refusal would go RED against
-// correct code, exactly as A1's own gradeMax digit once did. I5 must loop over
+// asker — the identity design's substrate-only rule is *"only the substrate
+// writes under the memory roots"*, and after this ruling THAT SENTENCE IS FALSE
+// FOR A DELEGABLE ROOT. That rule, written as a loop over MemoryRoots()
+// asserting a blanket refusal, would go RED against correct code, exactly as
+// the identity design's own gradeMax digit once did. That rule must loop over
 // the roots and ask each one's kind.
 //
 // ⚠ IT RETURNS A COPY, for the reason Scope.Read does: a caller that could
@@ -213,14 +218,16 @@ func RegisterMemoryRoot(p string, k RootKind) {
 // the kinds either.
 //
 // ⚠⚠ AND IT DELIBERATELY DOES NOT SEAL. Sealing on a read would make the
-// observer change the thing observed — and A2's I3 probe is exactly such an
-// observer. Reading the set is not using it as a boundary. InScope is.
+// observer change the thing observed — and the memory design's
+// boot-registration probe is exactly such an observer. Reading the set is not
+// using it as a boundary. InScope is.
 //
-// ⚠ AN EMPTY RESULT IS THE STATE OF THIS TREE TODAY, and it is why A1's own I5
-// says "the test MUST fail when len(perm.MemoryRoots()) == 0": a loop over an
-// empty set passes while checking nothing. This function reports the emptiness
-// faithfully and does not disguise it; the guard against reading green over it
-// belongs to the caller, where the population is known.
+// ⚠ AN EMPTY RESULT IS THE STATE OF THIS TREE TODAY, and it is why the identity
+// design's substrate-only rule says "the test MUST fail when
+// len(perm.MemoryRoots()) == 0": a loop over an empty set passes while checking
+// nothing. This function reports the emptiness faithfully and does not disguise
+// it; the guard against reading green over it belongs to the caller, where the
+// population is known.
 func MemoryRoots() []string {
 	rootsMu.RLock()
 	defer rootsMu.RUnlock()
@@ -236,9 +243,10 @@ func MemoryRoots() []string {
 // registered at all, so a caller sweeping "every exclusive root refuses a
 // subagent write" reads green over an unbooted registry. That is this project's
 // own named failure — an empty population reading green — and it is the reason
-// A1's I5 already carries "the test MUST fail when len(MemoryRoots()) == 0".
-// A (kind, ok) pair cannot be silently empty: `ok` answers a different question
-// from the kind, and a caller must handle it to compile usefully.
+// the identity design's substrate-only rule already carries "the test MUST fail
+// when len(MemoryRoots()) == 0". A (kind, ok) pair cannot be silently empty:
+// `ok` answers a different question from the kind, and a caller must handle it
+// to compile usefully.
 //
 // ⚠ IT ANSWERS ABOUT THE ROOT ITSELF, NEVER ABOUT A PATH BENEATH ONE. The
 // argument is Clean'ed, for the reason the registrar cleans, so "/a/b/" finds
@@ -325,10 +333,10 @@ func cloneRoots(in []memRoot) []memRoot {
 }
 
 // rootPaths projects the registry onto its paths, which is what MemoryRoots
-// returns and what A2's I3 compares. It is a separate function rather than a
-// loop inside MemoryRoots so that the projection happens in one place: a second
-// copy of it could disagree with the first about whether an empty registry is
-// nil or an empty slice.
+// returns and what the memory design's boot-registration rule compares. It is a
+// separate function rather than a loop inside MemoryRoots so that the
+// projection happens in one place: a second copy of it could disagree with the
+// first about whether an empty registry is nil or an empty slice.
 func rootPaths(in []memRoot) []string {
 	if len(in) == 0 {
 		return nil

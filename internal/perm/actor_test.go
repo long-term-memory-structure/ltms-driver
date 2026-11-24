@@ -259,8 +259,8 @@ func TestActorScopeCannotBeWidenedAfterConstruction(t *testing.T) {
 		t.Errorf("mutating the accessor's result changed the actor's scope to %q", got[0])
 	}
 
-	// ★ ④ AND THE ARM THE FIRST THREE DO NOT ACTUALLY TEST, found by mutation
-	// M15: all three above go through Read()/Write(), WHICH CLONE ON THEIR
+	// ★ ④ AND THE ARM THE FIRST THREE DO NOT ACTUALLY TEST, found by mutation:
+	// all three above go through Read()/Write(), WHICH CLONE ON THEIR
 	// OWN, so Actor.Scope()'s clone was masked by the next clone downstream —
 	// removing it left every arm green. This one reaches the returned Scope's
 	// unexported slice directly, which only a test inside the package can do,

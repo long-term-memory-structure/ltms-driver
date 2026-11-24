@@ -18,7 +18,7 @@ package perm
 type Capability uint16
 
 const (
-	CapMemoryWrite Capability = iota // WHERE the memory lives is A2's; the predicate is ours
+	CapMemoryWrite Capability = iota // WHERE the memory lives is the memory design's; the predicate is ours
 	CapHistoryRead                   // operating data and memory history
 	CapShell
 	CapGit

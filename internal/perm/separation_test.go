@@ -13,19 +13,20 @@ import (
 
 // ⛔⛔ THIS FILE FENCES THE ONE CLAUSE THAT CONSTRAINS THE WHOLE BUILD.
 //
-// A1 v3, above InScope's signature:
+// The identity design, above InScope's signature:
 //
 //	"InScope is DELIBERATELY a different function from Can, and it DOES read a
-//	 path. … I0 constrains Can and says nothing about InScope, and THAT
-//	 SEPARATION IS THE REASON I0 IS STATEABLE."
+//	 path. … [the no-read rule] constrains Can and says nothing about InScope,
+//	 and THAT SEPARATION IS THE REASON [THE NO-READ RULE] IS STATEABLE."
 //
-// I0 — "a grant decision cannot read the request" — is enforced BY THE TYPE
-// SYSTEM: Can's domain is tuples of closed enumerations, so it has nothing else
-// it COULD read. InScope takes a string; it reads the request by construction.
-// If InScope answered out of `grants`, a function that reads the request would
-// be answering from the grant table, and I0 would drop from a property of a
-// type to a claim about which cells a request can reach — which is not
-// checkable at all. Can answers WHETHER; InScope answers WHERE.
+// The no-read rule — "a grant decision cannot read the request" — is enforced
+// BY THE TYPE SYSTEM: Can's domain is tuples of closed enumerations, so it has
+// nothing else it COULD read. InScope takes a string; it reads the request by
+// construction. If InScope answered out of `grants`, a function that reads the
+// request would be answering from the grant table, and the no-read rule would
+// drop from a property of a type to a claim about which cells a request can
+// reach — which is not checkable at all. Can answers WHETHER; InScope answers
+// WHERE.
 //
 // ⟹ TWO INSTRUMENTS, because one instrument is one witness, and they fail
 // independently:
@@ -141,7 +142,8 @@ func TestInScopeDoesNotConsultTheGrantTable(t *testing.T) {
 // violation TWO hops away (which only a closure walk finds), and a clean
 // function (so the detector is not simply always-positive).
 //
-// This is C8's seeded-token pattern: a walker that inspects nothing cannot pass.
+// This is the internal/memory change's seeded-token pattern: a walker that
+// inspects nothing cannot pass.
 func TestTheGrantTableFenceActuallyDetects(t *testing.T) {
 	for _, c := range []struct {
 		name     string
@@ -172,8 +174,8 @@ func probeArray(a Actor) bool { return grants[a.Kind()][a.Role()][0] }`,
 			wantSome: true,
 		},
 		{
-			// ★ THE PLANT M18 EXPOSED THE ABSENCE OF. Without it, blinding the
-			// Cap* arm of isGrantTableName SURVIVED the whole matrix: every
+			// ★ THE PLANT A MUTANT EXPOSED THE ABSENCE OF. Without it, blinding
+			// the Cap* arm of isGrantTableName SURVIVED the whole matrix: every
 			// other plant also names Can, MayUse or grants, so the switch
 			// covered for the prefix rule and an arm of the detector had no
 			// test behind it at all. A detector arm with no plant is an empty
@@ -323,8 +325,9 @@ func TestZeroingTheGrantTablesDoesNotChangeInScope(t *testing.T) {
 //
 // ⚠ It is the weakest arm and is kept because it is the one that fails at
 // COMPILE time in the consumer, which is where the arity ruling has to hold:
-// A1 v5's seam table writes `InScope(path, mode)`, and clause 14(e)'s word
-// "only" is a predicate with nowhere to live in a two-argument form.
+// the identity design's seam table writes `InScope(path, mode)`, and clause
+// 14(e)'s word "only" is a predicate with nowhere to live in a two-argument
+// form.
 func TestInScopeTakesAnActorAPathAndAMode(t *testing.T) {
 	var fn func(Actor, string, Mode) error = InScope
 	if fn == nil {

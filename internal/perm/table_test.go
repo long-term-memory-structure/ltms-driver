@@ -68,8 +68,8 @@ func wantMayUse(k ident.Kind, r Role, g Grade) bool {
 	return false
 }
 
-// TestCanEnumeratesItsWholeDomain is I0 check B1. It walks every tuple Can
-// accepts and compares against wantGrant, never against grants.
+// TestCanEnumeratesItsWholeDomain is a check of the no-read rule. It walks
+// every tuple Can accepts and compares against wantGrant, never against grants.
 //
 // ⚠ The domain is walked through Kinds() and Roles(), so the sweep grows with
 // the enums. The capability axis has no published population — Capability is
@@ -95,7 +95,8 @@ func TestCanEnumeratesItsWholeDomain(t *testing.T) {
 	}
 }
 
-// TestMayUseEnumeratesItsWholeDomain is I0 check B2, the separate arm.
+// TestMayUseEnumeratesItsWholeDomain is a check of the no-read rule, the
+// separate arm.
 func TestMayUseEnumeratesItsWholeDomain(t *testing.T) {
 	cells := 0
 	for _, k := range Kinds() {
@@ -113,7 +114,7 @@ func TestMayUseEnumeratesItsWholeDomain(t *testing.T) {
 	}
 }
 
-// ★ THE GUARD THE SWEEPS CANNOT REACH, found by mutation M07.
+// ★ THE GUARD THE SWEEPS CANNOT REACH, found by mutation.
 //
 // The two sweeps above walk Kinds(), Roles() and Grades() — which is exactly
 // the in-range domain — so the bounds check in Can and MayUse had no test at
@@ -168,10 +169,10 @@ func TestTheLookupsRefuseWhatIsOutsideTheirDomain(t *testing.T) {
 	}
 }
 
-// TestTheArraysHaveTheirEnumsDimensions is I0 check C, in the DERIVED form the
-// contract requires rather than the literal-digit form the specification
-// printed. The property asserted is identical; what is dropped is the digits,
-// which is precisely what went wrong before.
+// TestTheArraysHaveTheirEnumsDimensions is a check of the no-read rule, in the
+// DERIVED form the contract requires rather than the literal-digit form the
+// specification printed. The property asserted is identical; what is dropped is
+// the digits, which is precisely what went wrong before.
 //
 // ⚠ These look like tautologies and are not. Each one fails if an array is
 // declared with a hand-written size instead of its sentinel, which is the only
@@ -212,9 +213,9 @@ func TestTheArraysHaveTheirEnumsDimensions(t *testing.T) {
 	}
 }
 
-// TestThePopulationsAreDerivedNotAuthored is I0 check E, and it exists because
-// a frozen sibling specification constrains how these three may be
-// implemented.
+// TestThePopulationsAreDerivedNotAuthored is a check of the no-read rule, and
+// it exists because a frozen sibling specification constrains how these three
+// may be implemented.
 //
 // A hand-written slice literal satisfies a length check today and silently
 // under-fires the day a member is added: the consumer's exhaustive sweep would

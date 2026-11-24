@@ -4,17 +4,17 @@ package perm
 // rule applies to it, and it is a STRUCTURAL fact rather than a policy: WHETHER
 // AUTHORITY BENEATH THE ROOT MAY BE DELEGATED TO A NARROWER ACTOR.
 //
-// ★ WHY THIS TYPE EXISTS AT ALL — Ohav's ruling of 2026-09-02, recorded in
-// meta/PHASE_B_ENTRY.md under "⭐ OHAV'S RULING, 2026-09-02 — GROW A1's
-// SIGNATURE", which supersedes A1's frozen spec at one signature.
+// ★ WHY THIS TYPE EXISTS AT ALL — a design decision of 2026-09-02, which
+// supersedes the identity design's frozen spec at one signature.
 //
-// C9 shipped a KNOWN OVER-REACH and could not repair it. A2 registers three
-// roots — Root.Memory(), Root.Transcripts() and Root.Tasks() — and
-// RegisterMemoryRoot took ONE STRING AND NO KIND, so once the three paths were
-// through that door this package could not tell a substrate-only root from the
-// task root. InScope's rule ① therefore refused a write that A2's own
-// writer-class table permits. The alternative (registering two roots instead of
-// three) was available and was not taken. The ruling: the signature grows.
+// The memory-roots change shipped a KNOWN OVER-REACH and could not repair it.
+// The memory design registers three roots — Root.Memory(), Root.Transcripts()
+// and Root.Tasks() — and RegisterMemoryRoot took ONE STRING AND NO KIND, so
+// once the three paths were through that door this package could not tell a
+// substrate-only root from the task root. InScope's rule ① therefore refused a
+// write that the memory design's own writer-class table permits. The
+// alternative (registering two roots instead of three) was available and was
+// not taken. The ruling: the signature grows.
 //
 // ★ THE DISTINCTION, AND IT IS GEOMETRY BEFORE IT IS PERMISSION:
 //
@@ -53,9 +53,10 @@ const (
 	// it") and Mode's, Role's and Grade's, and it is load-bearing HERE in a
 	// way it is not for the others: the zero value of a kind parameter is what
 	// a caller supplies by forgetting, and a RootKind that defaulted to
-	// RootExclusive would silently re-create C9's over-reach at the one call
-	// site the ruling exists to correct — with a boot that starts, a fence that
-	// looks populated, and a subagent locked out of its own task directory.
+	// RootExclusive would silently re-create the memory-roots change's
+	// over-reach at the one call site the ruling exists to correct — with a
+	// boot that starts, a fence that looks populated, and a subagent locked out
+	// of its own task directory.
 	//
 	// ⚠ Defaulting the OTHER way is worse still: an unset kind read as
 	// RootDelegable opens memory/ and transcripts/ to every writer whose own

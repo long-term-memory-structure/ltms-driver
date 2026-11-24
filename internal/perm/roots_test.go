@@ -17,10 +17,10 @@ import (
 // each is a decision taken in the body and pinned here. A decision with no test
 // is a guess that the next reader will re-take differently.
 //
-// ⚠ THE SIGNATURE GREW ON 2026-09-02 (Ohav's ruling; see rootkind.go) and the
-// growth ADDED CASES rather than replacing them: ⑤ an invalid kind, and ⑥ the
-// same path registered twice with two DIFFERENT kinds — which case ①'s "a set
-// absorbs a repeat" does not cover, because that is not a repeat.
+// ⚠ THE SIGNATURE GREW ON 2026-09-02 (a design decision; see rootkind.go) and
+// the growth ADDED CASES rather than replacing them: ⑤ an invalid kind, and ⑥
+// the same path registered twice with two DIFFERENT kinds — which case ①'s "a
+// set absorbs a repeat" does not cover, because that is not a repeat.
 //
 // The registry is PROCESS-GLOBAL, which the signature also forces, so every
 // test below resets it. A test that inherited the previous test's roots would
@@ -54,8 +54,8 @@ func mustPanic(t *testing.T, what string, fn func()) string {
 }
 
 // ---------------------------------------------------------------------------
-// CASE ① — the same path twice. A2's I3: "a no-op or a panic, never a
-// duplicate." DECIDED: no-op.
+// CASE ① — the same path twice. The memory design's boot-registration rule: "a
+// no-op or a panic, never a duplicate." DECIDED: no-op.
 // ---------------------------------------------------------------------------
 
 func TestRegisteringTheSamePathTwiceIsANoOp(t *testing.T) {
@@ -79,9 +79,10 @@ func TestRegisteringTheSamePathTwiceIsANoOp(t *testing.T) {
 
 // ★ AND THE FORM OF "THE SAME PATH" THAT A NAIVE == WOULD MISS. "/a/b/" and
 // "/a/b" name one directory. Without cleaning before the comparison they
-// register as TWO boundaries over ONE place, and I3's own arm — the set equals
-// {Memory, Transcripts, Tasks} and its length is 3 — reads 4 against an
-// expectation of 3, which is the duplicate the no-op exists to absorb.
+// register as TWO boundaries over ONE place, and the boot-registration rule's
+// own arm — the set equals {Memory, Transcripts, Tasks} and its length is 3 —
+// reads 4 against an expectation of 3, which is the duplicate the no-op exists
+// to absorb.
 func TestTheDuplicateCheckIsOnTheCLEANEDPath(t *testing.T) {
 	for _, spelling := range []string{
 		"/install/memory/",
@@ -199,9 +200,10 @@ func TestRegisteringAfterTheFirstInScopePanics(t *testing.T) {
 }
 
 // The other side of the same decision, and it is why the seal is on InScope and
-// not on MemoryRoots: reading the set is not USING it as a boundary, and A2's
-// I3 probe (`len(perm.MemoryRoots()) == 3`) is exactly such a reader. A seal
-// that fired on reads would make the observer change the thing observed.
+// not on MemoryRoots: reading the set is not USING it as a boundary, and the
+// memory design's boot-registration probe (`len(perm.MemoryRoots()) == 3`) is
+// exactly such a reader. A seal that fired on reads would make the observer
+// change the thing observed.
 func TestReadingTheRootsDoesNotSealThem(t *testing.T) {
 	resetMemoryRoots(t)
 
@@ -228,9 +230,9 @@ func TestReadingTheRootsDoesNotSealThem(t *testing.T) {
 func TestThreeDifferentRootsAllLandInOrder(t *testing.T) {
 	resetMemoryRoots(t)
 
-	// The three A2 registers at boot, in A2's own order — memory, transcripts,
-	// tasks. Spelled as literals here BECAUSE internal/memory must not be
-	// imported: the shape is what is under test, not the geography.
+	// The three the memory design registers at boot, in its own order — memory,
+	// transcripts, tasks. Spelled as literals here BECAUSE internal/memory must
+	// not be imported: the shape is what is under test, not the geography.
 	want := []string{"/install/memory", "/install/transcripts", "/install/workspace/tasks"}
 	kinds := []RootKind{RootExclusive, RootExclusive, RootDelegable}
 	for i, p := range want {
@@ -259,11 +261,11 @@ func TestMemoryRootsCannotBeWidenedThroughTheSliceItReturns(t *testing.T) {
 // MUTANT SURVIVED WITHOUT IT. seal() is InScope's own read of the registry;
 // making it return the registry's storage (`return in`) compiled and changed no
 // verdict, because nothing in the package mutates what seal hands back —
-// exactly the shape of C9's M11 on filepath.Clean. The difference is that this
-// one is cheap to fence rather than merely annotate: the property "the registry
-// never hands out its own storage" is the same one MemoryRoots is tested for,
-// and a rule enforced on one door and not the other is a rule nobody can rely
-// on.
+// exactly the shape of the memory-roots change's mutant on filepath.Clean. The
+// difference is that this one is cheap to fence rather than merely annotate:
+// the property "the registry never hands out its own storage" is the same one
+// MemoryRoots is tested for, and a rule enforced on one door and not the other
+// is a rule nobody can rely on.
 func TestSealHandsOutACopyOfTheRegistryToo(t *testing.T) {
 	resetMemoryRoots(t)
 	RegisterMemoryRoot("/install/memory", RootExclusive)
@@ -309,7 +311,8 @@ func TestAnEmptyRegistryRefusesNothingUnderClause14e(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// CASE ⑤ — an UNSET or OUT-OF-RANGE kind. DECIDED: panic. (Ohav, 2026-09-02.)
+// CASE ⑤ — an UNSET or OUT-OF-RANGE kind. DECIDED: panic. (A design decision,
+// 2026-09-02.)
 // ---------------------------------------------------------------------------
 
 // ⛔ THE ZERO RootKind IS A REFUSAL, AND THE REASON IS THAT THERE IS NO SAFE
@@ -360,9 +363,10 @@ func TestRegisteringWithAnInvalidRootKindPanics(t *testing.T) {
 // ⛔ ABSORBING THE SECOND SILENTLY IS THE FAILURE. It would make the surviving
 // permission boundary a function of REGISTRATION ORDER — a boot that produces a
 // plausible fence which is silently the wrong one, which is the same shape this
-// file already refuses filepath.Abs for. A2's I3 permits "a no-op or a panic,
-// never a duplicate", so the panic is inside its ruling; and I3's own probe
-// re-registers a path with the same kind, which is still the no-op.
+// file already refuses filepath.Abs for. The memory design's boot-registration
+// rule permits "a no-op or a panic, never a duplicate", so the panic is inside
+// its ruling; and that rule's own probe re-registers a path with the same kind,
+// which is still the no-op.
 func TestRegisteringOnePathWithTwoDifferentKindsPanics(t *testing.T) {
 	for _, c := range []struct{ first, second RootKind }{
 		{RootExclusive, RootDelegable},
@@ -390,7 +394,8 @@ func TestRegisteringOnePathWithTwoDifferentKindsPanics(t *testing.T) {
 	// NEW SIGNATURE: the same path with the SAME kind is still the no-op, on
 	// the CLEANED path. Without this arm the panic above would be equally
 	// explained by a registrar that panics on every second registration, and
-	// A2's I3 would then need a recover around its own probe.
+	// the memory design's boot-registration rule would then need a recover
+	// around its own probe.
 	resetMemoryRoots(t)
 	RegisterMemoryRoot("/install/memory", RootExclusive)
 	RegisterMemoryRoot("/install/memory/", RootExclusive)
@@ -404,19 +409,20 @@ func TestRegisteringOnePathWithTwoDifferentKindsPanics(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 // ⚠ THE TYPE OF MemoryRoots IS PINNED HERE AS A DECISION, not left to be read
-// off the signature. A2's I3 probe is `len(perm.MemoryRoots()) == 3` and "the
-// set equals {Root.Memory(), Root.Transcripts(), Root.Tasks()}" — three
-// strings, in a frozen spec. Ohav's ruling grew ONE signature and named it, and
-// it was not this one. A caller that needs a kind asks MemoryRootKind.
+// off the signature. The memory design's boot-registration probe is
+// `len(perm.MemoryRoots()) == 3` and "the set equals {Root.Memory(),
+// Root.Transcripts(), Root.Tasks()}" — three strings, in a frozen spec. The
+// ruling grew ONE signature and named it, and it was not this one. A caller
+// that needs a kind asks MemoryRootKind.
 func TestMemoryRootsStillReturnsPathsAndI3sProbeStillRuns(t *testing.T) {
 	resetMemoryRoots(t)
 
-	// A2 §3.3's boot, as it must now be written.
+	// The memory design's boot, as it must now be written.
 	RegisterMemoryRoot("/install/memory", RootExclusive)
 	RegisterMemoryRoot("/install/transcripts", RootExclusive)
 	RegisterMemoryRoot("/install/workspace/tasks", RootDelegable)
 
-	// I3's probe, run verbatim against the grown registrar.
+	// The boot-registration probe, run verbatim against the grown registrar.
 	want := []string{"/install/memory", "/install/transcripts", "/install/workspace/tasks"}
 	if got := MemoryRoots(); !reflect.DeepEqual(got, want) {
 		t.Errorf("MemoryRoots() = %v, want %v — A2's I3 compares three STRINGS and its probe must still run", got, want)
@@ -437,8 +443,9 @@ func TestMemoryRootsStillReturnsPathsAndI3sProbeStillRuns(t *testing.T) {
 // SLICE both when no root carries that kind and when nothing is registered at
 // all. A caller sweeping "every exclusive root refuses a subagent write" would
 // then read green over an unbooted registry: this project's own named failure,
-// and the reason A1's I5 already carries "the test MUST fail when
-// len(MemoryRoots()) == 0". A (kind, ok) pair cannot be silently empty.
+// and the reason the identity design's substrate-only rule already carries "the
+// test MUST fail when len(MemoryRoots()) == 0". A (kind, ok) pair cannot be
+// silently empty.
 func TestMemoryRootKindAnswersPerRootAndSaysWhenItIsNotOne(t *testing.T) {
 	resetMemoryRoots(t)
 	RegisterMemoryRoot("/install/memory", RootExclusive)
@@ -466,8 +473,9 @@ func TestMemoryRootKindAnswersPerRootAndSaysWhenItIsNotOne(t *testing.T) {
 	}
 
 	// ⚠ AND IT DOES NOT SEAL, for the reason MemoryRoots does not: reading the
-	// set is not USING it as a boundary. A seal here would make A1's I5 — which
-	// must ask each root's kind — close registration by asking.
+	// set is not USING it as a boundary. A seal here would make the identity
+	// design's substrate-only rule — which must ask each root's kind — close
+	// registration by asking.
 	RegisterMemoryRoot("/install/transcripts", RootExclusive)
 	if got := MemoryRoots(); len(got) != 3 {
 		t.Errorf("MemoryRoots() = %v after a MemoryRootKind read; asking a root's kind must not close registration", got)

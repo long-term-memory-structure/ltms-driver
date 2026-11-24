@@ -48,8 +48,8 @@
 // ⚠ MemoryRoots() IS EMPTY UNTIL cmd/driverd CALLS RegisterMemoryRoot AT BOOT,
 // and an empty root set means InScope's clause-14(e) arm refuses nothing. A
 // consumer that loops over the roots is looping over nothing and reads green
-// while checking nothing — which is why A1's own I5 requires its test to FAIL
-// when len(MemoryRoots()) == 0 rather than skip.
+// while checking nothing — which is why the identity design's substrate-only
+// rule requires its test to FAIL when len(MemoryRoots()) == 0 rather than skip.
 package perm
 
 import "errors"

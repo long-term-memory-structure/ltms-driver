@@ -131,7 +131,8 @@ func originAsSent(v string) (want, why string) {
 
 // chromeExtensionScheme is the one extension scheme an -origin may have. The UI design's browser extension hands the
 // installer its origin, chrome-extension:// and the extension's id, once, at packaging time. Every other extension
-// scheme (moz-extension, safari-web-extension and the like) is refused, as every scheme but http and https is.
+// scheme (moz-extension, safari-web-extension and the like) is refused, as every scheme but http, https and
+// chrome-extension is.
 const chromeExtensionScheme = "chrome-extension"
 
 // chromeExtensionProblem says what makes scheme and rest (what follows "://") no Chrome extension's origin, or

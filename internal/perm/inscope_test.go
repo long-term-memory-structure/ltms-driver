@@ -171,7 +171,7 @@ func TestContainmentIsNotAStringPrefix(t *testing.T) {
 // those locations", and `only` is the predicate this actor parameter exists for.
 // ---------------------------------------------------------------------------
 
-func TestClause14eAdmitsOnlyTheSubstrateForWrites(t *testing.T) {
+func TestTheMemoryWriteRequirementAdmitsOnlyTheSubstrateForWrites(t *testing.T) {
 	resetMemoryRoots(t)
 	RegisterMemoryRoot("/install/memory", RootExclusive)
 	RegisterMemoryRoot("/install/transcripts", RootExclusive)
@@ -201,14 +201,14 @@ func TestClause14eAdmitsOnlyTheSubstrateForWrites(t *testing.T) {
 // ⚠ 14(e) IS ABOUT WRITING RIGHTS AND NOTHING ELSE. A read under a memory root
 // falls through to the actor's own Scope, which is where a read is decided.
 // Extending the root rule to reads would be a rule no document states.
-func TestClause14eDoesNotTouchReads(t *testing.T) {
+func TestTheMemoryWriteRequirementDoesNotTouchReads(t *testing.T) {
 	resetMemoryRoots(t)
 	RegisterMemoryRoot("/install/knowledge", RootExclusive)
 
 	// The subagent's Scope names /install/knowledge as readable, and the root
 	// rule must not override it.
 	if err := InScope(subagentActor(t), "/install/knowledge/a/b.md", ModeRead); err != nil {
-		t.Errorf("a READ under a memory root was refused: %v — 14(e) constrains writing rights", err)
+		t.Errorf("a READ under a memory root was refused: %v — the memory-write requirement constrains writing rights", err)
 	}
 	// The same actor, same path, writing: refused, and by the root rule.
 	if err := InScope(subagentActor(t), "/install/knowledge/a/b.md", ModeWrite); !errors.Is(err, ErrMemoryRootWrite) {
@@ -225,7 +225,7 @@ func TestTheTwoRulesAreConjunctive(t *testing.T) {
 
 	// Not under any root, so 14(e) is silent — and the Scope still refuses.
 	if err := InScope(subagentActor(t), "/install/workspace/tasks/t2/x", ModeWrite); !errors.Is(err, ErrNotInScope) {
-		t.Errorf("got %v, want ErrNotInScope — 14(e)'s silence is not a grant", err)
+		t.Errorf("got %v, want ErrNotInScope — the memory-write arm's silence is not a grant", err)
 	}
 }
 
@@ -267,7 +267,7 @@ func TestTheTwoRulesAreConjunctive(t *testing.T) {
 // B is what makes C mean anything. Without it, C's green is equally explained
 // by the tasks root not containing the path at all — and a green that two
 // different worlds explain is not a measurement.
-func TestTheTASKSRootIsDelegableAndAdmitsTheWriteClause12bPermits(t *testing.T) {
+func TestTheTASKSRootIsDelegableAndAdmitsTheWriteTheTaskFolderRequirementPermits(t *testing.T) {
 	const ownTaskDir = "/install/workspace/tasks/t1/out.md"
 
 	// ARM A — POSITIVE CONTROL, carried over from the memory-roots change
@@ -303,7 +303,7 @@ func TestTheTASKSRootIsDelegableAndAdmitsTheWriteClause12bPermits(t *testing.T) 
 	RegisterMemoryRoot("/install/transcripts", RootExclusive)
 	RegisterMemoryRoot("/install/workspace/tasks", RootDelegable)
 	if err := InScope(subagentActor(t), ownTaskDir, ModeWrite); err != nil {
-		t.Fatalf("arm C: a DELEGABLE tasks root refused the subagent's own task write (%v) — clause 12(b) permits it and rule ② has already passed it in arm A", err)
+		t.Fatalf("arm C: a DELEGABLE tasks root refused the subagent's own task write (%v) — the task-folder requirement permits it and rule ② has already passed it in arm A", err)
 	}
 
 	// ⚠ AND THE NARROWING DID NOT BECOME A GRANT. Under the same delegable

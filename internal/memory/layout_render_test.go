@@ -152,7 +152,7 @@ func TestTheLayoutRenders(t *testing.T) {
 
 	// ⛔ THE COMMAND AS THE LAYOUT SECTION WRITES IT, run first so the defect is
 	// on the record rather than described.
-	broken := run("§2.3 AS WRITTEN (-L 4)",
+	broken := run("THE LAYOUT SECTION AS WRITTEN (-L 4)",
 		"-L", "4", "--noreport", r.Memory(), r.Transcripts())
 	if strings.Contains(broken, "0001-a-handoff-is-an-edge-not-a-break.md") {
 		t.Error("the -L 4 render DID print a memory node; the depth defect is not what was measured")

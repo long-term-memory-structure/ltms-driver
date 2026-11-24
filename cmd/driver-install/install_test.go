@@ -127,7 +127,7 @@ func (f fixture) install(t *testing.T) *plan {
 // plus var/ at <account>:<operator-group> 0710 from the layout block. So this table
 // is the INDEPENDENT witness, and a change to modeImmutableDir turns it red,
 // which is what it is for.
-func TestTheLayoutCarriesTheOwnersAndModesV3States(t *testing.T) {
+func TestTheLayoutCarriesTheOwnersAndModesTheIdentityDesignStates(t *testing.T) {
 	f := newFixture(t)
 	p := f.install(t)
 
@@ -164,7 +164,7 @@ func TestTheLayoutCarriesTheOwnersAndModesV3States(t *testing.T) {
 		for _, e := range p.entries {
 			got = append(got, e.path)
 		}
-		t.Fatalf("the plan has %d entries and v3's layout has %d rows: %v", len(p.entries), len(want), got)
+		t.Fatalf("the plan has %d entries and the identity design's layout has %d rows: %v", len(p.entries), len(want), got)
 	}
 
 	for _, w := range want {
@@ -175,10 +175,10 @@ func TestTheLayoutCarriesTheOwnersAndModesV3States(t *testing.T) {
 			continue
 		}
 		if fi.IsDir() != w.dir {
-			t.Errorf("%s: directory=%v, v3 says directory=%v", path, fi.IsDir(), w.dir)
+			t.Errorf("%s: directory=%v, the identity design says directory=%v", path, fi.IsDir(), w.dir)
 		}
 		if got := fi.Mode().Perm(); got != w.mode {
-			t.Errorf("%s: mode %#o, v3 says %#o", path, got, w.mode)
+			t.Errorf("%s: mode %#o, the identity design says %#o", path, got, w.mode)
 		}
 
 		// The OWNER arms of the plan, checked against the plan rather than
@@ -192,11 +192,11 @@ func TestTheLayoutCarriesTheOwnersAndModesV3States(t *testing.T) {
 			}
 		}
 		if planned == nil {
-			t.Errorf("%s is in v3's layout and NOT in the plan", path)
+			t.Errorf("%s is in the identity design's layout and NOT in the plan", path)
 			continue
 		}
 		if planned.uid != w.uid || planned.gid != w.gid {
-			t.Errorf("%s: the plan owns it %d:%d, v3 says %d:%d", path, planned.uid, planned.gid, w.uid, w.gid)
+			t.Errorf("%s: the plan owns it %d:%d, the identity design says %d:%d", path, planned.uid, planned.gid, w.uid, w.gid)
 		}
 	}
 }
@@ -226,7 +226,7 @@ func TestRunTraversesWithoutListing(t *testing.T) {
 		{0o100, true, "the substrate must traverse its own runtime directory"},
 		{0o200, true, "the substrate writes var/lease.json and var/uspcs.lock"},
 		{0o400, true, "the substrate lists its own runtime directory"},
-		{0o010, true, "★ the OPERATOR GROUP must TRAVERSE var/ to reach an entry under it by name — this is the bit v2's 0700 dropped, defect S9"},
+		{0o010, true, "★ the OPERATOR GROUP must TRAVERSE var/ to reach an entry under it by name — this is the bit an earlier version's 0700 dropped, a defect"},
 		{0o040, false, "★ the operator group must NOT LIST var/: 0710 is traverse-without-list, and read here would enumerate the substrate's runtime state"},
 		{0o020, false, "the operator group must not write the substrate's runtime directory"},
 		{0o001, false, "no bit for other: the fence is the group"},
@@ -867,10 +867,10 @@ func TestOnlyRootMayIssueAnIdentity(t *testing.T) {
 // v3's install.json, verbatim: { … "root": "/opt/driver/alpha", "schema": 2, … }
 // A digit is exactly what belongs in a test here, because it is a fact about an
 // on-disk format that no code in this module contains.
-func TestTheSchemaIsTheNumberV3States(t *testing.T) {
+func TestTheSchemaIsTheNumberTheIdentityDesignStates(t *testing.T) {
 	const v3 = 2
 	if ident.RecordSchema != v3 {
-		t.Errorf("ident.RecordSchema is %d and v3's install.json says %d. Every record this "+
+		t.Errorf("ident.RecordSchema is %d and the identity design's install.json says %d. Every record this "+
 			"installer writes carries that number and every daemon holds it to the same constant, "+
 			"so the two agree at any value and only the specification can say which one is right",
 			ident.RecordSchema, v3)
@@ -912,7 +912,7 @@ func TestTheRecordCarriesTheOperatorsInputsAndNothingElse(t *testing.T) {
 	}
 	if !reflect.DeepEqual(r.Origins, f.in.origins) {
 		t.Errorf("record.origins is %v, the operator gave %v. It is the CLOSED CORS allow-list and "+
-			"A5 hands over the extension id at packaging time — this command must not invent an "+
+			"the UI design hands over the extension id at packaging time — this command must not invent an "+
 			"entry and must not drop one", r.Origins, f.in.origins)
 	}
 	if !reflect.DeepEqual(r.Profiles, f.in.profiles) {

@@ -133,7 +133,7 @@ func TestInScopeDoesNotConsultTheGrantTable(t *testing.T) {
 
 	if len(offences) != 0 {
 		t.Errorf("InScope's call closure names the grant table: %v\n"+
-			"Can answers WHETHER and InScope answers WHERE. If InScope consults the grant table, I0 — 'a grant decision cannot read the request' — stops being stateable.", offences)
+			"Can answers WHETHER and InScope answers WHERE. If InScope consults the grant table, the no-read rule — 'a grant decision cannot read the request' — stops being stateable.", offences)
 	}
 }
 
@@ -303,7 +303,7 @@ func TestZeroingTheGrantTablesDoesNotChangeInScope(t *testing.T) {
 
 	for i, c := range cases {
 		if after := verdict(InScope(c.actor, c.path, c.mode)); after != before[i] {
-			t.Errorf("%s: InScope answered %q with the grant table populated and %q with it zeroed — InScope is reading the grant table, and I0 is no longer stateable",
+			t.Errorf("%s: InScope answered %q with the grant table populated and %q with it zeroed — InScope is reading the grant table, and the no-read rule is no longer stateable",
 				c.name, before[i], after)
 		}
 	}

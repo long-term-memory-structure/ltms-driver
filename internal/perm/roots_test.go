@@ -73,7 +73,7 @@ func TestRegisteringTheSamePathTwiceIsANoOp(t *testing.T) {
 
 	want := []string{"/install/memory"}
 	if got := MemoryRoots(); !reflect.DeepEqual(got, want) {
-		t.Errorf("MemoryRoots() = %v, want %v — a second registration of the same path must never produce a duplicate (A2 I3)", got, want)
+		t.Errorf("MemoryRoots() = %v, want %v — a second registration of the same path must never produce a duplicate (the memory design's boot-registration rule)", got, want)
 	}
 }
 
@@ -292,7 +292,7 @@ func TestSealHandsOutACopyOfTheRegistryToo(t *testing.T) {
 // is the next integrator's — so the clause-14(e) arm of InScope refuses NOTHING
 // today. This test exists so that the day the arm goes live is a day this test
 // changes, rather than a day nobody notices.
-func TestAnEmptyRegistryRefusesNothingUnderClause14e(t *testing.T) {
+func TestAnEmptyRegistryRefusesNothingUnderTheMemoryWriteRequirement(t *testing.T) {
 	resetMemoryRoots(t)
 
 	if got := MemoryRoots(); len(got) != 0 {
@@ -303,7 +303,7 @@ func TestAnEmptyRegistryRefusesNothingUnderClause14e(t *testing.T) {
 	// answers, and it refuses for a different reason with a different error.
 	err := InScope(subagentActor(t), "/install/memory/2026/x.md", ModeWrite)
 	if errors.Is(err, ErrMemoryRootWrite) {
-		t.Errorf("InScope refused with %v over an EMPTY root set — the 14(e) arm must have nothing to fire on", err)
+		t.Errorf("InScope refused with %v over an EMPTY root set — the memory-write arm must have nothing to fire on", err)
 	}
 	if !errors.Is(err, ErrNotInScope) {
 		t.Errorf("InScope = %v, want ErrNotInScope — with no roots registered the actor's own Scope is the only fence left", err)
@@ -400,7 +400,7 @@ func TestRegisteringOnePathWithTwoDifferentKindsPanics(t *testing.T) {
 	RegisterMemoryRoot("/install/memory", RootExclusive)
 	RegisterMemoryRoot("/install/memory/", RootExclusive)
 	if got := MemoryRoots(); !reflect.DeepEqual(got, []string{"/install/memory"}) {
-		t.Errorf("MemoryRoots() = %v; the same path with the same kind is still a no-op (A2 I3)", got)
+		t.Errorf("MemoryRoots() = %v; the same path with the same kind is still a no-op (the memory design's boot-registration rule)", got)
 	}
 }
 
@@ -414,7 +414,7 @@ func TestRegisteringOnePathWithTwoDifferentKindsPanics(t *testing.T) {
 // Root.Transcripts(), Root.Tasks()}" — three strings, in a frozen spec. The
 // ruling grew ONE signature and named it, and it was not this one. A caller
 // that needs a kind asks MemoryRootKind.
-func TestMemoryRootsStillReturnsPathsAndI3sProbeStillRuns(t *testing.T) {
+func TestMemoryRootsStillReturnsPathsAndTheBootRegistrationProbeStillRuns(t *testing.T) {
 	resetMemoryRoots(t)
 
 	// The memory design's boot, as it must now be written.
@@ -425,7 +425,7 @@ func TestMemoryRootsStillReturnsPathsAndI3sProbeStillRuns(t *testing.T) {
 	// The boot-registration probe, run verbatim against the grown registrar.
 	want := []string{"/install/memory", "/install/transcripts", "/install/workspace/tasks"}
 	if got := MemoryRoots(); !reflect.DeepEqual(got, want) {
-		t.Errorf("MemoryRoots() = %v, want %v — A2's I3 compares three STRINGS and its probe must still run", got, want)
+		t.Errorf("MemoryRoots() = %v, want %v — the memory design's boot-registration rule compares three STRINGS and its probe must still run", got, want)
 	}
 
 	// The static type, asserted where a change to it fails at COMPILE time in

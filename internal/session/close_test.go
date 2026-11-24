@@ -462,7 +462,7 @@ func TestASealThatCannotBeAppendedLeavesTheBodyWhereItIs(t *testing.T) {
 	body, rErr := os.ReadFile(path)
 	if rErr != nil {
 		t.Fatalf("THE BODY WAS REMOVED when its seal could not be appended: %v\n"+
-			"A2 R-5 — a memory node is superseded, never removed. Deleting it removes the "+
+			"The memory design's no-deletion rule: a memory node is superseded, never removed. Deleting it removes the "+
 			"record that a write was attempted, and the next close writes it again at the "+
 			"same address, where O_EXCL refuses.", rErr)
 	}
@@ -651,7 +651,7 @@ func TestGitSnapshotCommitsTheStoreAndTheWorkspaceConfigNames(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	t.Run("the pathspecs I6 broke still fail, so the regression is real", func(t *testing.T) {
+	t.Run("the pathspecs the mutable-half change broke still fail, so the regression is real", func(t *testing.T) {
 		out, err := git(t, f.root, "add", "-A", "store", "workspace")
 		if err == nil {
 			t.Fatalf("`git add -A store workspace` succeeded on a var/-based layout: %q", out)

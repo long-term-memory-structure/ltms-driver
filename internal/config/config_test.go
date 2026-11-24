@@ -253,7 +253,7 @@ func TestTheDefaultsAreBuildable(t *testing.T) {
 	// rather than by an operator. filepath.Join(root, "store") is exactly what
 	// this function returned before the mutable-half change.
 	if cfg.StoreDir == filepath.Join(root, "store") || cfg.Workspace == filepath.Join(root, "workspace") {
-		t.Errorf("the defaults are back at the top of the install root (%q, %q) — that is A2 §2.3's "+
+		t.Errorf("the defaults are back at the top of the install root (%q, %q) — that is the memory design's layout "+
 			"tree, and cmd/driver-install owns that directory root:root 0755", cfg.StoreDir, cfg.Workspace)
 	}
 }

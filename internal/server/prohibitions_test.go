@@ -156,7 +156,7 @@ func TestTheAllowListHasExactlyOneReadSite(t *testing.T) {
 		t.Errorf("the allow-list is read at %d sites, want exactly 1: %s\n"+
 			"The invariant is \"read from Identity.Record().Origins AND FROM NOWHERE ELSE\"; a "+
 			"second reader inside this process is a second content-bearing home for the list, "+
-			"which is defect S7 one scope down", len(sites), strings.Join(sites, ", "))
+			"which is the defect of a second copy of the origin list, one scope down", len(sites), strings.Join(sites, ", "))
 		return
 	}
 	if base := filepath.Base(strings.SplitN(sites[0], ":", 2)[0]); base != "origin.go" {

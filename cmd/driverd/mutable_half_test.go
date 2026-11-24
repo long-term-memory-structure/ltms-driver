@@ -65,7 +65,7 @@ func TestTheMutableHalfCheckJudgesEveryBrokenSeating(t *testing.T) {
 			cfg:  cfgWith(filepath.Join(mutable, "store"), filepath.Join(mutable, "workspace")),
 		},
 		{
-			name:    "A2 §2.3's tree, at the top of the install root",
+			name:    "the memory design's layout tree, at the top of the install root",
 			cfg:     cfgWith(filepath.Join(root, "store"), filepath.Join(root, "workspace")),
 			wantErr: true, wantSub: "store_dir",
 		},
@@ -195,8 +195,8 @@ func TestTheTwoWorkspacesAreOneDirectory(t *testing.T) {
 	if !insideDir(cfg.Workspace, mr.Tasks()) {
 		t.Errorf("memory.Root.Tasks() = %q is not under cfg.Workspace = %q.\n"+
 			"  internal/session MkdirAlls cfg.Workspace and internal/memory writes under Tasks(); "+
-			"two directories named workspace/ with different parents is the defect I6 §②(d) exists "+
-			"to kill, and 12(b)'s task folder must be inside the sandbox root the file tools "+
+			"two directories named workspace/ with different parents is the defect the memory roots' move into the mutable half exists "+
+			"to kill, and the task-folder requirement's folder must be inside the sandbox root the file tools "+
 			"already operate in", mr.Tasks(), cfg.Workspace)
 	}
 
@@ -296,7 +296,7 @@ func TestBootSeatsEveryRuntimeWritePathInsideTheMutableHalf(t *testing.T) {
 		t.Errorf("the daemon made %v at the top of the install root %s.\n"+
 			"  cmd/driver-install owns that directory root:root 0755 and plans exactly "+
 			"identity/ + install.json + %s; anything else is a path the substrate writes that "+
-			"nothing fences — and before I6 these were memory/, transcripts/ and workspace/, "+
+			"nothing fences — and before the mutable-half change these were memory/, transcripts/ and workspace/, "+
 			"built from cfg.Root", strays, root, ident.MutableDir(""))
 	}
 

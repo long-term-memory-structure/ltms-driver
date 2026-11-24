@@ -55,7 +55,7 @@ func TestBootRegistersTheThreeMemoryRootsWithTheirKinds(t *testing.T) {
 	// design's substrate-only rule carries the same guard in its own words
 	// ("the test MUST fail when len(perm.MemoryRoots()) == 0").
 	if err := checkMemoryRoots(nil); err == nil {
-		t.Fatal("checkMemoryRoots(nil) returned nil — an empty registry is a 14(e) fence over nothing, " +
+		t.Fatal("checkMemoryRoots(nil) returned nil — an empty registry is a memory-write fence over nothing, " +
 			"and a check that passes over it has measured no root")
 	}
 
@@ -107,7 +107,7 @@ func TestBootRegistersTheThreeMemoryRootsWithTheirKinds(t *testing.T) {
 	// declared order.
 	if got, want := perm.MemoryRoots(), mr.Roots(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("perm.MemoryRoots() = %q\nwant                    %q\n"+
-			"— I3 is three roots, in memory.Root.Roots()'s order; a reorder here means the "+
+			"— the memory design's boot-registration rule is three roots, in memory.Root.Roots()'s order; a reorder here means the "+
 			"registration list and the address book disagree about which root is which", got, want)
 	}
 
@@ -135,7 +135,7 @@ func TestBootRegistersTheThreeMemoryRootsWithTheirKinds(t *testing.T) {
 			t.Fatalf("%s root %s is not registered at all", tc.what, tc.path)
 		}
 		if got != tc.want {
-			t.Errorf("%s root %s registered as %v, want %v — C9b: a root registered with the wrong "+
+			t.Errorf("%s root %s registered as %v, want %v — the root-kind change: a root registered with the wrong "+
 				"kind is a silent, plausible, wide-open fence, and perm cannot detect it", tc.what, tc.path, got, tc.want)
 		}
 	}
@@ -167,7 +167,7 @@ func TestBootRegistersTheThreeMemoryRootsWithTheirKinds(t *testing.T) {
 	spoke := captureLog(t, func() { prepareMemoryRoots(mr) })
 	if spoke == "" {
 		t.Fatalf("boot said nothing about a registered root it never created (%s) — "+
-			"C9's case ③ says perm cannot tell a typo'd root from a not-yet-created one, and this "+
+			"RegisterMemoryRoot's case ③ says perm cannot tell a typo'd root from a not-yet-created one, and this "+
 			"is the only place that can", typo)
 	}
 	if !strings.Contains(spoke, typo) {
@@ -205,7 +205,7 @@ func TestBootRegistersTheThreeMemoryRootsWithTheirKinds(t *testing.T) {
 	// the root-kind ruling closed.
 	if err := perm.InScope(sub, filepath.Join(taskDir, "out.md"), perm.ModeWrite); err != nil {
 		t.Errorf("a subagent's write to its own task directory was refused: %v\n"+
-			"— clause 12(b) permits it, and it is refused exactly when the tasks root is "+
+			"— the task-folder requirement permits it, and it is refused exactly when the tasks root is "+
 			"registered RootExclusive instead of RootDelegable", err)
 	}
 	// memory/ and transcripts/ are EXCLUSIVE ⟹ rule ① fires. If either were
@@ -290,7 +290,7 @@ func sealOneNode(t *testing.T, mr memory.Root, store *dag.Store, ord int, slug, 
 	return u
 }
 
-// TestTheSealIsWrittenInTheShapeA2Specifies pins the two constants and the
+// TestTheSealIsWrittenInTheShapeTheMemoryDesignSpecifies pins the two constants and the
 // payload against the FROZEN spec rather than against my own code.
 //
 // ★ THE STRINGS ARE NOT MINE TO CHOOSE. The memory design's own acceptance
@@ -299,7 +299,7 @@ func sealOneNode(t *testing.T, mr memory.Root, store *dag.Store, ord int, slug, 
 // (the seal rule's probe), so a different spelling makes two frozen probes read
 // 0 for ever. The payload shape is the memory design's: {"uri", "sha256",
 // "supersedes", "bytes"}.
-func TestTheSealIsWrittenInTheShapeA2Specifies(t *testing.T) {
+func TestTheSealIsWrittenInTheShapeTheMemoryDesignSpecifies(t *testing.T) {
 	mr, store := sealTree(t)
 
 	body := "# the seam invariant\n"
@@ -313,7 +313,7 @@ func TestTheSealIsWrittenInTheShapeA2Specifies(t *testing.T) {
 	}
 
 	if n.Type != "mem_node" {
-		t.Errorf("node type = %q, want %q — A2 §4's I5 probe greps for it literally", n.Type, "mem_node")
+		t.Errorf("node type = %q, want %q — the memory design's seal-rule probe greps for it literally", n.Type, "mem_node")
 	}
 
 	var got map[string]any
@@ -360,7 +360,7 @@ func TestTheSealIsWrittenInTheShapeA2Specifies(t *testing.T) {
 	}
 	list, ok := supGot["supersedes"].([]any)
 	if !ok || len(list) != 1 || list[0] != u.String() {
-		t.Errorf("payload supersedes = %v, want [%s] — R-5's supersession is the record that a "+
+		t.Errorf("payload supersedes = %v, want [%s] — under the memory design's no-deletion rule, supersession is the record that a "+
 			"decision was replaced, and it is the only record of it", supGot["supersedes"], u)
 	}
 
@@ -380,7 +380,7 @@ func TestTheSealIsWrittenInTheShapeA2Specifies(t *testing.T) {
 		t.Fatal(err)
 	}
 	if tn.Type != "transcript" {
-		t.Errorf("node type = %q, want %q — A2 §4's I2 probe greps for it literally", tn.Type, "transcript")
+		t.Errorf("node type = %q, want %q — the memory design's write-once-rule probe greps for it literally", tn.Type, "transcript")
 	}
 }
 

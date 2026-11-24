@@ -55,7 +55,7 @@ func TestSitemapIsRegenerable(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(sm.Render(), sm2.Render()) {
-		t.Fatal("two projections of one tree rendered different bytes; I4 would fail over a tree nobody touched")
+		t.Fatal("two projections of one tree rendered different bytes; the projection rule would fail over a tree nobody touched")
 	}
 
 	// The order is by ADDRESS, not by readdir.

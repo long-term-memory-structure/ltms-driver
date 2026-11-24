@@ -109,8 +109,8 @@ func TestTranscriptWriteRefusesExistingPath(t *testing.T) {
 		if len(grown) <= len(after) {
 			t.Fatal("the append did not land, so this test is not measuring what it says")
 		}
-		t.Logf("I2's O_EXCL fences re-CREATION only: an already-open handle appended %d more bytes. "+
-			"The freeze against the first writer is I5's live re-hash, and it is UNBUILT.",
+		t.Logf("The write-once rule's O_EXCL fences re-CREATION only: an already-open handle appended %d more bytes. "+
+			"The freeze against the first writer is the seal rule's live re-hash, and it is UNBUILT.",
 			len(grown)-len(after))
 	})
 }

@@ -564,7 +564,7 @@ func TestLocalPrincipalRefusesARecordItCannotMirror(t *testing.T) {
 		t.Fatalf("localPrincipal refused a well-formed record: %v", err)
 	}
 	if good.ID != "1000:2000" {
-		t.Errorf("ID = %q, want %q — uid first, gid second (v3 spec :306)", good.ID, "1000:2000")
+		t.Errorf("ID = %q, want %q — uid first, gid second (the identity design)", good.ID, "1000:2000")
 	}
 	if good.Name != "driver-uspcs" || good.Authority != AuthorityLocal || good.GUID != "" {
 		t.Errorf("localPrincipal built %+v from a well-formed record", good)

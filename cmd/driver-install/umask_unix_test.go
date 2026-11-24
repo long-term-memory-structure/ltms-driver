@@ -78,7 +78,7 @@ func TestTheModesSurviveAHostileUmask(t *testing.T) {
 		t.Fatalf("create: %v", err)
 	}
 	if err := verifyModes(p); err != nil {
-		t.Errorf("under umask %#o the install root did not come out at the modes v3 states. The "+
+		t.Errorf("under umask %#o the install root did not come out at the modes the identity design states. The "+
 			"mode arguments to MkdirAll and WriteFile pass through the umask; only the explicit "+
 			"chmod does not: %v", hostile, err)
 	}

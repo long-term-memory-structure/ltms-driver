@@ -38,7 +38,7 @@ import (
 //
 // A probe that fires on the sentence declaring the refusal is that recorded
 // class exactly, and declaring it swept did not sweep it.
-// TestTheNameGrepsInR4FireOnThisPackagesOwnDoc runs all three and records the
+// TestTheRefusalListsNameGrepsFireOnThisPackagesOwnDoc runs all three and records the
 // numbers; every fence in this file is anchored on SYNTAX instead.
 
 // pkgDirs are the two directories this activation owns. Both are parsed,
@@ -373,13 +373,13 @@ func TestNoOrderingOnScheme(t *testing.T) {
 // the record.
 // ---------------------------------------------------------------------------
 
-// TestTheNameGrepsInR4FireOnThisPackagesOwnDoc runs the memory design's own
+// TestTheRefusalListsNameGrepsFireOnThisPackagesOwnDoc runs the memory design's own
 // refusal-list instruments and records what they print. It does NOT fail on
 // them: the finding is that the instrument is wrong, not that the package is.
 //
 // This is the class the memory design's own evidence recorded, caught a fourth,
 // fifth and sixth time, in the section that declared it swept.
-func TestTheNameGrepsInR4FireOnThisPackagesOwnDoc(t *testing.T) {
+func TestTheRefusalListsNameGrepsFireOnThisPackagesOwnDoc(t *testing.T) {
 	if _, err := exec.LookPath("/usr/bin/grep"); err != nil {
 		t.Skip("/usr/bin/grep is not available")
 	}

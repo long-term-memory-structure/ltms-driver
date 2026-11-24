@@ -836,6 +836,57 @@ func checkOriginArm(t *testing.T, where, method string, fields []string, want, c
 	}
 }
 
+// One Origin field that holds several origins separated by spaces is one value, compared whole, so it is a listed
+// origin when the install record lists that same string. These rows run against a record that lists such a string
+// and nothing else: the field that holds it is queued, and each origin in it alone, the same origins in the other
+// order, the two as two fields, and the string twice are refused.
+const listedOriginList = listedOrigin + " https://other.example"
+
+var originListRecord = []string{listedOriginList}
+
+var originListCases = []struct {
+	fields []string
+	want   int
+}{
+	{[]string{listedOriginList}, http.StatusOK},
+	{[]string{listedOrigin}, http.StatusForbidden},
+	{[]string{"https://other.example"}, http.StatusForbidden},
+	{[]string{"https://other.example " + listedOrigin}, http.StatusForbidden},
+	{[]string{listedOrigin, "https://other.example"}, http.StatusForbidden},
+	{[]string{listedOriginList, listedOriginList}, http.StatusForbidden},
+}
+
+func TestAnOriginListTheRecordListsIsOneListedOrigin(t *testing.T) {
+	s := newServer(t, &fakeIdentity{origins: originListRecord})
+	for _, c := range originListCases {
+		r := httptest.NewRequest(http.MethodPost, "/api/inject", strings.NewReader(`{"text":"x"}`))
+		r.Host = "localhost:8178"
+		r.Header[hdrOrigin] = append([]string(nil), c.fields...)
+		r.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		s.Handler().ServeHTTP(w, r)
+		checkOriginArm(t, "in process", http.MethodPost, c.fields, c.want, w.Code, w.Body.String())
+	}
+}
+
+// The same requests over the wire, each Origin field on a line of its own.
+func TestAnOriginListTheRecordListsIsOneListedOriginOverTheWire(t *testing.T) {
+	s := newServer(t, &fakeIdentity{origins: originListRecord})
+	srv := httptest.NewServer(s.Handler())
+	defer srv.Close()
+	addr := srv.Listener.Addr().String()
+	const body = `{"text":"x"}`
+	for _, c := range originListCases {
+		fields := ""
+		for _, f := range c.fields {
+			fields += "Origin: " + f + "\r\n"
+		}
+		code, reply := exchange(t, addr, "POST /api/inject HTTP/1.1\r\nHost: localhost:8178\r\n"+fields+
+			"Content-Type: application/json\r\nContent-Length: "+strconv.Itoa(len(body))+"\r\nConnection: close\r\n\r\n"+body)
+		checkOriginArm(t, "over the wire", http.MethodPost, c.fields, c.want, code, reply)
+	}
+}
+
 // Reads from an unlisted origin are served as before (no header, NOT a 403): the browser withholds the
 // response from the page, and same-origin and non-browser readers are unaffected.
 func TestReadsFromAnUnlistedOriginAreServedWithoutTheHeader(t *testing.T) {

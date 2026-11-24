@@ -175,7 +175,7 @@ func TestARevocationAfterBootReachesTheLeaseAndStopsNothing(t *testing.T) {
 	}
 	if info.Lease.Status != StatusRevoked {
 		t.Fatalf("Lease.Status = %d, want StatusRevoked(%d) — the revocation did not reach the "+
-			"lease, which is the defect this activation closes", info.Lease.Status, StatusRevoked)
+			"lease, which is the defect the refresh closes", info.Lease.Status, StatusRevoked)
 	}
 	if info.Lease.Live(info.Lease.CheckedAt) {
 		t.Error("a revoked lease is live at the instant it was checked. StatusRevoked is not live " +

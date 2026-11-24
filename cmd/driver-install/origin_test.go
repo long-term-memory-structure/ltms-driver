@@ -24,6 +24,7 @@ func TestAnOriginThatIsNotOneOriginIsRefused(t *testing.T) {
 		{"https://ui.example/app/index.html", `a browser sends this origin as "https://ui.example"`},
 		{"https://ui.example?x=1", `a browser sends this origin as "https://ui.example"`},
 		{"https://ui.example#top", `a browser sends this origin as "https://ui.example"`},
+		{"https://ui.example\\app", `a browser sends this origin as "https://ui.example"`},
 		{"https://alice@ui.example", `a browser sends this origin as "https://ui.example"`},
 		{"HTTPS://ui.example", `a browser sends this origin as "https://ui.example"`},
 		{"https://UI.Example:8443", `a browser sends this origin as "https://ui.example:8443"`},
@@ -69,12 +70,15 @@ func TestAnOriginThatIsNotOneOriginIsRefused(t *testing.T) {
 	}
 }
 
-// Every origin a browser sends is taken as it stands, and the record lists them in the order given.
+// Every origin a browser sends is taken as it stands, and the record lists them in the order given. Among them: the
+// ports at both ends of the range, and an IPv6 address whose zero groups stand alone, none of which the URL standard
+// writes as "::".
 func TestEveryOriginABrowserSendsIsListedAsGiven(t *testing.T) {
 	f := newFixture(t)
 	f.in.origins = []string{"https://ui.example", "http://localhost:8178", "http://127.0.0.1:8178", "http://[::1]:8178",
 		"https://xn--bcher-kva.example", "https://ui.example:8443", "http://ui.example.", "https://a-b.c_d.example",
-		"http://[::ffff:7f00:1]", "http://[2001:db8::1:0:0:1]"}
+		"http://[::ffff:7f00:1]", "http://[2001:db8::1:0:0:1]", "http://ui.example:1", "https://ui.example:65535",
+		"http://[1:0:1:0:1:0:1:0]"}
 	p, err := resolve(f.in)
 	if err != nil {
 		t.Fatalf("resolve refused origins a browser sends: %v", err)

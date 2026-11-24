@@ -7,7 +7,8 @@ import (
 
 // Event kinds published on the bus. The web UI and the CLI both read this one
 // stream — "low resolution real time": one event per lifecycle step, not per
-// token. Token-level streaming is deliberately not implemented (see README).
+// token. Token-level streaming is deliberately not implemented: provider calls
+// are not streamed (the CHANGELOG says so, under "What it does not do").
 const (
 	EvSessionStart = "session_start"
 	EvIterStart    = "iteration_start"

@@ -10,9 +10,9 @@ package ident
 // with one author.
 //
 // ⚠ No build tag. "ad" is a directory service, not a platform; the
-// build-tagged issuer files are the LOCAL track's two, issuer_local_unix.go
-// and issuer_local_other.go, and they are the local-issuer change's, not this
-// activation's.
+// build-tagged issuer files are the LOCAL track's three, issuer_local_unix.go,
+// issuer_local_other.go and the test issuer_local_unix_test.go, and the
+// local-issuer change added them, not the change that added this file.
 
 // newADIssuer returns the stub. It is a PATH, not a hole: Resolve and Verify
 // both return ErrIssuerNotImplemented, never a zero Status that a caller could

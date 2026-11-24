@@ -247,7 +247,8 @@ func TestBootSeatsEveryRuntimeWritePathInsideTheMutableHalf(t *testing.T) {
 	mutable := ident.MutableDir(root)
 
 	// The claim is the last thing Open takes, so its appearance means the boot
-	// is past the seam; the memory roots are made a few lines after it.
+	// is past the seam; the memory roots are made later in the same boot
+	// (memory.NewRoot, then prepareMemoryRoots).
 	waitFor(t, 30*time.Second, "the daemon to get past the seam", func() bool {
 		_, err := os.Stat(filepath.Join(mutable, "uspcs.lock"))
 		return err == nil

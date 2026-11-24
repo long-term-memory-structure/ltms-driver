@@ -375,8 +375,10 @@ func TestSessionIDIsOneSegment(t *testing.T) {
 	// own format, spawnSubagent's ".subN" suffix on it, and the no-Z format
 	// newID minted before the session-id change, which a store written then
 	// still holds. The memory design's session-id regex rejects the second and
-	// the third; a parser that enforced it could not name the files a store
-	// holds under such ids. What newID mints now is tested in internal/session
+	// the third. A parser that enforced it would refuse the id spawnSubagent
+	// gives a subagent, and could not name the transcripts that a store written
+	// before the session-id change holds under ids of the third shape. What
+	// newID mints now is tested in internal/session
 	// (TestNewIDIsAnAddressableSegment).
 	for _, good := range []string{
 		"s-20260901T175405.000Z",      // the memory design's format

@@ -133,8 +133,8 @@ type Engine struct {
 	// is injectable. It is used for exactly one thing: the `now` handed to
 	// ident.Lease.Live at the window boundary.
 	//
-	// ⛔ EVERY time.Now() CALL IN THIS PACKAGE BUT THE ONE IN clock()'s NIL
-	// GUARD IS NOT THIS AND MUST NOT BE CONVERTED. They are RECORDS —
+	// ⛔ EVERY time.Now() CALL IN THIS PACKAGE'S NON-TEST CODE BUT THE ONE IN
+	// clock()'s NIL GUARD IS NOT THIS AND MUST NOT BE CONVERTED. They are RECORDS —
 	// timestamps, ids, elapsed measurements — and a record is not falsified by
 	// being taken from the wall clock. The clock that has to be injectable is
 	// the one that governs a DECISION, and there is exactly one of those.

@@ -465,7 +465,8 @@ func lastBytes(s string, n int) string {
 // each), and put each of the 130 inserts in its middle: inside the first parameter's quotes, before its closing one,
 // and right after it; and at every 512th byte of the value, from byte 512 to byte 8,704: 8 places inside the first
 // parameter's quotes and 9 inside the second's. With the middle alone, a scan that read the first 4,600 bytes and the
-// last 4, or the first 8,192 and the last 4, passed every test (a review). The guard must refuse each of the 2,470
+// last 4, or the first 8,192 and the last 4, passed every test (measured: with either scan in the guard, the
+// unprivileged set passed, 709 of 709). The guard must refuse each of the 2,470
 // values, with the refusal word for word. mime.ParseMediaType alone takes 2,341 of them as application/json: every
 // value with the insert inside the quotes, whose bytes it keeps, and U+00A0 right after the first parameter's, which
 // it trims as white space before the ";". Only the scan refuses those, and their first bytes outside ASCII sit at 19

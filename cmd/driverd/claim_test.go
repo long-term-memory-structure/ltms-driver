@@ -186,12 +186,23 @@ func fakeDaemon(t *testing.T) {
 // THE KILL PATHS RELEASE THEIR OWN DAEMON'S CLAIM. An arm kills its daemon in two places: runDriverd when the
 // deadline passes (the negative arms' finding is a daemon that keeps running), and startDriverd's cleanup when the
 // arm ended before stopping it. A killed daemon cannot release its claim, so each releases it.
+//
+// The cleanup arm waits until the claim names the fake daemon's pid, not only until the file exists. The fake's
+// shell creates the file (the redirection) before printf writes the pid into it, and a cleanup that killed the fake
+// between the two found an empty file, which names no pid, and left it: this test failed so, once in four runs of
+// the full suite in the golang:1.26 image, and every time with a pause between creating the file and writing the pid.
 func TestTheKillPathsReleaseTheClaimOfTheDaemonTheyKilled(t *testing.T) {
 	fakeDaemon(t)
 	lockOf := func(root string) string { return filepath.Join(ident.MutableDir(root), "uspcs.lock") }
-	appeared := func(t *testing.T, lock string) {
+	heldBy := func(t *testing.T, lock string, pid int) {
 		t.Helper()
-		waitFor(t, 10*time.Second, "the fake daemon's claim at "+lock, func() bool { _, err := os.Stat(lock); return err == nil })
+		waitFor(t, 10*time.Second, fmt.Sprintf("the fake daemon's claim at %s naming its pid %d", lock, pid), func() bool {
+			b, err := os.ReadFile(lock)
+			var h struct {
+				PID int `json:"pid"`
+			}
+			return err == nil && json.Unmarshal(b, &h) == nil && h.PID == pid
+		})
 	}
 
 	t.Run("runDriverd past its deadline", func(t *testing.T) {
@@ -213,8 +224,8 @@ func TestTheKillPathsReleaseTheClaimOfTheDaemonTheyKilled(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Run("startDriverd's cleanup", func(t *testing.T) {
-		startDriverd(t, root)
-		appeared(t, lockOf(root))
+		d := startDriverd(t, root)
+		heldBy(t, lockOf(root), d.cmd.Process.Pid)
 		// The arm ends here without stopping its daemon; its cleanup kills it.
 	})
 	if _, err := os.Stat(lockOf(root)); !os.IsNotExist(err) {

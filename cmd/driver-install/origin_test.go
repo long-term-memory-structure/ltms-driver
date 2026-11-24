@@ -48,6 +48,8 @@ func TestAnOriginThatIsNotOneOriginIsRefused(t *testing.T) {
 		{"chrome-extension://aaaabbbbccccddddeeeeffffgggghhhq", `holds "q"`},
 		{"chrome-extension://aaaabbbbccccddddeeeeffffgggghhh0", `holds "0"`},
 		{"chrome-extension://AAAABBBBCCCCDDDDEEEEFFFFGGGGHHHH", `holds "A"`},
+		{"chrome-extension://qaaabbbbccccddddeeeeffffgggghhhh", `holds "q"`},
+		{"chrome-extension://`aaabbbbccccddddeeeeffffgggghhhh", "holds \"`\""},
 		{"CHROME-EXTENSION://aaaabbbbccccddddeeeeffffgggghhhh", `its scheme is written "CHROME-EXTENSION"`},
 		{"chrome-extension://aaaabbbbccccddddeeeeffffgggghhhh:443", `":443" follows its extension id`},
 		{"chrome-extension://aaaabbbbccccddddeeeeffffgggghhhh/popup.html", `"/popup.html" follows its extension id`},

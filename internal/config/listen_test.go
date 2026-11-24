@@ -240,6 +240,62 @@ func TestCheckListenRefusesAPortNobodyChose(t *testing.T) {
 	}
 }
 
+// BRACKETS GO AROUND AN IPv6 ADDRESS AND NOTHING ELSE. net.SplitHostPort takes the brackets off any host before a
+// port, whatever they hold, so the check took [127.0.0.1]:8178 as it takes 127.0.0.1:8178 and returned it as given, to
+// listen on, and resolved [localhost]:8178 as localhost (measured on an earlier version of the tree, the check alone),
+// while the API's guard refuses a Host that puts brackets around anything but an IPv6 address (internal/server,
+// hostIsOurs). Each refusal names the address without the brackets, and comes before localhost is resolved. The
+// stand-in resolver here answers 127.0.0.1 for every name, so each localhost case below would start if the check
+// asked it.
+func TestCheckListenRefusesBracketsAroundAnythingButAnIPv6Address(t *testing.T) {
+	lookups := 0
+	prev := lookupListenHost
+	lookupListenHost = func(_ context.Context, host string) ([]net.IPAddr, error) {
+		lookups++
+		return []net.IPAddr{{IP: net.ParseIP("127.0.0.1")}}, nil
+	}
+	t.Cleanup(func() { lookupListenHost = prev })
+	for _, tc := range []struct{ addr, host, write string }{
+		{"[127.0.0.1]:8178", "127.0.0.1", "127.0.0.1:8178"},
+		{"[127.0.0.2]:9000", "127.0.0.2", "127.0.0.2:9000"},
+		{"[localhost]:8178", "localhost", "localhost:8178"},
+		{"[LOCALHOST]:8178", "LOCALHOST", "LOCALHOST:8178"},
+	} {
+		t.Run(tc.addr, func(t *testing.T) {
+			lookups = 0
+			got, err := CheckListen("driver.json listen", tc.addr, `set "listen" to "127.0.0.1:8178"`)
+			if err == nil {
+				t.Fatalf("CheckListen accepted %q, to listen on %q: its brackets hold no IPv6 address", tc.addr, got)
+			}
+			if got != "" {
+				t.Errorf("CheckListen refused %q and still returned %q to listen on", tc.addr, got)
+			}
+			for _, says := range []string{`driver.json listen = "` + tc.addr + `"`, `has the host "` + tc.host + `" in brackets`,
+				"brackets go only around an IPv6 address, such as [::1]:8178", "write " + tc.write + " instead",
+				`next: set "listen" to "127.0.0.1:8178"`} {
+				if !strings.Contains(err.Error(), says) {
+					t.Errorf("the refusal of %q does not say %q: %v", tc.addr, says, err)
+				}
+			}
+			if lookups != 0 {
+				t.Errorf("CheckListen resolved %q (%d lookups) before refusing its brackets", tc.addr, lookups)
+			}
+		})
+	}
+	// An IPv6 address keeps its brackets, as it must, and is returned as given.
+	for _, addr := range []string{"[::1]:8178", "[::ffff:127.0.0.1]:8178", "[0:0:0:0:0:0:0:1]:8178"} {
+		if got, err := CheckListen("the -listen flag", addr, "the fix"); err != nil || got != addr {
+			t.Errorf("CheckListen(%q) = %q, %v; want it accepted as it stands", addr, got, err)
+		}
+	}
+	// Brackets around a host the host rule refuses are refused by that rule, as before.
+	for _, addr := range []string{"[10.0.0.1]:8178", "[example.com]:8178", "[::1%lo]:8178", "[]:8178"} {
+		if got, err := CheckListen("the -listen flag", addr, "the fix"); err == nil || got != "" {
+			t.Errorf("CheckListen(%q) = %q, %v; want it refused", addr, got, err)
+		}
+	}
+}
+
 // EqualFoldASCII folds A-Z to a-z and nothing else. Each false row is a pair some other comparison takes as
 // equal: strings.EqualFold (U+017F and "s", U+212A KELVIN SIGN and "k", "\u00e9" and "\u00c9"), a comparison that
 // ignores the 0x20 bit of every byte ("[" and "{", "@" and "`"), or one that compares only a prefix.

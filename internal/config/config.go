@@ -327,8 +327,10 @@ func (c *Config) abs(p string) string {
 // picked it. The daemon listens on that address and not on the name, so the name is not resolved a second time. Every
 // other host is refused before anything is resolved. Once the host has passed, the port must be a decimal number
 // from 1 to 65535, checked before localhost is resolved (checkListenPort): an empty port or 0 would have net.Listen
-// bind a port the system picked. seat names where the value came from ("driver.json listen", "the -listen flag")
-// and next is the command that fixes it; both go into the refusal as given.
+// bind a port the system picked. Then brackets may hold only an IPv6 address, also checked before localhost is
+// resolved (checkListenBrackets): the API's guard refuses a Host that puts them around anything else. seat names
+// where the value came from ("driver.json listen", "the -listen flag") and next is the command that fixes it; both
+// go into the refusal as given.
 //
 // ⛔ THE API HAS NO AUTHENTICATION, so the address it listens on is the whole of
 // its fence. Any program that can reach the address reads every turn, reply and
@@ -370,6 +372,9 @@ func CheckListen(seat, addr, next string) (string, error) {
 				if err := checkListenPort(seat, addr, port, next); err != nil {
 					return "", err
 				}
+				if err := checkListenBrackets(seat, addr, host, port, next); err != nil {
+					return "", err
+				}
 				return addr, nil
 			}
 			break
@@ -382,6 +387,9 @@ func CheckListen(seat, addr, next string) (string, error) {
 			break
 		}
 		if err := checkListenPort(seat, addr, port, next); err != nil {
+			return "", err
+		}
+		if err := checkListenBrackets(seat, addr, host, port, next); err != nil {
 			return "", err
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), listenLookupTimeout)
@@ -436,6 +444,23 @@ func checkListenPort(seat, addr, port, next string) error {
 	return fmt.Errorf("%s = %q %s: the port must be a decimal number from 1 to 65535, such as 8178. With an empty "+
 		"port or port 0 the system picks a free port, and the daemon would listen on a port nobody chose; a name "+
 		"such as http would be looked up as a service.\n  next: %s", seat, addr, what, next)
+}
+
+// checkListenBrackets refuses a listen address that puts brackets around a host that is not an IPv6 address, which
+// leaves an IPv4 address and localhost: net.SplitHostPort takes the brackets off any host before a port, whatever they
+// hold, so [127.0.0.1]:8178 passed as 127.0.0.1:8178 does and was returned as given, to listen on, and
+// [localhost]:8178 was resolved as localhost (measured on an earlier version of the tree, the check alone), while the
+// API's guard (internal/server, hostIsOurs) refuses a Host that puts brackets around anything but an IPv6 address.
+// It is called once the host and the port have passed and before localhost is resolved, so a host that holds a ':'
+// has passed as an IPv6 address, and the address the refusal names to write instead is the same host and port
+// without the brackets.
+func checkListenBrackets(seat, addr, host, port, next string) error {
+	if !strings.HasPrefix(addr, "[") || strings.Contains(host, ":") {
+		return nil
+	}
+	return fmt.Errorf("%s = %q has the host %q in brackets: brackets go only around an IPv6 address, such as "+
+		"[::1]:8178, and the API's guard refuses a request whose Host puts them around anything else; write %s "+
+		"instead.\n  next: %s", seat, addr, host, net.JoinHostPort(host, port), next)
 }
 
 // EqualFoldASCII reports whether a and b are equal when the ASCII letters A-Z are taken as a-z, and every other byte

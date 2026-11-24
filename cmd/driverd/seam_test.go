@@ -609,7 +609,8 @@ var driverdBinary = sync.OnceValues(func() (string, error) {
 
 // driverdDir is the directory driverdBinary built the daemon in, and TestMain
 // removes it when the run ends. It used to stay behind: every go test run that
-// included this package left a ~11 MB driverd in $TMPDIR/driverd-seam-*.
+// included this package left a driverd of about 12 MB in
+// $TMPDIR/driverd-seam-*.
 var driverdDir string
 
 func driverdPath(t *testing.T) string {

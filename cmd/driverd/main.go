@@ -3,7 +3,7 @@
 // web UI.
 //
 //	driverd -root /opt/driver/dev                # an install root `make install` made
-//	driverd -root /opt/driver/dev -listen :9000 -open
+//	driverd -root /opt/driver/dev -listen 127.0.0.1:9000 -open
 //	driverd -root /opt/driver/dev -model anthropic:claude-haiku-4-5 -window 8000
 //
 // -root defaults to the current directory, and driverd refuses to start in a

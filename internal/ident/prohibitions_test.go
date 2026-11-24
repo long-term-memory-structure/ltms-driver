@@ -496,13 +496,13 @@ func TestTheLocalIssuerCannotReachAnythingThisProjectWrote(t *testing.T) {
 // to os.ReadFile, which names none of the package's own symbols.
 //
 // ★ THE SHARP ENTRY IS os.Getenv, and it is banned for a MEASURED reason.
-// $GOROOT/src/os/user/lookup_stubs.go:23-64 — the implementation built whenever
-// cgo is off or -tags osusergo is set — makes user.Current() fall back to
-// os.Getenv("USER") and os.UserHomeDir() when the uid has no account-database
-// entry, and return that WITH A NIL ERROR. Under a build flag this package does
-// not control, Current() therefore answers "who am I" out of a variable the
-// launcher sets. This arm makes that unreachable from these files by
-// construction rather than by remembering.
+// current() in $GOROOT/src/os/user/lookup_stubs.go — the implementation built
+// whenever cgo is off or -tags osusergo is set — makes user.Current() fall back
+// to os.Getenv("USER") and os.UserHomeDir() when the uid has no
+// account-database entry, and return that WITH A NIL ERROR. Under a build flag
+// this package does not control, Current() therefore answers "who am I" out of
+// a variable the launcher sets. This arm makes that unreachable from these
+// files by construction rather than by remembering.
 //
 // The allow-list is CLOSED in both directions: an unlisted import fails, and an
 // unlisted os function fails. Adding one is an argument to be made in this test,
@@ -522,12 +522,13 @@ func TestTheLocalIssuerCanOnlyAskTheAccountDatabase(t *testing.T) {
 	// ⚠⚠ AND THE ACCOUNT API'S OWN SURFACE IS CLOSED TOO — A FINDING FROM THIS
 	// PACKAGE'S MUTATION ROUND. Banning os.Getenv above does NOT stop the
 	// hazard it was written for: user.Current() reaches os.Getenv("USER")
-	// INSIDE THE STANDARD LIBRARY (lookup_stubs.go:23-64, built whenever cgo is
-	// off), so a mutation swapping user.LookupId for user.Current stayed green
-	// against every test in this package — the structural fence did not see it
-	// because the call it forbids is one frame down, and the behavioural fence
-	// could not fail because this machine builds the cgo path. A deny-list of
-	// os functions was the wrong shape; the entry point had to be closed.
+	// INSIDE THE STANDARD LIBRARY (lookup_stubs.go's current(), built whenever
+	// cgo is off), so a mutation swapping user.LookupId for user.Current stayed
+	// green against every test in this package — the structural fence did not
+	// see it because the call it forbids is one frame down, and the behavioural
+	// fence could not fail because this machine builds the cgo path. A
+	// deny-list of os functions was the wrong shape; the entry point had to be
+	// closed.
 	allowedUserCalls := map[string]bool{
 		"LookupId":           true, // uid -> record; no environment path on either build
 		"User":               true, // the record TYPE, in a signature

@@ -93,7 +93,7 @@ var (
 // ⚠⚠ IT NEVER TOUCHES THE DISK. It is arithmetic on strings, and that is a
 // requirement rather than an economy:
 //
-//   - THE SEAM: internal/tools' `Ctx.resolve` (tools.go:122, anchor "resolve
+//   - THE SEAM: internal/tools' `Ctx.resolve` (tools.go, anchor "resolve
 //     contains a path inside the workspace") is the caller this function was
 //     written for, and TODAY IT DOES ITS OWN CONTAINMENT without consulting
 //     perm — against c.Workspace, with symlinks resolved on the deepest
@@ -248,9 +248,9 @@ func InScope(a Actor, path string, m Mode) error {
 //
 // ⚠ IT IS filepath.Rel AND NOT strings.HasPrefix, and the difference is a real
 // escape rather than a nicety: HasPrefix admits "/a/bc" as contained in "/a/b".
-// This is the same instrument internal/tools' Ctx.resolve already uses at
-// tools.go:152, deliberately — one containment question answered two ways is
-// two answers that can disagree.
+// This is the same instrument internal/tools' Ctx.resolve already uses for its
+// own containment check, deliberately — one containment question answered two
+// ways is two answers that can disagree.
 //
 // ⚠ Both arguments are expected CLEAN and ABSOLUTE. InScope cleans the target
 // and refuses a relative one; RegisterMemoryRoot cleans the root and refuses a

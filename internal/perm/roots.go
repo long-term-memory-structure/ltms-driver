@@ -9,9 +9,9 @@ import (
 
 // The memory-root registry: the memory design's INPUT to this package. The
 // memory design decides WHERE the memory lives; this package decides WHO MAY
-// WRITE THERE. The seam was written into capability.go:21 before either side of
-// it existed — "WHERE the memory lives is the memory design's; the predicate is
-// ours" — and this file is our half of it.
+// WRITE THERE. The seam was written into CapMemoryWrite's comment before either
+// side of it existed — "WHERE the memory lives is the memory design's; the
+// predicate is ours" — and this file is our half of it.
 //
 // ⚠ IT IS PROCESS-GLOBAL STATE IN A PACKAGE THAT OTHERWISE HAS NONE, and that
 // is a consequence of the signature rather than a choice: RegisterMemoryRoot

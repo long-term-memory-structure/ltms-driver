@@ -64,7 +64,7 @@ type Session struct {
 	// close.go's freezeTranscript hands this value straight to memory.DayOf as
 	// the day segment of txt://<authority>/<YYYY>/<MM>/<DD>/<session>, and
 	// DayOf "takes the calendar day of t IN ITS OWN LOCATION … the caller
-	// decides which clock names the subject day" (internal/memory/uri.go:115) —
+	// decides which clock names the subject day" (memory.DayOf's doc comment) —
 	// a requirement ON THE CALLER, which is this package. The session id in the
 	// segment beside it is UTC by construction (idTimeLayout's literal "Z",
 	// formatID's .UTC()). Minted from the LOCAL clock, this one field made the
@@ -78,7 +78,7 @@ type Session struct {
 	//
 	// ⚠ .UTC() ALSO STRIPS THE MONOTONIC READING, and that is a real change
 	// rather than a cosmetic one. time.Time.UTC() → setLoc(utcLoc) → stripMono()
-	// unconditionally, so time.Since(s.StartedAt) at close.go:90 (duration_sec)
+	// unconditionally, so time.Since(s.StartedAt) in endWindow (duration_sec)
 	// and at refreshSnap below (uptime_sec) now subtracts WALL CLOCKS where it
 	// used to subtract monotonic ones: the numbers are identical in a quiescent
 	// process and a wall-clock step during a window moves them. It is accepted,
@@ -393,12 +393,12 @@ var idSeq atomic.Uint64
 // different question.
 //
 // ⛔⛔ A SESSION ID IS AN ADDRESS AND NOT A LABEL. memory.CreateTranscript opens
-// with O_CREATE|O_EXCL and the close ritual seals what it wrote (close.go:149,
-// :190), so the second window of a colliding pair CANNOT CREATE ITS TRANSCRIPT
-// AND THEREFORE CANNOT SEAL AT ALL — silently, down a path the close records as
-// transcript_sealed:false. That is why the second term is STRUCTURAL rather
-// than "vanishingly unlikely": the failure is silent AND unrecoverable, and an
-// address is the wrong place for a probability.
+// with O_CREATE|O_EXCL and the close ritual seals what it wrote
+// (freezeTranscript), so the second window of a colliding pair CANNOT CREATE
+// ITS TRANSCRIPT AND THEREFORE CANNOT SEAL AT ALL — silently, down a path the
+// close records as transcript_sealed:false. That is why the second term is
+// STRUCTURAL rather than "vanishingly unlikely": the failure is silent AND
+// unrecoverable, and an address is the wrong place for a probability.
 //
 //	TIME       the memory design's shape, in UTC, for ORDER. 14(a) is
 //	           "monotonically rising", and under a DST fall-back a LOCAL clock

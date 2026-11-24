@@ -8,7 +8,7 @@ import (
 
 // THE PROJECTION AND ITS TWO THRESHOLDS.
 //
-// `Pressure = Used / Window` (budget.go:83) is a MEASUREMENT of what already
+// `Pressure = Used / Window` (Session.budget) is a MEASUREMENT of what already
 // happened. It has no term for the output the next request will return, and on
 // a 12000-token window with max_output 4000 that term is a third of the window,
 // invisible to every threshold in the tree. The projection is that missing
@@ -46,8 +46,8 @@ const wireMargin = 256
 // NONE of preIteration's three side effects.
 //
 // ⛔⛔ THE WHOLE REASON THIS FUNCTION EXISTS. preIteration resets
-// s.lastTemporal (hooks.go:40), DRAINS s.pendingInjections to nil
-// (hooks.go:56) and publishes EvInjection (hooks.go:62). Calling it from a
+// s.lastTemporal, DRAINS s.pendingInjections to nil and publishes
+// EvInjection, all three in its own body (hooks.go). Calling it from a
 // measurement would silently eat the operator's queued lines — they would be
 // consumed by an instrument and never reach the model, and nothing would
 // error: the line simply never appears. So the composition is factored out
@@ -98,10 +98,10 @@ func injectionLine(parts []string) string {
 //     is EstimateTokens' own — which over-counts by its own doc comment, i.e.
 //     errs in the direction that fires a guard early.
 //
-//   - preIteration's OUTPUT BRANCHES ON THE THRESHOLDS (hooks.go:45,:49 read
-//     s.Thresholds.Warn and .Notice), so the thing being sized depends on
-//     thresholds. THE DEPENDENCY IS ACYCLIC AND THEREFORE COSTS NOTHING:
-//     Used → Pressure → {Notice,Warn} band → Injection → Projected →
+//   - preIteration's OUTPUT BRANCHES ON THE THRESHOLDS (injectionParts, which
+//     it calls, reads s.Thresholds.Warn and .Notice), so the thing being sized
+//     depends on thresholds. THE DEPENDENCY IS ACYCLIC AND THEREFORE COSTS
+//     NOTHING: Used → Pressure → {Notice,Warn} band → Injection → Projected →
 //     {tReserve,tWire}. Nothing on the right of that chain appears on the left.
 //     ⛔ AND THAT IS WHY THESE TWO THRESHOLDS SIGNAL ON THE EVENT BUS RATHER
 //     THAN AS A FIFTH preIteration BAND. A band for tReserve would put
@@ -137,8 +137,8 @@ func (s *Session) injection(now time.Time) int {
 // this tree: the close design's line that proposes it is its only occurrence.
 // It would live in internal/config, whose values are policy and are not this
 // unit's to set. So Reserve is z_handoff alone — HandoffMaxTokens + 768, the
-// number openWindow's own threshold clamp already uses (session.go:632) — which
-// is the only value re-derivable from this tree today.
+// number openWindow's own threshold clamp already uses — which is the only
+// value re-derivable from this tree today.
 //
 // ⚠ AND THE RESERVE IS CURRENTLY EXPRESSED IN TWO COORDINATE SYSTEMS AT ONCE:
 // as this subtraction, and as openWindow's clamp on the Handoff FRACTION. The
@@ -215,11 +215,11 @@ func (e *Engine) tWire(s *Session, now time.Time) bool {
 //
 // ⛔ A THRESHOLD THAT FIRES INTO NOTHING IS A MANDATE WITH NO ACTUATOR, and
 // this project has shipped that twice. EvThreshold is the actuator: it already
-// exists (events.go:19) and four call sites already use it, so the operator's
+// exists (events.go) and four call sites already use it, so the operator's
 // stream and the web UI carry these without a new kind.
 //
 // Each fires ONCE per window, the way noticeFired/warnFired already do
-// (hooks.go:94-99). The reason is not cosmetic: one Send can issue up to
+// (postIteration). The reason is not cosmetic: one Send can issue up to
 // MaxToolSteps provider calls, and a per-step event would put eight identical
 // lines on the bus for one crossing.
 //

@@ -124,8 +124,8 @@ func TestNewIssuerLocalResolvesTheAccountThisProcessRunsAs(t *testing.T) {
 // ⛔⛔ THE FENCE FOR "Resolve READS THE OS AND NOTHING ELSE", BEHAVIOURALLY.
 //
 // This is the test that would have caught the defect the design was changed to
-// avoid. $GOROOT/src/os/user/lookup_stubs.go:23-64 — built whenever cgo is off
-// or -tags osusergo is set — makes user.Current() fall back to
+// avoid. current() in $GOROOT/src/os/user/lookup_stubs.go — built whenever cgo
+// is off or -tags osusergo is set — makes user.Current() fall back to
 // os.Getenv("USER") plus os.UserHomeDir() when the uid has no entry in the
 // account database, AND RETURN THAT WITH A NIL ERROR. A Resolve built on
 // Current() would therefore answer "who am I" out of a variable the process's
@@ -654,10 +654,10 @@ func TestTheLocalIssuerConcreteTypeHasNoProducerEither(t *testing.T) {
 //
 // ⚠ It matters beyond tidiness: internal/session calls Verify, through
 // Identity.Reverify, at every window boundary where the lease in force is no
-// longer live, with the ROOT-OWNED record's principal (open.go:119). A
-// Verify that answered about the running process would report StatusValid for a
-// principal it had never looked at, and the lease would be renewed forever on
-// an account that had been deleted.
+// longer live, with the ROOT-OWNED record's principal, as Open's iss.Verify
+// call does. A Verify that answered about the running process would report
+// StatusValid for a principal it had never looked at, and the lease would be
+// renewed forever on an account that had been deleted.
 func TestVerifysSubjectIsThePrincipalAndNotThisProcess(t *testing.T) {
 	other := anAccountThisProcessIsNot(t)
 	p := Principal{

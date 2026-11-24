@@ -70,8 +70,8 @@ const (
 // ⚠ Only the TAIL. The identity/ half comes from ident.IdentityDir, which is
 // the shared definition; these two segments are the installer's own, because
 // internal/ident has nothing to do with the disposition override and
-// internal/config's SystemPromptFile default ("prompts/main.md",
-// config.go:65) is a path relative to a FLAT root that this layout replaces.
+// internal/config's SystemPromptFile default ("prompts/main.md", in
+// config.Default) is a path relative to a FLAT root that this layout replaces.
 // The default still is that path: an installed root reaches this location
 // because `make install` writes "system_prompt_file":
 // "identity/prompts/main.md" into its driver.json.
@@ -320,7 +320,7 @@ func resolve(in inputs) (*plan, error) {
 	}
 
 	// ⚠ PRESENT-AND-EMPTY, NEVER ABSENT, and this is not tidiness.
-	// InstallRecord.clone's comment (record.go:58-61): "An absent list and an
+	// InstallRecord.clone's comment (record.go): "An absent list and an
 	// empty list are different facts on a file that decides who may talk to
 	// this daemon." [] is DENY EVERYTHING; null is "the installer did not
 	// speak". It was asked for none, so it says none.
@@ -426,7 +426,7 @@ func localPrincipal(account, wantName string, u *user.User, groups []string) (id
 	}
 
 	// ⛔ TWO COPIES OF ONE FACT, AND A DISAGREEMENT IS FATAL. Open's
-	// agreeWithResolved (open.go:253) compares the record's principal.name
+	// agreeWithResolved (open.go) compares the record's principal.name
 	// against what the LIVE authority resolves the running process to, so a
 	// record whose name is not this account's username is a root that cannot be
 	// started — discovered at first boot instead of here. The message names

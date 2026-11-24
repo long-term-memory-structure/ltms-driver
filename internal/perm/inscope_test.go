@@ -333,7 +333,7 @@ func TestTheTASKSRootIsDelegableAndAdmitsTheWriteTheTaskFolderRequirementPermits
 
 // InScope NEVER TOUCHES THE DISK. Every case above runs against paths that do
 // not exist, and this states it as a property rather than an accident: the
-// symlink resolution belongs to internal/tools' Ctx.resolve (tools.go:122),
+// symlink resolution belongs to internal/tools' Ctx.resolve (tools.go),
 // which does it on the deepest existing ancestor — and which decides
 // containment itself today and never reaches this function. Doing it twice
 // would put two answers where one belongs.

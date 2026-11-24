@@ -149,7 +149,7 @@ func (e *Engine) freezeTranscript(s *Session) (memory.URI, error) {
 	//
 	// ⛔ AND THE CLOCK memory.DayOf DEMANDS OF ITS CALLER IS ALREADY CHOSEN:
 	// DayOf "takes the calendar day of t IN ITS OWN LOCATION … the caller
-	// decides which clock names the subject day" (internal/memory/uri.go:115).
+	// decides which clock names the subject day" (memory.DayOf's doc comment).
 	// Session.StartedAt IS THAT DECISION, made at the mint (session.go, the
 	// field's own comment) so that this line and every later one inherit it
 	// rather than each re-deciding. ⟹ NO CONVERSION HERE. A .UTC() added on

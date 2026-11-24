@@ -267,7 +267,7 @@ func TestNewIDIsAnAddressableSegment(t *testing.T) {
 	for _, id := range []string{
 		newID("s"),
 		newID("lin"),
-		// subagent.go:45 derives a child id by appending ".subN" to its
+		// spawnSubagent derives a child id by appending ".subN" to its
 		// parent's, so the derived shape is part of what this change ships.
 		newID("s") + ".sub1",
 	} {

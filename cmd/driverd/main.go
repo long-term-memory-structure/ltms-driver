@@ -110,7 +110,7 @@ func main() {
 	// runtime is inside it."
 	//
 	// ⚠⚠ ITS SEAT IS THE WHOLE OF ITS VALUE, and the reasoning is the same one
-	// written above openIdentity thirty lines up, in both directions.
+	// written above the openIdentity call, in both directions.
 	//
 	// BELOW openIdentity, because ident.Open's requireInstalledDir is what makes
 	// the run/ → var/ rename fail CLOSED: pointed at an install nobody migrated,
@@ -154,11 +154,12 @@ func main() {
 
 	// ★★ THE MEMORY SEAM — the memory design's boot step, and it is the FIRST
 	// call to memory.NewRoot anywhere in this tree. The install id is taken off
-	// the identity this process was ISSUED thirty lines up and never assembled
-	// from cfg: it is the authority segment of every mem:// and txt:// address
-	// this daemon will ever write, so an id this process could compose for
-	// itself would be an install id it issued itself — the same reasoning that
-	// hands internal/server the id Open returned rather than a copy.
+	// the identity this process was ISSUED by openIdentity, above, and never
+	// assembled from cfg: it is the authority segment of every mem:// and
+	// txt:// address this daemon will ever write, so an id this process could
+	// compose for itself would be an install id it issued itself — the same
+	// reasoning that hands internal/server the id Open returned rather than a
+	// copy.
 	//
 	// ⚠ IT SITS ABOVE dag.Open AND BELOW openIdentity, and both halves matter.
 	// Below openIdentity because there is no install id before it. Above
@@ -330,10 +331,10 @@ func memoryRootRegistrations(mr memory.Root) []memoryRootReg {
 //
 //	$ grep -rn 'WriteNode(\|CreateTranscript(' --include='*.go' . \
 //	    | grep -v '^./internal/memory/'                         → 7 lines
-//	    internal/session/close.go:149  e.mem.CreateTranscript    ← PRODUCTION
-//	    internal/seal/seal.go:182      r.WriteNode               ← PRODUCTION
-//	    cmd/driverd/memory_seam_test.go:364,395,437,523          ← this package's tests
-//	    cmd/driverd/main.go            the $ line of this comment ← the command itself
+//	    internal/session/close.go      e.mem.CreateTranscript    ← PRODUCTION
+//	    internal/seal/seal.go          r.WriteNode               ← PRODUCTION
+//	    cmd/driverd/memory_seam_test.go, four lines              ← this package's tests
+//	    cmd/driverd/main.go            this comment's $ line     ← the command itself
 //
 // (Unfiltered, the same pattern is 25 lines: the 7 above, internal/memory's own
 // tests, and the two definitions. The filter narrows, so the denominator is
@@ -426,15 +427,16 @@ type seatedPath struct {
 // writer in the tree derives its path from one of these two (dag.Open,
 // metrics.New, session.MkdirAll(cfg.Workspace), handoff's two files, tools'
 // sandbox and notes.md) or from ident.MutableDir itself (var/lease.json,
-// var/uspcs.lock, and the three memory roots, built from MutableDir forty lines
-// up).
+// var/uspcs.lock, and the three memory roots, built from MutableDir in main's
+// call to memory.NewRoot).
 //
 // ⚠⚠ AND THE ident-DERIVED PATHS ARE LEFT OUT ON PURPOSE. filepath.Join(
 // MutableDir(root), …) is inside MutableDir(root) by arithmetic, so an arm over
-// them CANNOT FAIL — the class this file already names twenty lines further
-// down ("a guard that cannot fail is not a guard; it is a line that reads green
-// forever"). Two paths that can fail is a smaller population than five and it
-// is a population; five would have been a longer green over the same two.
+// them CANNOT FAIL — the class this file already names in checkMemoryRoots'
+// doc comment ("a guard that cannot fail is not a guard; it is a line that
+// reads green forever"). Two paths that can fail is a smaller population than
+// five and it is a population; five would have been a longer green over the
+// same two.
 //
 // ⚠ REACH, STATED. It judges where a path is SEATED and nothing else. It cannot
 // see a writer that takes no path from cfg at all — an exec'd command with its
@@ -452,7 +454,7 @@ func configuredWritePaths(cfg *config.Config) []seatedPath {
 // path is inside the one writable directory the installer creates, or this
 // daemon does not start.
 //
-// ★ WHY REFUSE RATHER THAN REPORT, when prepareMemoryRoots twenty lines up
+// ★ WHY REFUSE RATHER THAN REPORT, when prepareMemoryRoots, above,
 // deliberately does the opposite. That one reports because perm's own ruling
 // says a nonexistent root is the normal case at boot and a boundary conditioned
 // on the disk OPENS when a directory is removed. This one is not about the

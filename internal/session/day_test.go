@@ -37,9 +37,10 @@ import (
 //
 // ⛔ AND memory.DayOf IS NOT THE SUBJECT. It "takes the calendar day of t IN ITS
 // OWN LOCATION … the caller decides which clock names the subject day"
-// (internal/memory/uri.go:115), and internal/memory/uri_test.go:306-327 asserts
-// that on purpose. DayOf is correct; what was missing is a caller that had
-// decided. These arms are about the decision, not about DayOf.
+// (its doc comment), and TestDayIsSubjectTimeAndComparable in
+// internal/memory/uri_test.go asserts that on purpose. DayOf is correct; what
+// was missing is a caller that had decided. These arms are about the decision,
+// not about DayOf.
 // ---------------------------------------------------------------------------
 
 // TestSessionStartedAtIsMintedInUTC IS THE ARM THAT DECIDES, and it decides at

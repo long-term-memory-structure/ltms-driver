@@ -374,7 +374,7 @@ func TestSessionIDIsOneSegment(t *testing.T) {
 	// is tested in internal/session (TestNewIDIsAnAddressableSegment).
 	for _, good := range []string{
 		"s-20260901T175405.000Z",      // the memory design's format
-		"s-20260901T175405.000Z.sub1", // subagent.go:45's suffix on that format
+		"s-20260901T175405.000Z.sub1", // spawnSubagent's suffix on that format
 		"s-20260901T175405.000",       // newID's format before the session-id change, no Z
 	} {
 		if _, err := NewURITxt(id, day, good, LineSpan{}); err != nil {

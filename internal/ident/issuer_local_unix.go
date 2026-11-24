@@ -30,14 +30,15 @@ import (
 // go/parser ignores build tags.
 //
 // ⚠ AND `user.Current()` IS NOT USED, FOR A MEASURED REASON.
-// $GOROOT/src/os/user/lookup_stubs.go:23-64 — the implementation built whenever
-// cgo is off or -tags osusergo is set — falls back to os.Getenv("USER") and
-// os.UserHomeDir() when the uid has no entry in the account database, and
-// returns that with a NIL ERROR. Under a build flag this package does not
-// control, Current() therefore answers "who am I" out of an environment
-// variable the launcher sets. user.LookupId has no such path on either build,
-// so it is what this file asks. TestResolveDoesNotMoveWhenTheEnvironmentLies is
-// the behavioural half of that fence.
+// current() in $GOROOT/src/os/user/lookup_stubs.go — the implementation built
+// whenever cgo is off or -tags osusergo is set — falls back to
+// os.Getenv("USER") and os.UserHomeDir() when the uid has no entry in the
+// account database, and returns that with a NIL ERROR. Under a build flag this
+// package does not control, Current() therefore answers "who am I" out of an
+// environment variable the launcher sets. user.LookupId has no such path on
+// either build, so it is what this file asks.
+// TestResolveDoesNotMoveWhenTheEnvironmentLies is the behavioural half of that
+// fence.
 
 // localIssuer is the local OS account authority's client. It is a STRUCT WITH
 // NO FIELDS on purpose: every answer it gives is fetched from the authority at
@@ -71,7 +72,7 @@ const principalIDSeparator = PrincipalIDSeparator
 // database and out of nothing else.
 //
 // ★ ALL FIVE FIELDS COME FROM ONE LOOKUP. Principal is "the AUTHORITY'S record
-// of an account, MIRRORED" (authority.go:66), so every field mirrors the same
+// of an account, MIRRORED" (its doc comment), so every field mirrors the same
 // record and they cannot disagree with each other. Reading the id from the
 // kernel and the name from the account database would put two content-bearing
 // copies of one binding inside one struct — the defect IssuerInfo's comment
@@ -116,8 +117,8 @@ func (localIssuer) Resolve(ctx context.Context) (Principal, error) {
 // Verify asks whether the authority still vouches for p.
 //
 // ⚠ ITS SUBJECT IS THE ARGUMENT, NEVER THIS PROCESS. Open calls it with
-// rec.Principal — the ROOT-OWNED record's principal (open.go:119) — not with
-// what Resolve returned, and internal/session calls it, through
+// rec.Principal — the ROOT-OWNED record's principal (Open's iss.Verify call) —
+// not with what Resolve returned, and internal/session calls it, through
 // Identity.Reverify, at a window boundary where the lease in force is no longer
 // live, with the same value. A Verify that consulted os.Getuid would be
 // answering a question about the caller instead of about p, and would report
@@ -329,10 +330,10 @@ func localVerdict(p Principal, u *user.User, lookupErr error) (Status, error) {
 	}
 
 	// ★ The tuple compared here is (Name, uid, gid) — EXACTLY the tuple
-	// agreeWithResolved (open.go:249-261) already treats as fatal. Verify and
+	// agreeWithResolved (open.go) already treats as fatal. Verify and
 	// Open must not hold two different opinions about what "this principal"
 	// means, and Groups is deliberately NOT in it: group membership is "the
-	// policy handles — opaque to us" (authority.go:89), internal/perm decides
+	// policy handles — opaque to us" (Principal.Groups), internal/perm decides
 	// on it, and making a usermod -aG a fatal daemon stop would be this file
 	// ruling on policy.
 	return StatusValid, nil

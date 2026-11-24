@@ -124,7 +124,7 @@ func (s *Server) allowedOrigin(origin string) (string, bool) {
 		//
 		// ① THE UPSTREAM FACT THAT MAKES IT UNREACHABLE — and there are TWO of
 		//    them, either of which alone would empty its population:
-		//      - the request-side guard eleven lines above has already refused
+		//      - the request-side guard above this loop has already refused
 		//        origin == "*", so the only origin this entry could equal never
 		//        arrives here; and
 		//      - MATCHING IS EXACT STRING EQUALITY, so the entry "*" cannot

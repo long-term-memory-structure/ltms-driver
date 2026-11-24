@@ -5,7 +5,7 @@
 //	driver-install -root /opt/driver/alpha \
 //	  -account uspcs -principal uspcs -operator-group driver-operators \
 //	  -issuer local -prompt prompts/main.md \
-//	  -origin 'chrome-extension://<id>' -profile generic=generic
+//	  -origin 'https://ui.example' -profile generic=generic
 //
 // ⛔ IT IS A GO COMMAND AND NOT A SHELL SCRIPT — an operator decision, and the
 // reason binds the design rather than the taste. identity/install.json's schema
@@ -77,7 +77,7 @@ func main() {
 	fs.StringVar(&in.issuer, "issuer", "", `which authority issued the account: "local" or "ad"`)
 	fs.StringVar(&in.promptFile, "prompt", "", "source file for identity/prompts/main.md")
 	fs.StringVar(&in.adoptedHead, "adopted-head", "", "the dag head this install adopts; empty for a fresh store")
-	fs.Var(&origins, "origin", "an entry in the CLOSED CORS allow-list; repeatable, may be given none")
+	fs.Var(&origins, "origin", "an entry in the CLOSED CORS allow-list: one http or https origin as a browser sends it; repeatable, may be given none")
 	fs.Var(profileMap(in.profiles), "profile", "a spawn profile as name=role; repeatable, may be given none")
 
 	if err := fs.Parse(os.Args[1:]); err != nil {

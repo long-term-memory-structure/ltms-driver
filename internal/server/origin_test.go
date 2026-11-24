@@ -507,8 +507,9 @@ func TestNoResponseEverCarriesTheWildcard(t *testing.T) {
 //
 // "Echo only a listed origin" does not imply "no response ever carries `*`":
 // they are two properties, and the exact-echo satisfies the first while leaving
-// the second reachable. The record is root-owned but its contents are still a
-// string an installer typed, so `-origin '*'` is writable; and while no browser
+// the second reachable. The record is root-owned but its contents are still
+// strings someone wrote, so `*` can be listed (by hand: the installer refuses
+// `-origin '*'`); and while no browser
 // serialises an Origin of `*`, anything else on the loopback can send one. The
 // two met and the server echoed `*` out of code that writes that literal
 // nowhere.
@@ -554,7 +555,8 @@ func TestAWildcardInTheRecordGrantsNothing(t *testing.T) {
 // page, on every site, sends exactly that string. A record listing it lists
 // all of them: in Firefox 160 a sandboxed frame on another page passed the
 // preflight, queued an operator line and read the system prompt, with
-// credentials. The installer writes any -origin string it is given.
+// credentials. The installer refuses `-origin null`, and root can still list it
+// by hand.
 //
 // ⟹ Like "*", "null" in the record grants nothing, at all three places a
 // listed origin shows: the preflight, the state change (guard's 403) and the

@@ -224,6 +224,11 @@ func resolve(in inputs) (*plan, error) {
 				errMissingInput, req.flag)
 		}
 	}
+	for _, o := range in.origins {
+		if err := checkOrigin(o); err != nil {
+			return nil, err
+		}
+	}
 
 	root, err := filepath.Abs(in.root)
 	if err != nil {

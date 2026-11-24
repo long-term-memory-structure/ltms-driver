@@ -93,8 +93,9 @@ func (s *Server) allowedOrigin(origin string) (string, bool) {
 	// ★ THIS WAS FOUND BY THE TEST, NOT REASONED OUT BEFOREHAND. "Echo only a
 	// listed origin" does NOT imply "no response ever carries `*`": those are
 	// two properties, and exact-echo satisfies the first while leaving the
-	// second reachable. A root-owned record may legitimately contain any
-	// string — the installer's -origin flag takes one — so a record carrying
+	// second reachable. A root-owned record may hold any string — root can
+	// write one by hand, though the installer refuses an -origin that is not
+	// one origin as a browser sends it — so a record carrying
 	// `*` plus a caller that sends `Origin: *` (no browser does; anything else
 	// can) produced `Access-Control-Allow-Origin: *` out of code that never
 	// writes that literal anywhere.

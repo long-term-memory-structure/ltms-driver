@@ -456,6 +456,97 @@ func lastBytes(s string, n int) string {
 	return s[len(s)-n:]
 }
 
+// A byte outside ASCII in the middle of a value of kilobytes. The two tests above put it only at the end of their
+// value, so a guard whose scan read only the first 128 bytes of a value and its last 4 passed them, while it queued a
+// long value with a byte outside ASCII in the middle of a quoted parameter. These two tests take
+// longTwoQuotedJSONContentType, a value of 9,038 bytes that the guard queues (two quoted parameters of 4,500 letters
+// each), and put each of the 130 inserts in its middle: inside the first parameter's quotes, before its closing one,
+// and right after it. The guard must refuse each of the 260 values, with the refusal word for word. mime.ParseMediaType
+// alone takes 131 of them as application/json: the 130 inside the quotes, whose bytes it keeps, and U+00A0 after them,
+// which it trims as white space before the ";". Only the scan refuses those, and the earliest has its first byte
+// outside ASCII at byte 4,527. The tests count those values and check the count.
+var longTwoQuotedJSONContentType = `application/json; profile="` + strings.Repeat("a", 4500) + `"; title="` +
+	strings.Repeat("a", 4500) + `"`
+
+// outsideASCIIInTheMiddleOfALongValue: longTwoQuotedJSONContentType with each insert put in before the first
+// parameter's closing quote, and right after it.
+func outsideASCIIInTheMiddleOfALongValue() []outsideASCIIValue {
+	v := longTwoQuotedJSONContentType
+	q := strings.Index(v, `";`) // the first parameter's closing quote
+	var values []outsideASCIIValue
+	for _, x := range outsideASCIIInserts() {
+		values = append(values, outsideASCIIValue{v[:q] + x + v[q:], q})         // inside the first parameter's quotes
+		values = append(values, outsideASCIIValue{v[:q+1] + x + v[q+1:], q + 1}) // right after them
+	}
+	return values
+}
+
+func TestAByteOutsideASCIIInTheMiddleOfALongValueIsNotJSON(t *testing.T) {
+	s := newServer(t, &fakeIdentity{origins: []string{listedOrigin}})
+	checkTheMiddleOfALongValue(t, "in process", func(contentType string) (int, string) {
+		resp, body := send(t, s, http.MethodPost, "/api/inject", daemonHost, false, "", contentType, `{"text":"x"}`)
+		return resp.StatusCode, body
+	})
+}
+
+// The same values over the wire, one request after another on a kept-alive connection to a net/http server that
+// serves the handler.
+func TestAByteOutsideASCIIInTheMiddleOfALongValueIsNotJSONOverTheWire(t *testing.T) {
+	s := newServer(t, &fakeIdentity{origins: []string{listedOrigin}})
+	srv := httptest.NewServer(s.Handler())
+	defer srv.Close()
+	addr := srv.Listener.Addr().String()
+	conn := &keptAlive{addr: addr}
+	defer conn.close()
+	const body = `{"text":"x"}`
+	checkTheMiddleOfALongValue(t, "over the wire", func(contentType string) (int, string) {
+		return conn.exchange(t, "POST /api/inject HTTP/1.1\r\nHost: "+addr+"\r\nContent-Type: "+contentType+
+			"\r\nContent-Length: "+strconv.Itoa(len(body))+"\r\n\r\n"+body)
+	})
+}
+
+// checkTheMiddleOfALongValue posts longTwoQuotedJSONContentType, which must be queued, then every value
+// outsideASCIIInTheMiddleOfALongValue makes, each of which must get the refusal. It shows the first 5 values that did
+// not, by their length and the bytes around the insert, and counts the rest. It also checks the values it sent: 260, of
+// which mime.ParseMediaType alone takes 131 as application/json, the earliest with its first byte outside ASCII at byte
+// 4,527. Those figures were computed apart from this test, by a formula over the value's structure and by running
+// ParseMediaType over the same values in a program of its own; they agree.
+func checkTheMiddleOfALongValue(t *testing.T, where string, post func(contentType string) (int, string)) {
+	t.Helper()
+	code, reply := post(longTwoQuotedJSONContentType)
+	checkBodyArm(t, where, http.MethodPost, longTwoQuotedJSONContentType, http.StatusOK, code, reply)
+	values := outsideASCIIInTheMiddleOfALongValue()
+	taken, earliest, wrong := 0, -1, 0
+	for _, v := range values {
+		if mt, _, err := mime.ParseMediaType(v.value); err == nil && mt == "application/json" {
+			taken++
+			if earliest < 0 || v.at < earliest {
+				earliest = v.at
+			}
+		}
+		code, reply := post(v.value)
+		var refusal struct {
+			Error string `json:"error"`
+		}
+		err := json.Unmarshal([]byte(reply), &refusal)
+		if code == http.StatusUnsupportedMediaType && err == nil && refusal.Error == bodyArmRefusal(http.MethodPost, v.value) {
+			continue
+		}
+		if wrong++; wrong <= 5 {
+			t.Errorf("%s, POST /api/inject as a value of %d bytes with %q at byte %d (its first byte outside ASCII): status %d, "+
+				"reply ending %q; want 415 and the refusal word for word", where, len(v.value), v.value[v.at-4:v.at+6], v.at, code,
+				lastBytes(reply, 120))
+		}
+	}
+	if wrong > 5 {
+		t.Errorf("%s: and %d more values got something other than the refusal", where, wrong-5)
+	}
+	if len(values) != 260 || taken != 131 || earliest != 4527 {
+		t.Errorf("%s: sent %d values, of which mime.ParseMediaType alone takes %d as application/json, the earliest with its "+
+			"first byte outside ASCII at byte %d; want 260, 131 and 4527", where, len(values), taken, earliest)
+	}
+}
+
 // Round 9 (S388): the body arm decides by EVERY Content-Type field a request carries. It read only the first
 // (r.Header.Get), so a request whose first field was application/json was queued whatever followed it:
 // application/json and then appl\u0130cation/json got 200, in process and over the wire (round 8's check). A

@@ -1,0 +1,14 @@
+# GitHub Pages: this site's address, and the picture a link to it shows when it is shared
+remote_theme: long-term-memory-structure/theory
+url: https://driver.ltms.sh
+baseurl: ""
+defaults:
+  - scope:
+      path: ""
+    values:
+      image:
+        path: /docs/card.png
+        width: 1280
+        height: 640
+        alt: >-
+          The Long-Term Memory Structure mark. ltms-driver, an agent session driver in Go, designed first for the handoff between context windows, and second for working across providers.

@@ -1,8 +1,24 @@
-# GitHub Pages: this site's address, and the picture a link to it shows when it is shared
+# GitHub Pages: what this site is called, its address, and the picture a link to it shows when it is shared.
+# What each line is for: _layouts/default.html in long-term-memory-structure/theory, from where the page takes its look.
+title: "ltms-driver: an agent session driver in Go"
+site_name: "ltms-driver"
+description: "An agent session driver in Go, designed first for the handoff between context windows, and second for working across providers, with no provider SDK. MIT."
+work_type: SoftwareSourceCode
+person_is: author
+plugins: [jekyll-sitemap]
 remote_theme: long-term-memory-structure/theory
 url: https://driver.ltms.sh
 baseurl: ""
 defaults:
+  - scope:
+      path: "prompts"
+    values:
+      sitemap: false
+      robots: noindex   # a file of the program, not a page to read
+  - scope:
+      path: "internal"
+    values:
+      sitemap: false
   - scope:
       path: ""
     values:
